@@ -1,0 +1,185 @@
+import { expect, test } from '@playwright/test';
+import { byType, center, createNote, drag, mod, objects, open, toScreen } from './helpers';
+
+test.describe('Board_When_working_with_notes', () => {
+  test('then_double_click_creates_a_note_and_typing_fills_it', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Erste Idee');
+    const [note] = await byType(page, 'note');
+    expect(note.text).toBe('Erste Idee');
+    // Die Notiz liegt mittig unter dem Doppelklick
+    const c = await center(page, note);
+    expect(Math.abs(c.x - 500)).toBeLessThan(2);
+    expect(Math.abs(c.y - 400)).toBeLessThan(2);
+  });
+
+  test('then_tab_while_typing_adds_the_next_note_to_the_right', async ({ page }) => {
+    await open(page);
+    await page.mouse.dblclick(400, 400);
+    await page.keyboard.type('Eins');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('Zwei');
+    await page.keyboard.press('Escape');
+    const notes = (await byType(page, 'note')).sort((a, b) => a.x - b.x);
+    expect(notes.map(n => n.text)).toEqual(['Eins', 'Zwei']);
+    expect(notes[1].y).toBe(notes[0].y);
+    expect(notes[1].x).toBeGreaterThan(notes[0].x + notes[0].w);
+  });
+
+  test('then_dragging_moves_the_note_and_snaps_to_a_neighbour', async ({ page }) => {
+    await open(page);
+    await createNote(page, 400, 300, 'A');
+    await createNote(page, 700, 520, 'B');
+    const [a, b] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    // B fast auf die Höhe von A ziehen: rastet an der Oberkante ein
+    const from = await center(page, b);
+    await page.mouse.click(from.x, from.y);
+    await drag(page, from, { x: from.x + 40, y: from.y - (b.y - a.y) + 3 });
+    const moved = (await objects(page)).find(o => o.id === b.id)!;
+    expect(moved.y).toBe(a.y);
+    expect(moved.x).toBeGreaterThan(b.x + 30);
+  });
+
+  test('then_undo_and_redo_restore_the_previous_state', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Weg damit');
+    await page.keyboard.press(`${mod}+z`);
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(0);
+    await page.keyboard.press(`${mod}+Shift+z`);
+    await page.keyboard.press(`${mod}+Shift+z`);
+    await expect.poll(async () => (await byType(page, 'note')).map(n => n.text)).toEqual(['Weg damit']);
+  });
+
+  test('then_delete_removes_and_duplicate_copies_the_selection', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Kopie');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    await page.keyboard.press(`${mod}+d`);
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(2);
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(1);
+  });
+
+  test('then_the_context_bar_changes_the_note_colour', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Farbe');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    await page.locator('.ctx .swatch').first().click();
+    await page.locator('.ctx-pop .swatch[aria-label="blue"]').click();
+    await expect.poll(async () => (await byType(page, 'note'))[0].color).toBe('blue');
+  });
+
+  test('then_the_board_survives_a_reload', async ({ page }) => {
+    const hash = '#b=persisttest1&k=abcdefghijkl';
+    await open(page, { local: false, hash });
+    await createNote(page, 500, 400, 'Bleibt');
+    await page.waitForTimeout(300);
+    await page.reload();
+    await page.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
+    await expect.poll(async () => (await byType(page, 'note')).map(n => n.text)).toEqual(['Bleibt']);
+  });
+});
+
+test.describe('Board_When_drawing_shapes_lines_and_frames', () => {
+  test('then_a_shape_is_drawn_by_dragging_and_gets_its_text', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('r');
+    await drag(page, { x: 400, y: 300 }, { x: 600, y: 420 });
+    await page.keyboard.type('Start');
+    await page.keyboard.press('Escape');
+    const [s] = await byType(page, 'shape');
+    expect(s.kind).toBe('rect');
+    expect(s.text).toBe('Start');
+    expect(Math.round(s.w)).toBe(200);
+  });
+
+  test('then_a_line_binds_to_notes_and_follows_them', async ({ page }) => {
+    await open(page);
+    await createNote(page, 350, 400, 'Von');
+    await createNote(page, 850, 400, 'Nach');
+    const [a, b] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    await page.keyboard.press('l');
+    await drag(page, await center(page, a), await center(page, b));
+    const [line] = await byType(page, 'line');
+    expect((line.from as { id?: string }).id).toBe(a.id);
+    expect((line.to as { id?: string }).id).toBe(b.id);
+    // Notiz verschieben: die Linie bleibt gebunden
+    await page.keyboard.press('v');
+    const cb = await center(page, b);
+    await page.mouse.click(cb.x, cb.y);
+    await drag(page, cb, { x: cb.x, y: cb.y + 150 });
+    const after = (await byType(page, 'line'))[0];
+    expect((after.to as { id?: string }).id).toBe(b.id);
+  });
+
+  test('then_the_pen_creates_a_smoothed_stroke', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('p');
+    await page.mouse.move(300, 300);
+    await page.mouse.down();
+    for (let i = 0; i < 40; i++) await page.mouse.move(300 + i * 8, 300 + Math.sin(i / 4) * 40);
+    await page.mouse.up();
+    const [pen] = await byType(page, 'pen');
+    expect((pen.points as number[]).length).toBeGreaterThan(6);
+  });
+
+  test('then_a_frame_carries_its_contents_when_moved', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Drin');
+    await page.keyboard.press('f');
+    await drag(page, { x: 300, y: 250 }, { x: 750, y: 600 });
+    await page.keyboard.press('Escape');
+    const [frame] = await byType(page, 'frame');
+    const [note] = await byType(page, 'note');
+    // Am Titel ziehen
+    const title = await toScreen(page, frame.x + 20, frame.y - 12);
+    await drag(page, title, { x: title.x + 100, y: title.y + 50 });
+    const movedNote = (await byType(page, 'note'))[0];
+    expect(Math.round(movedNote.x - note.x)).toBe(100);
+    expect(Math.round(movedNote.y - note.y)).toBe(50);
+  });
+
+  test('then_a_comment_keeps_the_written_entry', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('c');
+    await page.mouse.click(600, 400);
+    await page.locator('.comment-pop textarea').fill('Bitte prüfen');
+    await page.locator('.comment-pop textarea').press('Enter');
+    await expect.poll(async () => ((await byType(page, 'comment'))[0]?.entries as Array<{ text: string }> | undefined)?.map(e => e.text)).toEqual(['Bitte prüfen']);
+  });
+});
+
+test.describe('Board_When_using_helpers', () => {
+  test('then_a_template_from_the_empty_board_inserts_frames_and_notes', async ({ page }) => {
+    await open(page);
+    await page.locator('.empty-hint .templates button').first().click();
+    const objs = await objects(page);
+    expect(objs.filter(o => o.type === 'frame').length).toBeGreaterThan(0);
+    await expect(page.locator('.empty-hint')).toBeHidden();
+  });
+
+  test('then_search_finds_text_and_selects_the_note', async ({ page }) => {
+    await open(page);
+    await createNote(page, 300, 300, 'Apfel');
+    await createNote(page, 700, 300, 'Birne');
+    await page.keyboard.press(`${mod}+f`);
+    await page.keyboard.type('birne');
+    await page.keyboard.press('Enter');
+    const birne = (await byType(page, 'note')).find(n => n.text === 'Birne')!;
+    const sel = await page.evaluate(() => [...(window as unknown as { tafel: { app: { state: { selection: Set<string> } } } }).tafel.app.state.selection]);
+    expect(sel).toEqual([birne.id]);
+  });
+
+  test('then_tool_shortcuts_switch_the_active_tool', async ({ page }) => {
+    await open(page);
+    for (const [key, tool] of [['n', 'note'], ['t', 'text'], ['s', 'shape'], ['l', 'line'], ['p', 'pen'], ['e', 'eraser'], ['f', 'frame'], ['h', 'hand'], ['v', 'select']]) {
+      await page.keyboard.press(key);
+      await expect(page.locator(`.toolbar [data-tool="${tool === 'eraser' ? 'pen' : tool}"]`)).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+});

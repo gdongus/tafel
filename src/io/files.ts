@@ -64,8 +64,15 @@ export function buildHtmlExport(app: App, session: Session | null): string {
   const json = JSON.stringify(embedded).replace(/</g, '\\u003c');
   const tag = `<script type="application/json" id="${EMBED_ID}">${json}</script>`;
   let html = originalHtml || '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-  const re = new RegExp(`<script type="application/json" id="${EMBED_ID}">[\\s\\S]*?</script>`);
-  html = re.test(html) ? html.replace(re, () => tag) : html.replace('</body>', () => `${tag}\n</body>`);
+  // Vom Ende her suchen: Tag und </body> kommen als Text auch im eingebetteten Programmcode vor.
+  const open = `<script type="application/json" id="${EMBED_ID}">`;
+  const at = html.lastIndexOf(open);
+  const close = at >= 0 ? html.indexOf('</script>', at) : -1;
+  const end = html.lastIndexOf('</body>');
+  // Echter Stand beginnt mit JSON; ein Treffer im Programmcode nicht.
+  if (at >= 0 && close > at && html.startsWith('{"v":', at + open.length)) {
+    html = html.slice(0, at) + tag + html.slice(close + '</script>'.length);
+  } else html = end >= 0 ? `${html.slice(0, end)}${tag}\n${html.slice(end)}` : html + tag;
   html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${boardName(app).replace(/[<&]/g, '')} · tafel</title>`);
   return html;
 }

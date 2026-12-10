@@ -94,7 +94,7 @@ export class ContextBar {
     const sel = app.selected();
     // Platz für Frame-Titel bzw. den oberen Plus-Griff lassen
     if (sel.some(o => o.type === 'frame')) y -= 24;
-    else if (sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked) y -= 26;
+    else if (sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked) y -= 44;
     if (y < 68) y = br.y + 16;
     if (y + h > app.viewH - 60) y = Math.max(68, Math.min(app.viewH - h - 60, tl.y + 8));
     x = Math.max(70, Math.min(app.viewW - w - 12, x));

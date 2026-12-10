@@ -34,6 +34,25 @@ export function readEmbedded(): Embedded | null {
   }
 }
 
+/** Liest den eingebetteten Stand aus HTML-Text. Sucht vom Ende, weil der Tag auch im Programmcode als Text vorkommt. */
+export function extractEmbedded(html: string): Embedded | null {
+  const open = `<script type="application/json" id="${EMBED_ID}">`;
+  let at = html.lastIndexOf(open);
+  while (at >= 0) {
+    const start = at + open.length;
+    const close = html.indexOf('</script>', start);
+    if (close > start && html.startsWith('{"v":', start)) {
+      try {
+        return JSON.parse(html.slice(start, close)) as Embedded;
+      } catch {
+        return null;
+      }
+    }
+    at = html.lastIndexOf(open, at - 1);
+  }
+  return null;
+}
+
 export function toBase64(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

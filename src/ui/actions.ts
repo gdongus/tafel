@@ -1,7 +1,7 @@
 import * as cmd from '../commands';
 import { exportHtml, importJson, insertImages, pickFiles } from '../io/files';
 import { formatHash, newSession } from '../collab/session';
-import { fromBase64 } from '../collab/persist';
+import { extractEmbedded, fromBase64 } from '../collab/persist';
 import * as Y from 'yjs';
 import type { Tool } from '../state';
 import type { App } from '../app';
@@ -36,10 +36,10 @@ export async function importFile(app: App, f: File): Promise<void> {
     const text = await f.text();
     let n: number;
     if (/\.html?$/i.test(f.name) || text.trimStart().startsWith('<')) {
-      const m = /<script type="application\/json" id="tafel-state">([\s\S]*?)<\/script>/.exec(text);
-      if (!m) throw new Error('keine tafel-Datei');
+      const data = extractEmbedded(text);
+      if (!data) throw new Error('keine tafel-Datei');
       const before = app.board.size;
-      Y.applyUpdate(app.board.doc, fromBase64((JSON.parse(m[1]) as { update: string }).update), 'import');
+      Y.applyUpdate(app.board.doc, fromBase64(data.update), 'import');
       n = app.board.size - before;
     } else n = importJson(app, text);
     toast(n > 0 ? `${n} Objekte zusammengeführt` : 'Board ist bereits auf diesem Stand');
