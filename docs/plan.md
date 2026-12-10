@@ -18,6 +18,7 @@ Wir übernehmen bewährte Bedienprinzipien, **nicht** Namen, Logo, Farben, Icons
 |---|---|---|
 | Auslieferung | Eine `index.html`, gebaut mit Vite + `vite-plugin-singlefile`; Vite dient **nur als Packer** (minimale Konfiguration, kein Framework-Plugin) | Entwicklung in Modulen mit Tests, Ergebnis trotzdem eine Datei, die ohne Internet lädt |
 | Sprache, UI | TypeScript-Module, Bedienelemente (Werkzeugleiste, Kontextleiste, Anwesende) mit direktem DOM, **kein UI-Framework** (Entscheidung 2026-12-10) | Wenige Bedienelemente; kleinere Datei, weniger Last auf alten Rechnern, weniger Abhängigkeiten |
+| Gestaltung | Eigene CSS-Dateien, getrennt vom Code: `src/styles/theme.css` (alle Farben, Schriften, Abstände, Radien als CSS-Variablen) und `src/styles/ui.css` (Bedienelemente). In der gebauten `index.html` steht das Theme als lesbarer, nicht minifizierter `<style id="theme">`-Block ganz oben (Entscheidung 2026-12-10) | Aussehen anpassen, ohne Code anzufassen; auch in der fertigen Datei mit einem Texteditor änderbar |
 | Fläche | Canvas mit **Konva** | 60 fps auch bei vielen Objekten; DOM/SVG wird ab ~1.000 Objekten zäh |
 | Datenmodell, Konflikte | **Yjs** (CRDT) | Konfliktfreies Zusammenführen ohne zentralen Server, MIT-Lizenz |
 | Live-Verbindung | **y-webrtc**, verschlüsselt mit Schlüssel aus dem Raum-Link | Peer-to-Peer; Signaling-Dienst sieht keine Inhalte |
@@ -69,6 +70,11 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 - Eine Eingabe (Ziehen, Tippen) ist im nächsten Frame sichtbar.
 - Die gebaute `index.html` ist kleiner als 600 KB und startet ohne Netzwerkzugriff.
 
+**Gestaltung**
+- Ändere ich eine Variable in `theme.css` (z. B. `--note-yellow` oder `--font-ui`), dann ändern sich nach dem Build Bedienelemente **und** Objekte auf der Fläche entsprechend.
+- Ändere ich dieselbe Variable im `<style id="theme">`-Block der gebauten `index.html` und lade neu, dann wirkt die Änderung ebenso, ohne neu zu bauen.
+- Im TypeScript-Code stehen keine festen Farben, Schriften oder Abstände; ein Test prüft das.
+
 **Leistungsmessung**
 - **Zielgeräte:** Rechner, die bis zu 7 Jahre alt sind (Entscheidung 2026-12-10), mit aktuellem Browser. Referenzprofil: Notebook von etwa 2019, Intel Core i5 der 8. Generation, integrierte Intel-UHD-620-Grafik, 8 GB RAM, Windows 10/11, aktueller Chrome.
 - **Referenzmessung:** auf dem MacBook des Projektinhabers mit 4× gedrosselter CPU als Annäherung an das Referenzprofil; dort gilt das harte 60-fps-Kriterium. Gemessen wird vor jedem Meilenstein von Hand mit dem Playwright-Leistungstest. Die Drosselung simuliert keine schwache Grafik; ist ein echtes Gerät nach Referenzprofil verfügbar, wird zusätzlich dort gemessen und der Faktor danach kalibriert. Modell, Browser-Version, Drosselung und Ergebnis werden in `docs/performance.md` protokolliert.
@@ -105,6 +111,7 @@ Regeln:
 - Das Yjs-Dokument ist die einzige Quelle der Wahrheit für den Board-Inhalt. Ausschnitt, Zoom, Auswahl und Werkzeug sind lokaler Zustand.
 - Rendering liest das Modell und zeichnet nur, was sich geändert hat und sichtbar ist.
 - Jedes Objekt ist eine `Y.Map` (id, typ, x, y, b, h, rotation, farbe, text, z) in einer `Y.Map` nach id; Linien referenzieren Objekte per id.
+- Die Fläche (Konva) zeichnet auf Canvas und kennt kein CSS: Farben und Schriften liest sie beim Start und bei Theme-Änderungen aus den CSS-Variablen (`getComputedStyle`). So steuert `theme.css` auch die Objekte.
 
 ## 7. Meilensteine
 
