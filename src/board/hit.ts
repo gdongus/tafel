@@ -1,0 +1,71 @@
+import type { Board } from '../model/board';
+import { distToPoly, intersects, objBounds, pointInPolygon, polyOf, shapePolygon } from '../model/geom';
+import type { Obj, Rect } from '../model/types';
+
+/** Oberstes Objekt unter einem Weltpunkt. `z` = Zoom, für Toleranzen in Bildschirmpixeln. */
+export function hitTest(board: Board, x: number, y: number, z: number, opts: { skipFrames?: boolean; skip?: Set<string> } = {}): Obj | undefined {
+  const tol = 6 / z;
+  const all = board.all();
+  let frameHit: Obj | undefined;
+  for (let i = all.length - 1; i >= 0; i--) {
+    const o = all[i];
+    if (opts.skip?.has(o.id)) continue;
+    if (o.type === 'frame') {
+      if (opts.skipFrames || frameHit) continue;
+      if (hitFrame(o, x, y, z, tol)) frameHit = o;
+      continue;
+    }
+    if (hitObj(board, o, x, y, z, tol)) return o;
+  }
+  return frameHit;
+}
+
+/** Trifft der Punkt den Titel oder Rand eines Frames? (Die Fläche innen bleibt frei für den Auswahlrahmen.) */
+export function hitFrame(o: Obj, x: number, y: number, z: number, tol: number): boolean {
+  const titleH = 24 / z, titleW = Math.min(o.w, 260 / z);
+  if (x >= o.x && x <= o.x + titleW && y >= o.y - titleH && y <= o.y) return true;
+  const inOuter = x >= o.x - tol && x <= o.x + o.w + tol && y >= o.y - tol && y <= o.y + o.h + tol;
+  const inInner = x > o.x + tol && x < o.x + o.w - tol && y > o.y + tol && y < o.y + o.h - tol;
+  return inOuter && !inInner;
+}
+
+export function hitObj(board: Board, o: Obj, x: number, y: number, z: number, tol: number): boolean {
+  switch (o.type) {
+    case 'line': {
+      const b = objBounds(o, id => board.get(id));
+      if (x < b.x - tol || x > b.x + b.w + tol || y < b.y - tol || y > b.y + b.h + tol) return false;
+      return distToPoly(x, y, polyOf(o, id => board.get(id))) <= Math.max(tol, o.width / 2 + 3 / z);
+    }
+    case 'pen':
+      if (x < o.x - tol || x > o.x + o.w + tol || y < o.y - tol || y > o.y + o.h + tol) return false;
+      return distToPoly(x, y, o.points, o.x, o.y) <= Math.max(tol, o.width / 2 + 2 / z);
+    case 'comment': {
+      const s = 34 / z;
+      return x >= o.x - 2 / z && x <= o.x + s && y >= o.y - s && y <= o.y + 2 / z;
+    }
+    case 'shape': {
+      if (x < o.x - tol || x > o.x + o.w + tol || y < o.y - tol || y > o.y + o.h + tol) return false;
+      if (o.kind === 'ellipse') {
+        const dx = (x - o.x - o.w / 2) / (o.w / 2 + tol), dy = (y - o.y - o.h / 2) / (o.h / 2 + tol);
+        return dx * dx + dy * dy <= 1;
+      }
+      const poly = shapePolygon(o.kind, o.w, o.h);
+      if (!poly) return true;
+      return pointInPolygon(x - o.x, y - o.y, poly) || distToPoly(x - o.x, y - o.y, [...poly, poly[0], poly[1]]) <= tol;
+    }
+    default:
+      return x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
+  }
+}
+
+/** Alle Objekte, die ein Auswahlrahmen berührt (Frames nur, wenn sie ganz darin liegen). */
+export function hitRect(board: Board, r: Rect): Obj[] {
+  const out: Obj[] = [];
+  for (const o of board.all()) {
+    const b = objBounds(o, id => board.get(id));
+    if (o.type === 'frame') {
+      if (b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h) out.push(o);
+    } else if (intersects(b, r)) out.push(o);
+  }
+  return out;
+}

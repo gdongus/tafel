@@ -1,0 +1,850 @@
+import type { Graphics } from 'pixi.js';
+import type { App } from '../app';
+import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
+import { center, clamp, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
+import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
+import { hitObj, hitRect, hitTest } from './hit';
+
+type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w';
+
+type Drag =
+  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }> }
+  | { kind: 'move'; start: { x: number; y: number }; orig: Map<string, Obj>; moved: boolean; others: Rect[]; box: Rect }
+  | { kind: 'marquee'; start: { x: number; y: number }; cur: { x: number; y: number }; additive: boolean; base: Set<string> }
+  | { kind: 'resize'; handle: Handle; box: Rect; orig: Map<string, Obj>; keepAspect: boolean }
+  | { kind: 'create'; start: { x: number; y: number }; cur: { x: number; y: number } }
+  | { kind: 'line'; from: Endpoint; cur: { x: number; y: number }; target: Obj | null; moved: boolean }
+  | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null }
+  | { kind: 'pen'; points: number[] }
+  | { kind: 'erase'; removed: Set<string> }
+  | { kind: 'pinch'; d0: number; cam: Cam; mid: { x: number; y: number } };
+
+const HANDLE_R = 6;
+const DOT_OFFSET = 14;
+
+/** Zeiger-, Rad- und Touch-Bedienung der Fläche sowie das Overlay (Auswahl, Griffe, Hilfslinien). */
+export class Interaction {
+  private drag: Drag | null = null;
+  private hover: Obj | null = null;
+  private hoverDot: { id: string; side: number } | null = null;
+  private guides: SnapResult['guides'] = { v: [], h: [] };
+  private space = false;
+  private momentum = 0;
+  private pending: (() => void) | null = null;
+  private pendingRaf = 0;
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private lastClick = { t: 0, x: 0, y: 0 };
+
+  constructor(private readonly app: App, private readonly el: HTMLElement) {
+    el.addEventListener('pointerdown', e => this.down(e));
+    el.addEventListener('pointermove', e => this.move(e));
+    el.addEventListener('pointerup', e => this.up(e));
+    el.addEventListener('pointercancel', e => this.up(e));
+    el.addEventListener('pointerleave', () => {
+      if (!this.drag) this.setHover(null);
+      this.app.pointerWorld = null;
+    });
+    el.addEventListener('wheel', e => this.wheel(e), { passive: false });
+    el.addEventListener('dblclick', e => this.dblclick(e));
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('keydown', e => {
+      if (e.code === 'Space' && !this.isTyping(e)) {
+        if (!this.space) {
+          this.space = true;
+          this.updateCursor();
+        }
+        e.preventDefault();
+      }
+    });
+    addEventListener('keyup', e => {
+      if (e.code === 'Space') {
+        this.space = false;
+        this.updateCursor();
+      }
+    });
+    addEventListener('blur', () => {
+      this.space = false;
+      this.updateCursor();
+    });
+    app.renderer.overlayFn = (g, cam) => this.drawOverlay(g, cam);
+    app.state.on('tool', () => {
+      this.updateCursor();
+      app.renderer.requestRender();
+    });
+    app.state.on('selection', () => app.renderer.requestRender());
+    this.updateCursor();
+  }
+
+  private isTyping(e: Event): boolean {
+    const t = e.target as HTMLElement | null;
+    return !!t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  }
+
+  private local(e: { clientX: number; clientY: number }) {
+    const r = this.el.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  private world(e: { clientX: number; clientY: number }) {
+    const p = this.local(e);
+    return screenToWorld(this.app.cam, p.x, p.y);
+  }
+
+  private get z() {
+    return this.app.cam.z;
+  }
+
+  /** Bündelt Modelländerungen auf höchstens eine pro Bild (flüssig, auch mit vielen Ereignissen). */
+  private schedule(fn: () => void): void {
+    this.pending = fn;
+    if (this.pendingRaf) return;
+    this.pendingRaf = requestAnimationFrame(() => {
+      this.pendingRaf = 0;
+      const f = this.pending;
+      this.pending = null;
+      f?.();
+    });
+  }
+
+  private flush(): void {
+    if (this.pendingRaf) cancelAnimationFrame(this.pendingRaf);
+    this.pendingRaf = 0;
+    const f = this.pending;
+    this.pending = null;
+    f?.();
+  }
+
+  // ---------- Zeiger ----------
+
+  private down(e: PointerEvent): void {
+    if (e.target !== this.el && !(e.target as HTMLElement).classList?.contains('board-canvas')) return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+    e.preventDefault();
+    cancelAnimationFrame(this.momentum);
+    this.el.setPointerCapture(e.pointerId);
+    this.pointers.set(e.pointerId, this.local(e));
+    const app = this.app;
+    app.following = null;
+
+    if (this.pointers.size === 2) {
+      // Zwei Finger: Zoomen und Verschieben
+      this.cancelDrag();
+      const [a, b] = [...this.pointers.values()];
+      this.drag = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), cam: { ...app.cam }, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+      return;
+    }
+    if (this.pointers.size > 2) return;
+
+    const s = this.local(e);
+    const w = screenToWorld(app.cam, s.x, s.y);
+    const tool = app.state.tool;
+    app.interacting = true;
+
+    if (tool === 'hand' || this.space || e.button === 1 || (e.button === 2 && tool === 'select')) {
+      this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }] };
+      this.updateCursor();
+      return;
+    }
+    if (e.button !== 0) return;
+
+    switch (tool) {
+      case 'select': return this.downSelect(e, s, w);
+      case 'note': case 'text': case 'stamp': case 'comment': return this.placeAt(tool, w);
+      case 'shape': case 'frame':
+        this.drag = { kind: 'create', start: w, cur: w };
+        return;
+      case 'line': {
+        const target = this.connectTarget(w);
+        this.drag = { kind: 'line', from: target ? { id: target.id, x: w.x, y: w.y } : { x: w.x, y: w.y }, cur: w, target: null, moved: false };
+        return;
+      }
+      case 'pen': case 'highlighter':
+        this.drag = { kind: 'pen', points: [w.x, w.y] };
+        app.renderer.requestRender();
+        return;
+      case 'eraser':
+        app.board.undo.stopCapturing();
+        this.drag = { kind: 'erase', removed: new Set() };
+        this.erase(w);
+        return;
+    }
+  }
+
+  private downSelect(e: PointerEvent, s: { x: number; y: number }, w: { x: number; y: number }): void {
+    const app = this.app;
+    // 1. Verbindungspunkte am Rand: neue Linie aus einem Objekt ziehen
+    const dot = this.dotAt(s);
+    if (dot) {
+      const o = app.board.get(dot.id)!;
+      this.drag = { kind: 'line', from: { id: o.id, x: w.x, y: w.y }, cur: w, target: null, moved: false };
+      return;
+    }
+    // 2. Griffe der Auswahl
+    const sel = app.selected();
+    if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
+      const end = this.endpointAt(sel[0], s);
+      if (end) {
+        app.board.undo.stopCapturing();
+        this.drag = { kind: 'endpoint', id: sel[0].id, end, target: null };
+        return;
+      }
+    }
+    const handle = this.handleAt(s);
+    if (handle) {
+      const box = app.selectionBounds()!;
+      app.board.undo.stopCapturing();
+      const orig = new Map(sel.map(o => [o.id, o]));
+      const keepAspect = e.shiftKey || sel.some(o => o.type === 'note' || o.type === 'image' || o.type === 'stamp') || sel.length > 1;
+      this.drag = { kind: 'resize', handle, box, orig, keepAspect };
+      return;
+    }
+    // 3. Objekte
+    const hit = hitTest(app.board, w.x, w.y, this.z);
+    if (hit) {
+      // Doppelklick-Erkennung selbst übernehmen, weil pointerdown den Standard unterdrückt.
+      let ids = app.withGroups([hit.id]);
+      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+        const next = new Set(app.state.selection);
+        const has = ids.every(id => next.has(id));
+        ids.forEach(id => (has ? next.delete(id) : next.add(id)));
+        app.state.select(next);
+        if (has) return;
+      } else if (!app.state.selection.has(hit.id)) app.state.select(ids);
+      ids = [...app.state.selection];
+      let objs = ids.map(id => app.board.get(id)!).filter(Boolean);
+      if (objs.every(o => o.locked)) return;
+      if (e.altKey) {
+        const clones = cloneObjects(app, objs.filter(o => !o.locked), 0, 0);
+        app.state.select(clones);
+        objs = clones.map(id => app.board.get(id)!);
+      }
+      this.beginMove(objs.filter(o => !o.locked), w);
+      return;
+    }
+    // 4. Leere Fläche: Auswahlrahmen
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    if (!additive) app.state.clearSelection();
+    this.drag = { kind: 'marquee', start: w, cur: w, additive, base: new Set(app.state.selection) };
+  }
+
+  private beginMove(objs: Obj[], w: { x: number; y: number }): void {
+    const app = this.app;
+    const orig = new Map<string, Obj>();
+    for (const o of objs) orig.set(o.id, o);
+    // Frames nehmen ihren Inhalt mit.
+    for (const f of objs) {
+      if (f.type !== 'frame') continue;
+      for (const o of app.board.all()) {
+        if (orig.has(o.id) || o.locked) continue;
+        const b = objBounds(o, id => app.board.get(id));
+        if (o.type !== 'line' && b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h) orig.set(o.id, o);
+      }
+    }
+    const box = union([...orig.values()].filter(o => o.type !== 'line').map(o => objBounds(o, id => app.board.get(id)))) ?? { x: w.x, y: w.y, w: 0, h: 0 };
+    const v = viewRect(app.cam, app.viewW, app.viewH);
+    const others = app.board.all()
+      .filter(o => !orig.has(o.id) && o.type !== 'line' && o.type !== 'pen' && o.type !== 'comment')
+      .map(o => objBounds(o, id => app.board.get(id)))
+      .filter(b => b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y);
+    app.board.undo.stopCapturing();
+    this.drag = { kind: 'move', start: w, orig, moved: false, others, box };
+  }
+
+  private move(e: PointerEvent): void {
+    const app = this.app;
+    const s = this.local(e);
+    const w = screenToWorld(app.cam, s.x, s.y);
+    app.pointerWorld = w;
+    if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, s);
+    app.onPointer?.(w);
+    const d = this.drag;
+    if (!d) {
+      this.updateHover(s, w);
+      return;
+    }
+    switch (d.kind) {
+      case 'pinch': {
+        if (this.pointers.size < 2) return;
+        const [a, b] = [...this.pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const z = clamp(d.cam.z * (dist / (d.d0 || 1)), 0.05, 8);
+        const wx = (d.mid.x - d.cam.x) / d.cam.z, wy = (d.mid.y - d.cam.y) / d.cam.z;
+        app.setCam({ z, x: mid.x - wx * z, y: mid.y - wy * z });
+        return;
+      }
+      case 'pan': {
+        app.setCam({ ...d.cam, x: d.cam.x + s.x - d.sx, y: d.cam.y + s.y - d.sy });
+        d.samples.push({ t: performance.now(), x: s.x, y: s.y });
+        if (d.samples.length > 8) d.samples.shift();
+        return;
+      }
+      case 'move': {
+        const dx0 = w.x - d.start.x, dy0 = w.y - d.start.y;
+        if (!d.moved) {
+          if (Math.hypot(dx0 * this.z, dy0 * this.z) < 3) return;
+          d.moved = true;
+          app.renderer.setLifted([...d.orig.values()].filter(o => o.type === 'note').map(o => o.id), true);
+          this.el.classList.add('is-dragging');
+        }
+        let dx = dx0, dy = dy0;
+        // Mod gedrückt: frei verschieben ohne Einrasten.
+        const snap = e.metaKey || e.ctrlKey ? null : snapRect({ ...d.box, x: d.box.x + dx, y: d.box.y + dy }, d.others, 6 / this.z);
+        if (snap) {
+          dx += snap.dx;
+          dy += snap.dy;
+          this.guides = snap.guides;
+        } else this.guides = { v: [], h: [] };
+        this.schedule(() => this.applyMove(d, dx, dy));
+        return;
+      }
+      case 'marquee': {
+        d.cur = w;
+        const r = normRect(d.start.x, d.start.y, w.x, w.y);
+        const hits = hitRect(app.board, r).map(o => o.id);
+        const ids = new Set(d.additive ? [...d.base, ...hits] : hits);
+        app.state.select(app.withGroups(ids));
+        app.renderer.requestRender();
+        return;
+      }
+      case 'resize':
+        this.schedule(() => this.applyResize(d, w, e.shiftKey));
+        return;
+      case 'create':
+        d.cur = w;
+        app.renderer.requestRender();
+        return;
+      case 'line':
+        d.cur = w;
+        d.moved = d.moved || Math.hypot((w.x - d.from.x) * this.z, (w.y - d.from.y) * this.z) > 4;
+        d.target = this.connectTarget(w, d.from.id);
+        app.renderer.requestRender();
+        return;
+      case 'endpoint': {
+        const line = app.board.get(d.id) as Line | undefined;
+        if (!line) return;
+        const other = d.end === 'from' ? line.to.id : line.from.id;
+        d.target = this.connectTarget(w, other);
+        const ep: Endpoint = d.target ? { id: d.target.id, x: w.x, y: w.y } : { x: w.x, y: w.y };
+        this.schedule(() => app.board.update(d.id, { [d.end]: ep } as Partial<Line>));
+        app.renderer.requestRender();
+        return;
+      }
+      case 'pen': {
+        const n = d.points.length;
+        const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+        for (const ce of coalesced.length ? coalesced : [e]) {
+          const p = this.world(ce);
+          if (Math.hypot(p.x - d.points[d.points.length - 2], p.y - d.points[d.points.length - 1]) * this.z >= 1.5) d.points.push(p.x, p.y);
+        }
+        if (d.points.length !== n) app.renderer.requestRender();
+        return;
+      }
+      case 'erase':
+        this.erase(w);
+        return;
+    }
+  }
+
+  private applyMove(d: Extract<Drag, { kind: 'move' }>, dx: number, dy: number): void {
+    const app = this.app;
+    app.board.transact(() => {
+      for (const o of d.orig.values()) {
+        if (o.type === 'line') {
+          const mv = (e: Endpoint): Endpoint => (e.id && app.board.has(e.id) ? e : { ...(e.id ? { id: e.id } : {}), x: e.x + dx, y: e.y + dy });
+          app.board.update(o.id, { from: mv(o.from), to: mv(o.to) } as Partial<Line>);
+        } else app.board.update(o.id, { x: o.x + dx, y: o.y + dy });
+      }
+    });
+  }
+
+  private applyResize(d: Extract<Drag, { kind: 'resize' }>, w: { x: number; y: number }, shift: boolean): void {
+    const app = this.app;
+    const b = d.box;
+    const h = d.handle;
+    let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
+    if (h.includes('w')) x0 = Math.min(w.x, x1 - 8);
+    if (h.includes('e')) x1 = Math.max(w.x, x0 + 8);
+    if (h.includes('n')) y0 = Math.min(w.y, y1 - 8);
+    if (h.includes('s')) y1 = Math.max(w.y, y0 + 8);
+    if ((d.keepAspect || shift) && h.length === 2) {
+      const sx = (x1 - x0) / b.w, sy = (y1 - y0) / b.h;
+      const s = Math.max(sx, sy);
+      const nw = b.w * s, nh = b.h * s;
+      if (h.includes('w')) x0 = x1 - nw; else x1 = x0 + nw;
+      if (h.includes('n')) y0 = y1 - nh; else y1 = y0 + nh;
+    }
+    const sx = (x1 - x0) / b.w, sy = (y1 - y0) / b.h;
+    const single = d.orig.size === 1;
+    app.board.transact(() => {
+      for (const o of d.orig.values()) {
+        const nx = x0 + (o.x - b.x) * sx, ny = y0 + (o.y - b.y) * sy;
+        if (o.type === 'line') {
+          const mv = (e: Endpoint): Endpoint => (e.id ? e : { x: x0 + (e.x - b.x) * sx, y: y0 + (e.y - b.y) * sy });
+          app.board.update(o.id, { from: mv(o.from), to: mv(o.to) } as Partial<Line>);
+        } else if (o.type === 'pen') {
+          app.board.update(o.id, { x: nx, y: ny, w: o.w * sx, h: o.h * sy, points: o.points.map((v, i) => (i % 2 ? v * sy : v * sx)) } as Partial<Pen>);
+        } else if (o.type === 'text') {
+          if (h === 'e' || h === 'w') app.board.update(o.id, { x: nx, w: Math.max(40, o.w * sx) });
+          else app.board.update(o.id, { x: nx, y: ny, w: o.w * sx, h: o.h * sy, fontSize: Math.max(6, Math.round(o.fontSize * sy * 10) / 10) } as Partial<TextObj>);
+        } else if (o.type === 'comment') {
+          app.board.update(o.id, { x: nx, y: ny });
+        } else {
+          const patch: Partial<Obj> = { x: nx, y: ny, w: Math.max(8, o.w * sx), h: Math.max(8, o.h * sy) };
+          if (!single && o.type === 'shape' && o.fontSize) (patch as Partial<Obj> & { fontSize: number }).fontSize = Math.max(6, o.fontSize * Math.min(sx, sy));
+          app.board.update(o.id, patch);
+        }
+      }
+    });
+  }
+
+  private up(e: PointerEvent): void {
+    const app = this.app;
+    this.pointers.delete(e.pointerId);
+    const d = this.drag;
+    if (!d) {
+      app.interacting = false;
+      return;
+    }
+    if (d.kind === 'pinch') {
+      if (this.pointers.size < 2) this.drag = null;
+      app.interacting = false;
+      return;
+    }
+    this.flush();
+    const w = this.world(e);
+    this.drag = null;
+    app.interacting = false;
+    this.guides = { v: [], h: [] };
+    this.el.classList.remove('is-dragging');
+    switch (d.kind) {
+      case 'pan': this.startMomentum(d.samples); break;
+      case 'move':
+        app.renderer.setLifted(d.orig.keys(), false);
+        app.board.undo.stopCapturing();
+        if (!d.moved) {
+          // Klick ohne Bewegung auf eine ausgewählte Gruppe wählt nur das Objekt (wie Doppelklick-Vorstufe).
+          const now = performance.now();
+          const isDouble = now - this.lastClick.t < 400 && Math.hypot(w.x - this.lastClick.x, w.y - this.lastClick.y) * this.z < 6;
+          this.lastClick = { t: now, x: w.x, y: w.y };
+          if (isDouble) this.dblclickAt(w);
+        }
+        break;
+      case 'resize': app.board.undo.stopCapturing(); break;
+      case 'create': this.finishCreate(d); break;
+      case 'line': this.finishLine(d); break;
+      case 'endpoint': app.board.undo.stopCapturing(); break;
+      case 'pen': this.finishPen(d); break;
+      case 'erase': app.board.undo.stopCapturing(); break;
+      case 'marquee': break;
+    }
+    this.updateCursor();
+    this.updateHover(this.local(e), w);
+    app.renderer.requestRender();
+    app.state.emit('selection');
+  }
+
+  private cancelDrag(): void {
+    if (this.drag?.kind === 'move') app_unlift(this.app, this.drag);
+    this.drag = null;
+    this.guides = { v: [], h: [] };
+  }
+
+  private startMomentum(samples: Array<{ t: number; x: number; y: number }>): void {
+    const now = performance.now();
+    const recent = samples.filter(p => now - p.t < 100);
+    if (recent.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = recent[0], b = recent[recent.length - 1];
+    const dt = Math.max(1, b.t - a.t);
+    let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    if (Math.hypot(vx, vy) < 0.25) return;
+    let last = performance.now();
+    const step = () => {
+      const t = performance.now();
+      const ms = t - last;
+      last = t;
+      const c = this.app.cam;
+      this.app.setCam({ ...c, x: c.x + vx * ms, y: c.y + vy * ms });
+      const f = Math.pow(0.994, ms);
+      vx *= f;
+      vy *= f;
+      if (Math.hypot(vx, vy) > 0.02) this.momentum = requestAnimationFrame(step);
+    };
+    this.momentum = requestAnimationFrame(step);
+  }
+
+  // ---------- Erstellen ----------
+
+  private afterCreate(id: string, edit: boolean): void {
+    const app = this.app;
+    app.state.select([id]);
+    if (!app.state.sticky) app.state.setTool('select');
+    if (edit) app.startEdit(id, true);
+  }
+
+  private placeAt(tool: 'note' | 'text' | 'stamp' | 'comment', w: { x: number; y: number }): void {
+    const app = this.app;
+    app.interacting = false;
+    let o = defaults(app, tool, w.x, w.y, app.me.name);
+    if (tool === 'note') o = { ...o, x: w.x - NOTE_SIZE / 2, y: w.y - NOTE_SIZE / 2 };
+    if (tool === 'stamp') o = { ...o, x: w.x - 32, y: w.y - 32 };
+    if (tool === 'text') o = { ...o, y: w.y - 15 };
+    app.board.undo.stopCapturing();
+    const id = app.board.create(o);
+    app.board.undo.stopCapturing();
+    if (tool === 'comment') {
+      app.state.select([id]);
+      if (!app.state.sticky) app.state.setTool('select');
+      app.openComment(id);
+      return;
+    }
+    this.afterCreate(id, tool === 'note' || tool === 'text');
+  }
+
+  private finishCreate(d: Extract<Drag, { kind: 'create' }>): void {
+    const app = this.app;
+    const tool = app.state.tool as 'shape' | 'frame';
+    const r = normRect(d.start.x, d.start.y, d.cur.x, d.cur.y);
+    const base = defaults(app, tool, 0, 0) as NewObj & Rect;
+    const dragged = r.w * this.z > 8 && r.h * this.z > 8;
+    const o = dragged ? { ...base, ...r } : { ...base, x: d.start.x - base.w / 2, y: d.start.y - base.h / 2 };
+    app.board.undo.stopCapturing();
+    const id = app.board.create(o as NewObj);
+    if (tool === 'frame') {
+      // Frame unter vorhandene Objekte legen, die er umschließt.
+      app.board.update(id, { z: app.board.minZ() - 1 });
+    }
+    app.board.undo.stopCapturing();
+    this.afterCreate(id, tool === 'shape');
+  }
+
+  private finishLine(d: Extract<Drag, { kind: 'line' }>): void {
+    const app = this.app;
+    let to: Endpoint = d.target ? { id: d.target.id, x: d.cur.x, y: d.cur.y } : { x: d.cur.x, y: d.cur.y };
+    let from = d.from;
+    if (!d.moved) {
+      if (app.state.tool !== 'line') return;
+      // Klick ohne Ziehen: Linie in Standardlänge
+      from = { x: d.from.x, y: d.from.y };
+      to = { x: d.from.x + 160, y: d.from.y };
+    }
+    app.board.undo.stopCapturing();
+    const id = app.board.create({
+      type: 'line', x: 0, y: 0, w: 0, h: 0, from, to,
+      style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+    });
+    app.board.undo.stopCapturing();
+    app.state.select([id]);
+    if (app.state.tool === 'line' && !app.state.sticky) app.state.setTool('select');
+  }
+
+  private finishPen(d: Extract<Drag, { kind: 'pen' }>): void {
+    const app = this.app;
+    const hl = app.state.tool === 'highlighter';
+    const width = hl ? 18 : app.state.penWidth;
+    let pts = d.points.length > 4 ? smooth(simplify(d.points, 0.6 / this.z), 2) : d.points;
+    if (pts.length === 4 && pts[0] === pts[2] && pts[1] === pts[3]) pts = pts.slice(0, 2);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) {
+      x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]);
+      y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]);
+    }
+    const rel = pts.map((v, i) => Math.round((i % 2 ? v - y0 : v - x0) * 100) / 100);
+    app.board.undo.stopCapturing();
+    app.board.create({ type: 'pen', x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0), points: rel, color: hl ? app.state.highlighterColor : app.state.penColor, width, highlighter: hl });
+    app.board.undo.stopCapturing();
+  }
+
+  private erase(w: { x: number; y: number }): void {
+    const d = this.drag;
+    if (d?.kind !== 'erase') return;
+    const app = this.app;
+    const r = 8 / this.z;
+    for (const o of app.board.all()) {
+      if (o.type !== 'pen' || d.removed.has(o.id) || o.locked) continue;
+      if (hitObj(app.board, o, w.x, w.y, this.z, r)) {
+        d.removed.add(o.id);
+        app.board.remove([o.id]);
+      }
+    }
+  }
+
+  // ---------- Doppelklick, Rad ----------
+
+  private dblclick(e: MouseEvent): void {
+    // pointerdown verhindert den Standard nicht bei allen Browsern gleich; doppelte Auslösung vermeiden.
+    if (performance.now() - this.lastClick.t < 30) return;
+    // Doppelklicks in Eingabefeldern oder Leisten über der Fläche gehören nicht der Fläche.
+    if (e.target !== this.el && !(e.target as HTMLElement).classList?.contains('board-canvas')) return;
+    this.dblclickAt(this.world(e));
+  }
+
+  private dblclickAt(w: { x: number; y: number }): void {
+    const app = this.app;
+    if (app.state.tool !== 'select') return;
+    this.lastClick.t = performance.now();
+    const hit = hitTest(app.board, w.x, w.y, this.z);
+    if (hit && !hit.locked) {
+      if (hit.type === 'note' || hit.type === 'text' || hit.type === 'shape' || hit.type === 'frame') {
+        app.state.select([hit.id]);
+        app.startEdit(hit.id, false);
+      } else if (hit.type === 'comment') app.openComment(hit.id);
+      return;
+    }
+    if (!hit) {
+      // Doppelklick auf leere Fläche: Notiz anlegen (schnellster Weg zur ersten Idee)
+      const id = app.board.create({ ...defaults(app, 'note', w.x - NOTE_SIZE / 2, w.y - NOTE_SIZE / 2, app.me.name) } as NewObj);
+      app.board.undo.stopCapturing();
+      this.afterCreate(id, true);
+    }
+  }
+
+  private wheel(e: WheelEvent): void {
+    e.preventDefault();
+    cancelAnimationFrame(this.momentum);
+    const app = this.app;
+    app.following = null;
+    const s = this.local(e);
+    const lineMode = e.deltaMode === 1;
+    const dx = lineMode ? e.deltaX * 16 : e.deltaX;
+    const dy = lineMode ? e.deltaY * 16 : e.deltaY;
+    // Mausrad (ganze, große Schritte ohne Seitwärtsanteil) zoomt; Trackpad verschiebt.
+    const mouseWheel = lineMode || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY) && !e.shiftKey);
+    if (e.ctrlKey || e.metaKey || mouseWheel) {
+      const k = e.ctrlKey && !mouseWheel ? 0.0105 : 0.0024;
+      app.zoomAt(s.x, s.y, Math.exp(-dy * k));
+    } else if (e.shiftKey && dx === 0) {
+      app.setCam({ ...app.cam, x: app.cam.x - dy });
+    } else {
+      app.setCam({ ...app.cam, x: app.cam.x - dx, y: app.cam.y - dy });
+    }
+  }
+
+  // ---------- Hover, Griffe, Cursor ----------
+
+  private updateHover(s: { x: number; y: number }, w: { x: number; y: number }): void {
+    const app = this.app;
+    if (app.state.tool === 'select') {
+      this.hoverDot = this.dotAt(s);
+      const h = this.handleAt(s);
+      if (h) {
+        this.setCursor(h === 'e' || h === 'w' ? 'ew-resize' : h === 'nw' || h === 'se' ? 'nwse-resize' : 'nesw-resize');
+        this.setHover(null);
+        return;
+      }
+      if (this.hoverDot) {
+        this.setCursor('crosshair');
+        return;
+      }
+      this.updateCursor();
+      this.setHover(hitTest(app.board, w.x, w.y, this.z) ?? null);
+    } else if (app.state.tool === 'line') {
+      this.setHover(this.connectTarget(w) ?? null);
+    } else this.setHover(null);
+  }
+
+  private setHover(o: Obj | null): void {
+    if (this.hover?.id === o?.id) return;
+    this.hover = o;
+    this.app.renderer.requestRender();
+  }
+
+  private setCursor(c: string): void {
+    if (this.el.style.cursor !== c) this.el.style.cursor = c;
+  }
+
+  updateCursor(): void {
+    const t = this.app.state.tool;
+    if (this.drag?.kind === 'pan') return this.setCursor('grabbing');
+    if (t === 'hand' || this.space) return this.setCursor('grab');
+    if (t === 'select') return this.setCursor('default');
+    if (t === 'eraser') return this.setCursor('cell');
+    this.setCursor('crosshair');
+  }
+
+  /** Griffe der Auswahl in Bildschirmkoordinaten. */
+  private handles(): Array<{ h: Handle; x: number; y: number }> {
+    const app = this.app;
+    const sel = app.selected();
+    if (!sel.length || sel.some(o => o.locked)) return [];
+    if (sel.length === 1 && (sel[0].type === 'line' || sel[0].type === 'comment')) return [];
+    const b = app.selectionBounds();
+    if (!b) return [];
+    const p0 = worldToScreen(app.cam, b.x, b.y), p1 = worldToScreen(app.cam, b.x + b.w, b.y + b.h);
+    const pad = 4;
+    const out: Array<{ h: Handle; x: number; y: number }> = [
+      { h: 'nw', x: p0.x - pad, y: p0.y - pad }, { h: 'ne', x: p1.x + pad, y: p0.y - pad },
+      { h: 'sw', x: p0.x - pad, y: p1.y + pad }, { h: 'se', x: p1.x + pad, y: p1.y + pad },
+    ];
+    if (sel.length === 1 && sel[0].type === 'text') {
+      out.push({ h: 'e', x: p1.x + pad, y: (p0.y + p1.y) / 2 }, { h: 'w', x: p0.x - pad, y: (p0.y + p1.y) / 2 });
+    }
+    return out;
+  }
+
+  private handleAt(s: { x: number; y: number }): Handle | null {
+    for (const h of this.handles()) if (Math.abs(s.x - h.x) <= HANDLE_R + 3 && Math.abs(s.y - h.y) <= HANDLE_R + 3) return h.h;
+    return null;
+  }
+
+  private endpointAt(line: Line, s: { x: number; y: number }): 'from' | 'to' | null {
+    const pts = polyOf(line, id => this.app.board.get(id));
+    const a = worldToScreen(this.app.cam, pts[0], pts[1]);
+    const b = worldToScreen(this.app.cam, pts[pts.length - 2], pts[pts.length - 1]);
+    if (Math.hypot(s.x - a.x, s.y - a.y) <= 9) return 'from';
+    if (Math.hypot(s.x - b.x, s.y - b.y) <= 9) return 'to';
+    return null;
+  }
+
+  /** Verbindungspunkte (vier Seiten) des einzeln ausgewählten Objekts. */
+  private dots(): Array<{ id: string; side: number; x: number; y: number }> {
+    const app = this.app;
+    if (app.state.tool !== 'select' || this.drag) return [];
+    const sel = app.selected();
+    const o = sel.length === 1 ? sel[0] : null;
+    if (!o || o.locked || o.type === 'line' || o.type === 'pen' || o.type === 'comment' || o.type === 'frame' || app.editingId) return [];
+    const p0 = worldToScreen(app.cam, o.x, o.y), p1 = worldToScreen(app.cam, o.x + o.w, o.y + o.h);
+    if (p1.x - p0.x < 24 || p1.y - p0.y < 24) return [];
+    const cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2;
+    return [
+      { id: o.id, side: 0, x: cx, y: p0.y - DOT_OFFSET }, { id: o.id, side: 1, x: p1.x + DOT_OFFSET, y: cy },
+      { id: o.id, side: 2, x: cx, y: p1.y + DOT_OFFSET }, { id: o.id, side: 3, x: p0.x - DOT_OFFSET, y: cy },
+    ];
+  }
+
+  private dotAt(s: { x: number; y: number }): { id: string; side: number } | null {
+    for (const d of this.dots()) if (Math.hypot(s.x - d.x, s.y - d.y) <= 8) return d;
+    return null;
+  }
+
+  /** Objekt, an das eine Linie andocken kann (nicht Linien, Stift, Kommentare). */
+  private connectTarget(w: { x: number; y: number }, exclude?: string): Obj | null {
+    const skip = new Set<string>();
+    if (exclude) skip.add(exclude);
+    for (const o of this.app.board.all()) if (o.type === 'line' || o.type === 'pen' || o.type === 'comment') skip.add(o.id);
+    const hit = hitTest(this.app.board, w.x, w.y, this.z, { skip });
+    if (!hit) return null;
+    if (hit.type === 'frame') return null;
+    return hit;
+  }
+
+  // ---------- Overlay ----------
+
+  private drawOverlay(g: Graphics, cam: Cam): void {
+    const app = this.app;
+    const accent = app.theme.color('--selection');
+    const surface = app.theme.color('--surface');
+    const toS = (x: number, y: number) => worldToScreen(cam, x, y);
+    const rectS = (r: Rect) => {
+      const a = toS(r.x, r.y);
+      return { x: a.x, y: a.y, w: r.w * cam.z, h: r.h * cam.z };
+    };
+    const outline = (o: Obj, color: number, width: number, alpha = 1) => {
+      if (o.type === 'line') {
+        const pts = polyOf(o, id => app.board.get(id));
+        const p = toS(pts[0], pts[1]);
+        g.moveTo(p.x, p.y);
+        for (let i = 2; i < pts.length; i += 2) {
+          const q = toS(pts[i], pts[i + 1]);
+          g.lineTo(q.x, q.y);
+        }
+        g.stroke({ width: width + 3, color, alpha: alpha * 0.35, cap: 'round', join: 'round' });
+        return;
+      }
+      if (o.type === 'comment') {
+        const p = toS(o.x, o.y);
+        g.circle(p.x + 16, p.y - 16, 19).stroke({ width, color, alpha });
+        return;
+      }
+      const r = rectS(objBounds(o, id => app.board.get(id)));
+      const pad = o.type === 'pen' ? 4 : 2;
+      g.rect(r.x - pad, r.y - pad, r.w + pad * 2, r.h + pad * 2).stroke({ width, color, alpha });
+    };
+
+    // Auswahl anderer Teilnehmer
+    for (const hook of app.overlayHooks) hook(g, cam);
+
+    // Hover
+    if (this.hover && !app.state.selection.has(this.hover.id) && !this.drag) outline(this.hover, accent, 1.5, 0.55);
+
+    // Auswahl
+    const sel = app.selected();
+    const moving = this.drag?.kind === 'move' && this.drag.moved;
+    for (const o of sel) outline(o, accent, sel.length > 1 ? 1 : 1.5, sel.length > 1 ? 0.7 : 1);
+    if (sel.length > 1 && !moving) {
+      const b = app.selectionBounds();
+      if (b) {
+        const r = rectS(b);
+        g.rect(r.x - 4, r.y - 4, r.w + 8, r.h + 8).stroke({ width: 1.5, color: accent });
+      }
+    }
+    if (!moving) {
+      for (const h of this.handles()) {
+        g.roundRect(h.x - HANDLE_R + 1.5, h.y - HANDLE_R + 1.5, HANDLE_R * 2 - 3, HANDLE_R * 2 - 3, 2.5).fill(surface).stroke({ width: 1.5, color: accent });
+      }
+      if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
+        const pts = polyOf(sel[0], id => app.board.get(id));
+        for (const [x, y] of [[pts[0], pts[1]], [pts[pts.length - 2], pts[pts.length - 1]]]) {
+          const p = toS(x, y);
+          g.circle(p.x, p.y, 5.5).fill(surface).stroke({ width: 1.5, color: accent });
+        }
+      }
+      for (const d of this.dots()) {
+        const active = this.hoverDot && this.hoverDot.side === d.side;
+        g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.5, color: accent });
+      }
+    }
+
+    // Hilfslinien
+    const guide = app.theme.color('--guide');
+    for (const v of this.guides.v) {
+      const a = toS(v.x, v.y0 - 12 / cam.z), b = toS(v.x, v.y1 + 12 / cam.z);
+      g.moveTo(Math.round(a.x) + 0.5, a.y).lineTo(Math.round(b.x) + 0.5, b.y).stroke({ width: 1, color: guide });
+    }
+    for (const h of this.guides.h) {
+      const a = toS(h.x0 - 12 / cam.z, h.y), b = toS(h.x1 + 12 / cam.z, h.y);
+      g.moveTo(a.x, Math.round(a.y) + 0.5).lineTo(b.x, Math.round(b.y) + 0.5).stroke({ width: 1, color: guide });
+    }
+
+    const d = this.drag;
+    if (!d) return;
+    if (d.kind === 'marquee') {
+      const r = rectS(normRect(d.start.x, d.start.y, d.cur.x, d.cur.y));
+      const fill = app.theme.rgba('--marquee-fill');
+      g.rect(r.x, r.y, r.w, r.h).fill(fill).stroke({ width: 1, color: accent });
+    }
+    if (d.kind === 'create') {
+      const r = rectS(normRect(d.start.x, d.start.y, d.cur.x, d.cur.y));
+      if (app.state.tool === 'frame') g.roundRect(r.x, r.y, r.w, r.h, 6).fill({ color: surface, alpha: 0.6 }).stroke({ width: 1.5, color: accent });
+      else if (app.state.shapeKind === 'ellipse') g.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2).stroke({ width: 2, color: app.theme.color('--ink-dark') });
+      else g.rect(r.x, r.y, r.w, r.h).stroke({ width: 2, color: app.theme.color('--ink-dark') });
+    }
+    if (d.kind === 'line' || d.kind === 'endpoint') {
+      if (d.target) outline(d.target, accent, 2);
+    }
+    if (d.kind === 'line' && d.moved) {
+      const fromObj = d.from.id ? app.board.get(d.from.id) : undefined;
+      const a = fromObj ? center(fromObj) : d.from;
+      const pa = toS(a.x, a.y), pb = toS(d.cur.x, d.cur.y);
+      g.moveTo(pa.x, pa.y).lineTo(pb.x, pb.y).stroke({ width: 2, color: accent, cap: 'round' });
+      g.circle(pb.x, pb.y, 4).fill(accent);
+    }
+    if (d.kind === 'pen' && d.points.length >= 2) {
+      const hl = app.state.tool === 'highlighter';
+      const color = app.theme.color(`--ink-${hl ? app.state.highlighterColor : app.state.penColor}`);
+      const width = (hl ? 18 : app.state.penWidth) * cam.z;
+      const p0 = toS(d.points[0], d.points[1]);
+      g.moveTo(p0.x, p0.y);
+      for (let i = 2; i < d.points.length; i += 2) {
+        const p = toS(d.points[i], d.points[i + 1]);
+        g.lineTo(p.x, p.y);
+      }
+      if (d.points.length === 2) g.circle(p0.x, p0.y, width / 2).fill(color);
+      else g.stroke({ width, color, cap: 'round', join: 'round', alpha: hl ? app.theme.num('--highlighter-alpha', 0.38) : 1 });
+    }
+  }
+}
+
+function app_unlift(app: App, d: Extract<Drag, { kind: 'move' }>): void {
+  app.renderer.setLifted(d.orig.keys(), false);
+}

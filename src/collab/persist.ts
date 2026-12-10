@@ -1,0 +1,52 @@
+import { IndexeddbPersistence } from 'y-indexeddb';
+import * as Y from 'yjs';
+import type { Session } from './session';
+
+/** Speichert das Board im Browser (IndexedDB). Ist der Stand geladen, löst `ready` auf. */
+export function persist(doc: Y.Doc, s: Session): { ready: Promise<void>; destroy: () => void } {
+  try {
+    const p = new IndexeddbPersistence(`tafel-${s.boardId}`, doc);
+    const ready = Promise.race([p.whenSynced.then(() => undefined), new Promise<void>(r => setTimeout(r, 2500))]);
+    return { ready, destroy: () => void p.destroy() };
+  } catch {
+    // Ohne IndexedDB (z. B. manche privaten Fenster) läuft tafel trotzdem, nur ohne Speicherung.
+    return { ready: Promise.resolve(), destroy: () => {} };
+  }
+}
+
+/** In einer exportierten HTML-Datei eingebetteter Board-Stand. */
+export interface Embedded {
+  v: 1;
+  session?: Session;
+  name?: string;
+  update: string;
+}
+
+export const EMBED_ID = 'tafel-state';
+
+export function readEmbedded(): Embedded | null {
+  const el = document.getElementById(EMBED_ID);
+  if (!el?.textContent?.trim()) return null;
+  try {
+    return JSON.parse(el.textContent) as Embedded;
+  } catch {
+    return null;
+  }
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function fromBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function applyEmbedded(doc: Y.Doc, e: Embedded): void {
+  Y.applyUpdate(doc, fromBase64(e.update), 'import');
+}

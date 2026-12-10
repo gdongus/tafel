@@ -1,0 +1,189 @@
+/** Erzeugt ein Element aus HTML-Text. */
+export function html<T extends HTMLElement = HTMLElement>(markup: string): T {
+  const t = document.createElement('template');
+  t.innerHTML = markup.trim();
+  return t.content.firstElementChild as T;
+}
+
+export function esc(s: string): string {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const MOD = isMac ? '⌘' : 'Strg';
+
+/** Tastenkürzel-Anzeige: "Mod+Z" → "⌘Z" bzw. "Strg+Z". */
+export function keys(k: string): string {
+  const map: Record<string, string> = { Mod: MOD, Shift: isMac ? '⇧' : 'Umschalt', Alt: isMac ? '⌥' : 'Alt' };
+  return k.split('+').map(t => map[t] ?? t).join(isMac ? '' : '+');
+}
+
+// ---------- Tooltips ----------
+
+let tipEl: HTMLElement | null = null;
+let tipTimer = 0;
+let tipWarm = 0;
+
+/** Tooltips für alle Elemente mit data-tip (und optional data-kbd). Nach dem ersten erscheinen weitere sofort. */
+export function initTooltips(root: HTMLElement): void {
+  tipEl = html('<div class="tip" role="tooltip"></div>');
+  root.appendChild(tipEl);
+  const show = (el: HTMLElement) => {
+    if (!tipEl) return;
+    const tip = el.dataset.tip!;
+    const kbd = el.dataset.kbd;
+    tipEl.innerHTML = esc(tip) + (kbd ? ` <kbd>${esc(keys(kbd))}</kbd>` : '');
+    const r = el.getBoundingClientRect();
+    const side = el.dataset.tipSide || (r.left < 80 ? 'right' : r.top < 80 ? 'bottom' : 'top');
+    tipEl.style.left = '0px';
+    tipEl.style.top = '0px';
+    const tr = tipEl.getBoundingClientRect();
+    let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 8;
+    if (side === 'right') { x = r.right + 10; y = r.top + r.height / 2 - tr.height / 2; }
+    if (side === 'bottom') { y = r.bottom + 8; }
+    x = Math.max(8, Math.min(innerWidth - tr.width - 8, x));
+    tipEl.style.left = `${x}px`;
+    tipEl.style.top = `${y}px`;
+    tipEl.classList.add('show');
+  };
+  const hide = () => {
+    clearTimeout(tipTimer);
+    tipEl?.classList.remove('show');
+  };
+  root.addEventListener('pointerover', e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    if (!el || e.pointerType === 'touch') return;
+    clearTimeout(tipTimer);
+    const warm = performance.now() - tipWarm < 600;
+    tipTimer = window.setTimeout(() => show(el), warm ? 0 : 450);
+  });
+  root.addEventListener('pointerout', e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    if (!el) return;
+    if (tipEl?.classList.contains('show')) tipWarm = performance.now();
+    hide();
+  });
+  root.addEventListener('pointerdown', hide, true);
+  root.addEventListener('focusin', e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    if (el && el.matches(':focus-visible')) show(el);
+  });
+  root.addEventListener('focusout', hide);
+}
+
+// ---------- Popover ----------
+
+let current: { el: HTMLElement; anchor?: HTMLElement; onClose?: () => void } | null = null;
+
+export function closePopover(): void {
+  if (!current) return;
+  const c = current;
+  current = null;
+  c.anchor?.setAttribute('aria-expanded', 'false');
+  c.el.remove();
+  c.onClose?.();
+}
+
+export function popoverOpen(): boolean {
+  return !!current;
+}
+
+/** Öffnet ein Popover an einem Element; ein Klick daneben oder Escape schließt es. */
+export function openPopover(
+  root: HTMLElement,
+  el: HTMLElement,
+  anchor: HTMLElement | { x: number; y: number },
+  opts: { side?: 'right' | 'bottom' | 'top' | 'left'; align?: 'start' | 'end' | 'center'; onClose?: () => void } = {},
+): HTMLElement {
+  const isEl = anchor instanceof HTMLElement;
+  if (current && isEl && current.anchor === anchor) {
+    closePopover();
+    return el;
+  }
+  closePopover();
+  root.appendChild(el);
+  const r = isEl ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
+  const pr = el.getBoundingClientRect();
+  const side = opts.side ?? 'bottom';
+  let x = 0, y = 0;
+  if (side === 'right') { x = r.right + 10; y = r.top + r.height / 2 - pr.height / 2; }
+  if (side === 'left') { x = r.left - pr.width - 10; y = r.top + r.height / 2 - pr.height / 2; }
+  if (side === 'bottom') { y = r.bottom + 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
+  if (side === 'top') { y = r.top - pr.height - 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
+  x = Math.max(8, Math.min(innerWidth - pr.width - 8, x));
+  y = Math.max(8, Math.min(innerHeight - pr.height - 8, y));
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  current = { el, anchor: isEl ? anchor : undefined, onClose: opts.onClose };
+  if (isEl) anchor.setAttribute('aria-expanded', 'true');
+  const first = el.querySelector<HTMLElement>('input, textarea, [autofocus]');
+  first?.focus();
+  return el;
+}
+
+document.addEventListener('pointerdown', e => {
+  if (!current) return;
+  const t = e.target as Node;
+  if (current.el.contains(t) || current.anchor?.contains(t)) return;
+  closePopover();
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && current) {
+    e.stopPropagation();
+    closePopover();
+  }
+}, true);
+
+// ---------- Dialoge ----------
+
+export function openDialog(root: HTMLElement, content: HTMLElement, onClose?: () => void): () => void {
+  const back = html('<div class="dialog-backdrop"></div>');
+  back.appendChild(content);
+  root.appendChild(back);
+  const close = () => {
+    back.remove();
+    removeEventListener('keydown', onKey, true);
+    onClose?.();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      e.preventDefault();
+      close();
+    }
+  };
+  addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', e => {
+    if (e.target === back) close();
+  });
+  return close;
+}
+
+// ---------- Toasts ----------
+
+let toastHost: HTMLElement | null = null;
+
+export function initToasts(root: HTMLElement): void {
+  toastHost = html('<div class="toasts" aria-live="polite"></div>');
+  root.appendChild(toastHost);
+}
+
+export function toast(message: string, action?: { label: string; run: () => void }, ms = 3200): void {
+  if (!toastHost) return;
+  const el = html(`<div class="toast"><span>${esc(message)}</span></div>`);
+  if (action) {
+    const b = html<HTMLButtonElement>(`<button type="button">${esc(action.label)}</button>`);
+    b.onclick = () => {
+      action.run();
+      remove();
+    };
+    el.appendChild(b);
+  }
+  toastHost.appendChild(el);
+  while (toastHost.children.length > 3) toastHost.firstElementChild?.remove();
+  const remove = () => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 200);
+  };
+  setTimeout(remove, ms);
+}

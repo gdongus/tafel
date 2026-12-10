@@ -1,0 +1,390 @@
+import { toggleVote } from '../commands';
+import { worldToScreen } from '../model/geom';
+import {
+  INK_COLORS, NOTE_COLORS, SHAPE_KINDS, STAMPS,
+  type Cap, type Fill, type InkColor, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
+} from '../model/types';
+import { closePopover, esc, html, keys, openPopover } from './dom';
+import type { Ctx } from './ctx';
+import { icon } from './icons';
+import { INK_NAMES } from './chrome';
+import { openCommentPopover } from './panels';
+
+const NOTE_SIZES: Array<[number, string]> = [[0, 'Auto'], [14, 'S'], [20, 'M'], [28, 'L'], [40, 'XL']];
+const TEXT_SIZES = [14, 18, 22, 32, 48, 64, 96];
+const SHAPE_TEXT = [12, 14, 16, 20, 28, 36];
+const FILLS: Fill[] = ['none', 'white', ...NOTE_COLORS];
+const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none' ? 'transparent' : `var(--note-${f})`);
+const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : f);
+const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
+const capIcon = (c: Cap, start: boolean) => (c === 'arrow' ? (start ? 'arrowStart' : 'arrowEnd') : c === 'dot' ? (start ? 'dotStart' : 'dotEnd') : 'noArrow');
+const nextCap = (c: Cap): Cap => (c === 'none' ? 'arrow' : c === 'arrow' ? 'dot' : 'none');
+const nextAlign = (a: TextAlign): TextAlign => (a === 'left' ? 'center' : a === 'center' ? 'right' : 'left');
+const alignIcon = (a: TextAlign) => (a === 'left' ? 'textLeft' : a === 'center' ? 'textCenter' : 'textRight');
+
+/**
+ * Kontextleiste über der Auswahl: zeigt nur, was für die gewählten Objekte sinnvoll ist,
+ * und folgt der Auswahl beim Zoomen und Verschieben.
+ */
+export class ContextBar {
+  private readonly el: HTMLElement;
+  private sig = '';
+  private raf = 0;
+
+  constructor(private readonly ctx: Ctx) {
+    this.el = html('<div class="ctx" role="toolbar" aria-label="Auswahl bearbeiten" hidden></div>');
+    this.el.addEventListener('pointerdown', e => e.stopPropagation());
+    ctx.layer.append(this.el);
+    const { app } = ctx;
+    app.state.on('selection', () => this.update(true));
+    app.state.on('tool', () => this.update());
+    app.board.onChange(changed => {
+      for (const id of app.state.selection) if (changed.has(id)) return this.update();
+    });
+    app.onCam(() => this.schedulePosition());
+    // Während des Ziehens bleibt die Leiste unsichtbar (CSS); danach neu ausrichten.
+    addEventListener('pointerup', () => requestAnimationFrame(() => this.update()));
+  }
+
+  private schedulePosition(): void {
+    if (this.raf || this.el.hidden) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.position();
+    });
+  }
+
+  update(selectionChanged = false): void {
+    const { app } = this.ctx;
+    if (app.interacting && !selectionChanged && !this.el.hidden) return;
+    const objs = app.selected();
+    if (!objs.length || app.state.tool !== 'select') {
+      this.el.hidden = true;
+      this.sig = '';
+      return;
+    }
+    // Neu aufbauen nur, wenn sich Darstellung oder Auswahl ändert – nicht bei Text oder Position.
+    const sig = JSON.stringify(objs.map(o => {
+      const { x: _x, y: _y, w: _w, h: _h, text: _t, points: _p, entries: _e, ...rest } = o as Obj & { text?: string; points?: number[]; entries?: unknown };
+      return rest;
+    }));
+    const wasHidden = this.el.hidden;
+    if (sig !== this.sig) {
+      this.sig = sig;
+      this.el.replaceChildren(...this.build(objs));
+    }
+    this.el.hidden = false;
+    if (selectionChanged || wasHidden) {
+      this.el.classList.remove('pop');
+      void this.el.offsetWidth;
+      this.el.classList.add('pop');
+    }
+    this.position();
+  }
+
+  private position(): void {
+    const { app } = this.ctx;
+    const b = app.selectionBounds();
+    if (!b) return;
+    const tl = worldToScreen(app.cam, b.x, b.y);
+    const br = worldToScreen(app.cam, b.x + b.w, b.y + b.h);
+    const w = this.el.offsetWidth, h = this.el.offsetHeight;
+    let x = (tl.x + br.x) / 2 - w / 2;
+    let y = tl.y - h - 16;
+    const sel = app.selected();
+    // Platz für Frame-Titel bzw. den oberen Plus-Griff lassen
+    if (sel.some(o => o.type === 'frame')) y -= 24;
+    else if (sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked) y -= 26;
+    if (y < 68) y = br.y + 16;
+    if (y + h > app.viewH - 60) y = Math.max(68, Math.min(app.viewH - h - 60, tl.y + 8));
+    x = Math.max(70, Math.min(app.viewW - w - 12, x));
+    this.el.style.left = `${Math.round(x)}px`;
+    this.el.style.top = `${Math.round(y)}px`;
+  }
+
+  // ---------- Bausteine ----------
+
+  private patch(objs: Obj[], fn: (o: Obj) => Partial<Obj> | null): void {
+    const { board } = this.ctx.app;
+    board.undo.stopCapturing();
+    board.transact(() => {
+      for (const o of objs) {
+        if (o.locked) continue;
+        const p = fn(o);
+        if (p) board.update(o.id, p);
+      }
+    });
+    board.undo.stopCapturing();
+  }
+
+  private button(ic: string, tip: string, onClick: (b: HTMLButtonElement) => void, opts: { pressed?: boolean; kbd?: string; label?: string; cls?: string } = {}): HTMLButtonElement {
+    const b = html<HTMLButtonElement>(
+      `<button type="button" class="${opts.label ? 'btn-ghost' : 'btn-icon sm'} ${opts.cls ?? ''}" data-tip="${esc(tip)}" ${opts.kbd ? `data-kbd="${opts.kbd}"` : ''} aria-label="${esc(tip)}" ${opts.pressed !== undefined ? `aria-pressed="${opts.pressed}"` : ''}>${ic ? icon(ic, 'sm') : ''}${opts.label ? `<span>${esc(opts.label)}</span>` : ''}</button>`,
+    );
+    b.onclick = () => onClick(b);
+    return b;
+  }
+
+  private colorButton(cssColor: string, tip: string, open: (b: HTMLButtonElement) => HTMLElement): HTMLButtonElement {
+    const b = html<HTMLButtonElement>(`<button type="button" class="swatch" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="true"><i style="--c:${cssColor}" class="${cssColor === 'transparent' ? 'none' : ''}"></i></button>`);
+    b.onclick = () => openPopover(this.ctx.root, open(b), b, { side: 'bottom', align: 'center' });
+    return b;
+  }
+
+  private swatches<T extends string>(values: T[], current: T | undefined, css: (v: T) => string, name: (v: T) => string, pick: (v: T) => void, cols = 6): HTMLElement {
+    const grid = html(`<div class="swatch-grid" style="grid-template-columns: repeat(${cols}, 28px)"></div>`);
+    for (const v of values) {
+      const c = css(v);
+      const s = html<HTMLButtonElement>(`<button type="button" class="swatch" aria-pressed="${v === current}" aria-label="${esc(name(v))}" data-tip="${esc(name(v))}"><i style="--c:${c}" class="${c === 'transparent' ? 'none' : ''}"></i></button>`);
+      s.onclick = () => {
+        pick(v);
+        grid.querySelectorAll('.swatch').forEach(x => x.setAttribute('aria-pressed', String(x === s)));
+      };
+      grid.append(s);
+    }
+    return grid;
+  }
+
+  private widths(values: number[], current: number | undefined, pick: (w: number) => void): HTMLElement {
+    const row = html('<div class="width-row"></div>');
+    for (const w of values) {
+      const b = html<HTMLButtonElement>(`<button type="button" class="btn-icon sm width-btn line" aria-pressed="${w === current}" aria-label="Stärke ${w}" data-tip="${w} px"><i style="height:${Math.max(1, Math.min(8, w))}px"></i></button>`);
+      b.onclick = () => {
+        pick(w);
+        row.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      };
+      row.append(b);
+    }
+    return row;
+  }
+
+  private dropdown<T extends string | number>(label: string, tip: string, items: Array<[T, string]>, current: T | undefined, pick: (v: T) => void, ic = ''): HTMLButtonElement {
+    const b = html<HTMLButtonElement>(`<button type="button" class="btn-ghost" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="menu">${ic ? icon(ic, 'sm') : ''}<span>${esc(label)}</span>${icon('chev', 'xs chev')}</button>`);
+    b.onclick = () => {
+      const m = html('<div class="popover menu compact" role="menu"></div>');
+      for (const [v, l] of items) {
+        const it = html<HTMLButtonElement>(`<button type="button" class="menu-item" role="menuitemradio" aria-checked="${v === current}"><span class="grow">${esc(l)}</span>${v === current ? icon('check', 'sm') : ''}</button>`);
+        it.onclick = () => {
+          closePopover();
+          pick(v);
+        };
+        m.append(it);
+      }
+      openPopover(this.ctx.root, m, b, { side: 'bottom', align: 'start' });
+    };
+    return b;
+  }
+
+  private panel(...children: HTMLElement[]): HTMLElement {
+    const p = html('<div class="popover ctx-pop"></div>');
+    p.append(...children);
+    return p;
+  }
+
+  private label(t: string): HTMLElement {
+    return html(`<div class="menu-label">${esc(t)}</div>`);
+  }
+
+  // ---------- Inhalt je Auswahl ----------
+
+  private build(objs: Obj[]): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const sep = () => out.push(html('<span class="vsep"></span>'));
+    const types = new Set(objs.map(o => o.type));
+    const one = types.size === 1 ? objs[0].type : null;
+    const allLocked = objs.every(o => o.locked);
+
+    if (!allLocked && one) out.push(...this.typeControls(one, objs));
+    if (!allLocked && objs.length > 1) {
+      if (out.length) sep();
+      out.push(this.alignButton(objs.length));
+      const grouped = objs.some(o => o.group);
+      out.push(this.button(grouped ? 'ungroup' : 'group', grouped ? 'Gruppierung aufheben' : 'Gruppieren', () => this.ctx.run(grouped ? 'arrange.ungroup' : 'arrange.group'), { kbd: grouped ? 'Shift+Mod+G' : 'Mod+G' }));
+    }
+    if (out.length) sep();
+    out.push(this.button(allLocked ? 'lock' : 'unlock', allLocked ? 'Entsperren' : 'Sperren', () => this.ctx.run('arrange.lock'), { pressed: allLocked, kbd: 'Shift+Mod+L' }));
+    out.push(this.button('more', 'Mehr', b => this.moreMenu(b)));
+    return out;
+  }
+
+  private typeControls(type: Obj['type'], objs: Obj[]): HTMLElement[] {
+    const { app } = this.ctx;
+    const s = app.state;
+    const first = objs[0] as Obj & Record<string, unknown>;
+    const out: HTMLElement[] = [];
+    switch (type) {
+      case 'note': {
+        const color = first.color as NoteColor;
+        out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(NOTE_COLORS, color, c => `var(--note-${c})`, c => c, c => {
+          s.noteColor = c;
+          s.emit('prefs');
+          this.patch(objs, () => ({ color: c }));
+        }, 4))));
+        const fs = first.fontSize as number;
+        out.push(this.dropdown(NOTE_SIZES.find(([v]) => v === fs)?.[1] ?? `${fs}`, 'Schriftgröße', NOTE_SIZES.map(([v, l]) => [v, l === 'Auto' ? 'Automatisch' : `${l} · ${v}`] as [number, string]), fs, v => this.patch(objs, () => ({ fontSize: v }))));
+        out.push(this.alignToggle(objs, first.align as TextAlign));
+        const votes = objs.reduce((n, o) => n + ((o as { votes?: string[] }).votes?.length ?? 0), 0);
+        const mine = objs.some(o => (o as { votes?: string[] }).votes?.includes(this.ctx.user.id));
+        const v = this.button('vote', mine ? 'Stimme zurücknehmen' : 'Abstimmen', () => toggleVote(app, this.ctx.user.id), { pressed: mine, cls: 'vote-btn' });
+        if (votes) v.append(html(`<span class="vote-count">${votes}</span>`));
+        out.push(v);
+        break;
+      }
+      case 'shape': {
+        const kind = first.kind as ShapeKind;
+        const kb = this.button(shapeIcon(kind), 'Form ändern', b => {
+          const grid = html('<div class="icon-grid"></div>');
+          for (const k of SHAPE_KINDS) {
+            const it = this.button(shapeIcon(k), k, () => {
+              closePopover();
+              this.patch(objs, () => ({ kind: k }));
+            }, { pressed: k === kind });
+            grid.append(it);
+          }
+          openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
+        });
+        out.push(kb);
+        const fill = first.fill as Fill;
+        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(FILLS, fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
+        const stroke = first.stroke as InkColor;
+        out.push(this.strokeButton(objs, stroke, first.strokeWidth as number, [0, 1, 2, 4, 6], 'stroke', 'strokeWidth'));
+        const fs = first.fontSize as number;
+        out.push(this.dropdown(`${fs}`, 'Schriftgröße', SHAPE_TEXT.map(v => [v, `${v}`] as [number, string]), fs, v => this.patch(objs, () => ({ fontSize: v })), 'textSize'));
+        break;
+      }
+      case 'text': {
+        const fs = first.fontSize as number;
+        out.push(this.dropdown(`${fs}`, 'Schriftgröße', TEXT_SIZES.map(v => [v, `${v}`] as [number, string]), fs, v => this.patch(objs, () => ({ fontSize: v })), 'textSize'));
+        out.push(this.button('bold', 'Fett', () => this.patch(objs, o => ({ bold: !(o as { bold: boolean }).bold })), { pressed: !!first.bold, kbd: 'Mod+B' }));
+        const color = first.color as InkColor;
+        out.push(this.colorButton(`var(--ink-${color})`, 'Textfarbe', () => this.panel(this.swatches(INK_COLORS, color, c => `var(--ink-${c})`, c => INK_NAMES[c], c => this.patch(objs, () => ({ color: c }))))));
+        out.push(this.alignToggle(objs, first.align as TextAlign));
+        break;
+      }
+      case 'line': {
+        const style = first.style as LineStyle;
+        const names: Record<LineStyle, string> = { straight: 'Gerade', elbow: 'Rechtwinklig', curve: 'Kurve' };
+        out.push(this.button(style, `Linienart: ${names[style]}`, b => {
+          const row = html('<div class="icon-grid"></div>');
+          for (const st of ['straight', 'elbow', 'curve'] as LineStyle[]) {
+            row.append(this.button(st, names[st], () => {
+              closePopover();
+              s.lineStyle = st;
+              s.emit('prefs');
+              this.patch(objs, () => ({ style: st }));
+            }, { pressed: st === style }));
+          }
+          openPopover(this.ctx.root, this.panel(row), b, { side: 'bottom', align: 'center' });
+        }));
+        const sc = first.startCap as Cap, ec = first.endCap as Cap;
+        out.push(this.button(capIcon(sc, true), 'Anfang', () => this.patch(objs, () => ({ startCap: nextCap(sc) }))));
+        out.push(this.button(capIcon(ec, false), 'Ende', () => this.patch(objs, () => ({ endCap: nextCap(ec) }))));
+        out.push(this.strokeButton(objs, first.color as InkColor, first.width as number, [1, 2, 3, 5, 8], 'color', 'width'));
+        out.push(this.button('dash', 'Gestrichelt', () => this.patch(objs, o => ({ dashed: !(o as { dashed?: boolean }).dashed || undefined })), { pressed: !!first.dashed }));
+        break;
+      }
+      case 'pen':
+        out.push(this.strokeButton(objs, first.color as InkColor, first.width as number, first.highlighter ? [8, 14, 20, 28] : [2, 3, 5, 8, 12], 'color', 'width'));
+        break;
+      case 'frame': {
+        const fill = first.fill as Fill;
+        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(FILLS, fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
+        if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel' }));
+        break;
+      }
+      case 'stamp': {
+        const emoji = first.emoji as string;
+        const b = html<HTMLButtonElement>(`<button type="button" class="emoji-btn sm" data-tip="Sticker ändern" aria-label="Sticker ändern">${emoji}</button>`);
+        b.onclick = () => {
+          const grid = html('<div class="emoji-grid"></div>');
+          for (const e of STAMPS) {
+            const it = html<HTMLButtonElement>(`<button type="button" class="emoji-btn" aria-pressed="${e === emoji}">${e}</button>`);
+            it.onclick = () => {
+              closePopover();
+              this.patch(objs, () => ({ emoji: e }));
+            };
+            grid.append(it);
+          }
+          openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
+        };
+        out.push(b);
+        break;
+      }
+      case 'comment':
+        if (objs.length === 1) {
+          out.push(this.button('comment', 'Kommentar öffnen', () => openCommentPopover(this.ctx, first.id), { label: 'Öffnen' }));
+          out.push(this.button('check', first.resolved ? 'Wieder öffnen' : 'Als erledigt markieren', () => this.patch(objs, o => ({ resolved: !(o as { resolved: boolean }).resolved })), { pressed: !!first.resolved }));
+        }
+        break;
+      default:
+        break;
+    }
+    return out;
+  }
+
+  private alignToggle(objs: Obj[], a: TextAlign): HTMLButtonElement {
+    return this.button(alignIcon(a ?? 'left'), 'Ausrichtung', () => this.patch(objs, () => ({ align: nextAlign(a ?? 'left') })));
+  }
+
+  private strokeButton(objs: Obj[], color: InkColor, width: number, widths: number[], colorKey: string, widthKey: string): HTMLButtonElement {
+    const b = html<HTMLButtonElement>(`<button type="button" class="swatch ring" data-tip="Farbe und Stärke" aria-label="Farbe und Stärke" aria-haspopup="true"><i style="--c:var(--ink-${color})"></i></button>`);
+    b.onclick = () => {
+      const p = this.panel(
+        this.label('Farbe'),
+        this.swatches(INK_COLORS, color, c => `var(--ink-${c})`, c => INK_NAMES[c], c => {
+          if (objs.every(o => o.type === 'pen' && !o.highlighter)) {
+            this.ctx.app.state.penColor = c;
+            this.ctx.app.state.emit('prefs');
+          }
+          this.patch(objs, () => ({ [colorKey]: c }) as Partial<Obj>);
+        }),
+        this.label('Stärke'),
+        this.widths(widths, width, w => this.patch(objs, () => ({ [widthKey]: w }) as Partial<Obj>)),
+      );
+      openPopover(this.ctx.root, p, b, { side: 'bottom', align: 'center' });
+    };
+    return b;
+  }
+
+  private alignButton(n: number): HTMLButtonElement {
+    return this.button('alignLeft', 'Ausrichten und verteilen', b => {
+      const grid = html('<div class="icon-grid cols3"></div>');
+      for (const id of ['align.left', 'align.hcenter', 'align.right', 'align.top', 'align.vcenter', 'align.bottom']) {
+        const a = this.ctx.actions.get(id)!;
+        grid.append(this.button(a.icon!, a.label, () => this.ctx.run(id), { kbd: a.kbd }));
+      }
+      if (n > 2) {
+        for (const id of ['distribute.h', 'distribute.v']) {
+          const a = this.ctx.actions.get(id)!;
+          grid.append(this.button(a.icon!, a.label, () => this.ctx.run(id), { kbd: a.kbd }));
+        }
+      }
+      openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
+    });
+  }
+
+  private moreMenu(anchor: HTMLButtonElement): void {
+    const m = html('<div class="popover menu" role="menu"></div>');
+    const add = (id: string, label?: string, danger = false) => {
+      const a = this.ctx.actions.get(id)!;
+      const b = html<HTMLButtonElement>(`<button type="button" class="menu-item${danger ? ' danger' : ''}" role="menuitem">${a.icon ? icon(a.icon, 'sm') : '<span style="width:16px"></span>'}<span class="grow">${esc(label ?? a.label)}</span>${a.kbd ? `<kbd>${esc(keys(a.kbd))}</kbd>` : ''}</button>`);
+      if (a.enabled && !a.enabled()) b.disabled = true;
+      b.onclick = () => {
+        closePopover();
+        this.ctx.run(id);
+      };
+      m.append(b);
+    };
+    add('edit.duplicate');
+    add('edit.copy');
+    add('edit.cut');
+    m.append(html('<div class="sep"></div>'));
+    add('arrange.front');
+    add('arrange.back');
+    add('view.zoomSelection');
+    m.append(html('<div class="sep"></div>'));
+    add('file.export', 'Auswahl exportieren …');
+    add('edit.delete', undefined, true);
+    openPopover(this.ctx.root, m, anchor, { side: 'bottom', align: 'end' });
+  }
+}

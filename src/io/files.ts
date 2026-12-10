@@ -1,0 +1,175 @@
+import * as Y from 'yjs';
+import type { App } from '../app';
+import { EMBED_ID, fromBase64, toBase64, type Embedded } from '../collab/persist';
+import type { Session } from '../collab/session';
+import { objBounds, union } from '../model/geom';
+import type { Frame, NewObj, Obj, Rect } from '../model/types';
+import { buildPdf, type PdfPage } from './pdf';
+
+/** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
+let originalHtml = '';
+
+export function captureOriginalHtml(): void {
+  originalHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+}
+
+export function download(data: Blob, filename: string): void {
+  const url = URL.createObjectURL(data);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function safeName(name: string): string {
+  return (name || 'tafel').replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'tafel';
+}
+
+function boardName(app: App): string {
+  return (app.board.getMeta<string>('name') || 'Board').trim();
+}
+
+// ---------- JSON ----------
+
+export function exportJson(app: App): void {
+  const data = {
+    format: 'tafel',
+    version: 1,
+    name: boardName(app),
+    exported: new Date().toISOString(),
+    objects: app.board.all(),
+    state: toBase64(Y.encodeStateAsUpdate(app.board.doc)),
+  };
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${safeName(boardName(app))}.tafel.json`);
+}
+
+/** Importiert eine tafel-JSON-Datei: der Stand wird verlustfrei zusammengeführt. */
+export function importJson(app: App, text: string): number {
+  const data = JSON.parse(text) as { format?: string; state?: string; objects?: Obj[]; name?: string };
+  if (data.format !== 'tafel') throw new Error('Keine tafel-Datei');
+  const before = app.board.size;
+  if (data.state) Y.applyUpdate(app.board.doc, fromBase64(data.state), 'import');
+  else if (data.objects) app.board.transact(() => data.objects!.forEach(o => app.board.create({ ...o, id: undefined } as unknown as NewObj)));
+  if (!app.board.getMeta('name') && data.name) app.board.setMeta('name', data.name);
+  return app.board.size - before;
+}
+
+// ---------- HTML mit Board-Stand ----------
+
+export function buildHtmlExport(app: App, session: Session | null): string {
+  const embedded: Embedded = { v: 1, name: boardName(app), update: toBase64(Y.encodeStateAsUpdate(app.board.doc)), ...(session ? { session } : {}) };
+  const json = JSON.stringify(embedded).replace(/</g, '\\u003c');
+  const tag = `<script type="application/json" id="${EMBED_ID}">${json}</script>`;
+  let html = originalHtml || '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  const re = new RegExp(`<script type="application/json" id="${EMBED_ID}">[\\s\\S]*?</script>`);
+  html = re.test(html) ? html.replace(re, () => tag) : html.replace('</body>', () => `${tag}\n</body>`);
+  html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${boardName(app).replace(/[<&]/g, '')} · tafel</title>`);
+  return html;
+}
+
+export function exportHtml(app: App, session: Session | null): void {
+  download(new Blob([buildHtmlExport(app, session)], { type: 'text/html' }), `${safeName(boardName(app))}.html`);
+}
+
+// ---------- Bilder und PDF ----------
+
+const MAX_PX = 4096;
+
+export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
+  const objs = scope === 'selection' && app.state.selection.size ? app.selected() : app.board.all();
+  const b = union(objs.map(o => objBounds(o, id => app.board.get(id))));
+  if (!b) return null;
+  const pad = 32;
+  // Frame-Titel stehen über dem Frame
+  const top = objs.some(o => o.type === 'frame') ? 28 : 0;
+  return { x: b.x - pad, y: b.y - pad - top, w: b.w + pad * 2, h: b.h + pad * 2 + top };
+}
+
+function renderArea(app: App, area: Rect, scale: number, background: boolean): HTMLCanvasElement {
+  const s = Math.min(scale, MAX_PX / area.w, MAX_PX / area.h);
+  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null);
+}
+
+function toBlob(c: HTMLCanvasElement, type: string, q?: number): Promise<Blob> {
+  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Export fehlgeschlagen'))), type, q));
+}
+
+export async function exportImage(app: App, format: 'png' | 'jpeg', scope: 'all' | 'selection', scale = 2, transparent = false): Promise<boolean> {
+  const area = exportArea(app, scope);
+  if (!area) return false;
+  const canvas = renderArea(app, area, scale, format === 'jpeg' || !transparent);
+  const blob = await toBlob(canvas, `image/${format}`, 0.92);
+  download(blob, `${safeName(boardName(app))}.${format === 'jpeg' ? 'jpg' : 'png'}`);
+  return true;
+}
+
+/** PDF: eine Seite pro Frame (in Leserichtung); ohne Frames eine Seite mit dem ganzen Board. */
+export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames'): Promise<number> {
+  const frames = app.board.all().filter((o): o is Frame => o.type === 'frame');
+  const areas: Rect[] = [];
+  if (scope === 'frames' && frames.length) {
+    frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => areas.push({ x: f.x, y: f.y, w: f.w, h: f.h }));
+  } else {
+    const a = exportArea(app, scope === 'selection' ? 'selection' : 'all');
+    if (a) areas.push(a);
+  }
+  if (!areas.length) return 0;
+  const pages: PdfPage[] = [];
+  for (const area of areas) {
+    const canvas = renderArea(app, area, 2, true);
+    const jpeg = new Uint8Array(await (await toBlob(canvas, 'image/jpeg', 0.9)).arrayBuffer());
+    // Querformat A4 (842 × 595 pt) oder Hochformat je nach Ausschnitt
+    const landscape = canvas.width >= canvas.height;
+    pages.push({ jpeg, width: canvas.width, height: canvas.height, pageW: landscape ? 842 : 595, pageH: landscape ? 595 : 842 });
+  }
+  const pdf = buildPdf(pages, boardName(app));
+  download(new Blob([pdf as BlobPart], { type: 'application/pdf' }), `${safeName(boardName(app))}.pdf`);
+  return pages.length;
+}
+
+// ---------- Bilder einfügen ----------
+
+/** Verkleinert ein Bild und gibt eine Data-URL zurück (damit das Board schlank bleibt). */
+export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src: string; w: number; h: number }> {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * s)), h = Math.max(1, Math.round(bmp.height * s));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  c.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  const png = file.type === 'image/png' || file.type === 'image/gif' || file.type === 'image/svg+xml';
+  let src = c.toDataURL(png ? 'image/webp' : 'image/jpeg', png ? 0.9 : 0.85);
+  if (!src.startsWith('data:image/webp') && png) src = c.toDataURL('image/png');
+  return { src, w, h };
+}
+
+export async function insertImages(app: App, files: Blob[], at: { x: number; y: number }): Promise<string[]> {
+  const ids: string[] = [];
+  let offset = 0;
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    const { src, w, h } = await imageToDataUrl(f);
+    const scale = Math.min(1, 480 / Math.max(w, h));
+    const ww = w * scale, hh = h * scale;
+    ids.push(app.board.create({ type: 'image', x: at.x - ww / 2 + offset, y: at.y - hh / 2 + offset, w: ww, h: hh, src }));
+    offset += 24;
+  }
+  if (ids.length) app.state.select(ids);
+  return ids;
+}
+
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.multiple = multiple;
+    input.onchange = () => resolve([...(input.files ?? [])]);
+    input.click();
+  });
+}

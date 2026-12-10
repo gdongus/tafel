@@ -1,0 +1,701 @@
+import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import type { Board } from '../model/board';
+import { clamp, flattenCurve, intersects, linePoints, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
+import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
+import { layoutText } from './text';
+import type { Theme } from './theme';
+
+const NOTE_PAD = 16;
+
+interface Node {
+  id: string;
+  c: Container;
+  bounds: Rect;
+  type: Obj['type'];
+  text?: Text;
+  /** Schriftgröße in Weltpunkten, für Detailstufen beim Herauszoomen. */
+  fontSize: number;
+  /** Lineare Abhängigkeiten: Linien, die an diesem Objekt hängen. */
+  sig: string;
+  /** Signatur ohne Position: gleich = nur verschieben statt neu zeichnen. */
+  shapeSig: string;
+  counterScale?: Container;
+}
+
+type OverlayFn = (g: Graphics, cam: Cam) => void;
+
+/**
+ * Zeichnet das Board mit PixiJS (WebGL).
+ * Gezeichnet wird nur bei Bedarf (Änderung, Kamera, Overlay), nicht in einer Dauerschleife:
+ * das spart Rechenzeit und Akku, gerade auf älteren Rechnern.
+ */
+export class Renderer {
+  readonly app: Application;
+  readonly world = new Container();
+  private readonly frameLayer = new Container();
+  private readonly objLayer = new Container();
+  private readonly overlay = new Graphics();
+  private readonly overlayLayer = new Container();
+  private grid!: TilingSprite;
+  private readonly nodes = new Map<string, Node>();
+  private readonly linesByObj = new Map<string, Set<string>>();
+  private readonly hidden = new Set<string>();
+  private readonly lifted = new Set<string>();
+  private readonly images = new Map<string, Texture>();
+  private shadowTex!: Texture;
+  private shadowLiftTex!: Texture;
+  private raf = 0;
+  private camDirty = true;
+  private resTimer = 0;
+  private textRes = 1;
+  private readonly afterRender = new Set<() => void>();
+  overlayFn: OverlayFn | null = null;
+  cam: Cam = { x: 0, y: 0, z: 1 };
+  width = 0;
+  height = 0;
+  /** Zähler für Leistungsmessungen. */
+  stats = { frames: 0, lastFrameMs: 0 };
+
+  private constructor(
+    readonly host: HTMLElement,
+    readonly board: Board,
+    readonly theme: Theme,
+    app: Application,
+  ) {
+    this.app = app;
+  }
+
+  static async create(host: HTMLElement, board: Board, theme: Theme): Promise<Renderer> {
+    const app = new Application();
+    await app.init({
+      resizeTo: host,
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      backgroundAlpha: 0,
+      autoStart: false,
+      preference: 'webgl',
+      powerPreference: 'high-performance',
+      eventMode: 'none',
+      eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
+    });
+    app.ticker.stop();
+    const r = new Renderer(host, board, theme, app);
+    r.setup();
+    return r;
+  }
+
+  private setup(): void {
+    const { app } = this;
+    this.host.appendChild(app.canvas);
+    app.canvas.classList.add('board-canvas');
+    app.stage.eventMode = 'none';
+    this.objLayer.sortableChildren = true;
+    this.frameLayer.sortableChildren = true;
+    this.world.addChild(this.frameLayer, this.objLayer);
+    this.grid = new TilingSprite({ texture: Texture.WHITE, width: 1, height: 1 });
+    this.overlayLayer.addChild(this.overlay);
+    app.stage.addChild(this.grid, this.world, this.overlayLayer);
+    this.buildThemeTextures();
+    this.theme.onChange(() => {
+      this.buildThemeTextures();
+      for (const o of this.board.all()) this.upsert(o, true);
+      this.requestRender(true);
+    });
+    const ro = new ResizeObserver(() => this.resize());
+    ro.observe(this.host);
+    this.resize();
+    this.board.onChange((changed, removed) => this.sync(changed, removed));
+    for (const o of this.board.all()) this.upsert(o);
+    this.requestRender(true);
+  }
+
+  private resize(): void {
+    this.width = this.host.clientWidth;
+    this.height = this.host.clientHeight;
+    this.app.renderer.resize(this.width, this.height);
+    this.grid.width = this.width;
+    this.grid.height = this.height;
+    this.requestRender(true);
+  }
+
+  private buildThemeTextures(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Punktraster
+    const size = 48;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d')!;
+    g.fillStyle = this.theme.raw('--canvas-dot') || '#ccc';
+    g.beginPath();
+    g.arc(size / 2, size / 2, 2.2, 0, Math.PI * 2);
+    g.fill();
+    const old = this.grid.texture;
+    this.grid.texture = Texture.from(c);
+    if (old && old !== Texture.WHITE) old.destroy(true);
+    // Weiche Schatten für Notizen als 9-Slice-Texturen (ein Zeichenaufruf pro Notiz, gut bündelbar)
+    const mk = (blur: number, offY: number, alpha: number) => {
+      const s = 128, inset = 32;
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = s * dpr;
+      const x = cv.getContext('2d')!;
+      x.scale(dpr, dpr);
+      x.shadowColor = `rgba(20,24,40,${this.theme.dark ? alpha * 2.2 : alpha})`;
+      x.shadowBlur = blur;
+      x.shadowOffsetY = offY;
+      x.fillStyle = '#000';
+      x.beginPath();
+      x.roundRect(inset, inset, s - inset * 2, s - inset * 2, 4);
+      x.fill();
+      // Inneren Bereich ausstanzen: der Schatten soll nicht durch helle Notizen scheinen.
+      x.globalCompositeOperation = 'destination-out';
+      x.shadowColor = 'transparent';
+      x.fill();
+      const t = Texture.from(cv);
+      t.source.resolution = dpr;
+      return t;
+    };
+    this.shadowTex?.destroy(true);
+    this.shadowLiftTex?.destroy(true);
+    this.shadowTex = mk(9, 3, 0.16);
+    this.shadowLiftTex = mk(28, 14, 0.26);
+  }
+
+  // ---------- Kamera ----------
+
+  setCam(cam: Cam): void {
+    if (cam.x === this.cam.x && cam.y === this.cam.y && cam.z === this.cam.z) return;
+    const zoomChanged = cam.z !== this.cam.z;
+    this.cam = cam;
+    this.camDirty = true;
+    if (zoomChanged) this.scheduleTextRes();
+    this.requestRender();
+  }
+
+  onAfterRender(fn: () => void): () => void {
+    this.afterRender.add(fn);
+    return () => this.afterRender.delete(fn);
+  }
+
+  requestRender(cam = false): void {
+    if (cam) this.camDirty = true;
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.frame();
+    });
+  }
+
+  /** Zeichnet sofort (für Tests und Export). */
+  renderNow(): void {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.frame();
+  }
+
+  private frame(): void {
+    const t0 = performance.now();
+    const { cam } = this;
+    if (this.camDirty) {
+      this.camDirty = false;
+      this.world.position.set(cam.x, cam.y);
+      this.world.scale.set(cam.z);
+      this.updateGrid();
+      this.cull();
+      for (const n of this.nodes.values()) if (n.counterScale) n.counterScale.scale.set(1 / cam.z);
+    }
+    this.overlay.clear();
+    this.overlayFn?.(this.overlay, cam);
+    this.app.render();
+    this.stats.frames++;
+    this.stats.lastFrameMs = performance.now() - t0;
+    this.afterRender.forEach(f => f());
+  }
+
+  private updateGrid(): void {
+    const { cam } = this;
+    let step = 24;
+    while (step * cam.z < 12) step *= 4;
+    const scale = (step * cam.z) / 48;
+    this.grid.tileScale.set(scale);
+    this.grid.tilePosition.set(cam.x - (step * cam.z) / 2, cam.y - (step * cam.z) / 2);
+    this.grid.alpha = clamp((step * cam.z - 12) / 10, 0, 1);
+    this.grid.visible = this.grid.alpha > 0.02;
+  }
+
+  /** Blendet Objekte außerhalb des sichtbaren Bereichs aus und vereinfacht kleine Texte. */
+  private cull(): void {
+    const { cam } = this;
+    const m = 120 / cam.z;
+    const v = viewRect(cam, this.width, this.height);
+    const view = { x: v.x - m, y: v.y - m, w: v.w + m * 2, h: v.h + m * 2 };
+    for (const n of this.nodes.values()) {
+      const vis = !this.hidden.has(n.id) && intersects(n.bounds, view);
+      n.c.visible = vis;
+      if (vis && n.text) n.text.visible = n.fontSize * cam.z >= 3.5 && !this.hidden.has(n.id + ':text');
+    }
+  }
+
+  private scheduleTextRes(): void {
+    clearTimeout(this.resTimer);
+    this.resTimer = window.setTimeout(() => this.applyTextRes(), 140);
+  }
+
+  /** Texte in einer zum Zoom passenden Auflösung erzeugen: scharf, aber nicht verschwenderisch. */
+  private applyTextRes(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const want = this.cam.z * dpr;
+    const steps = [0.25, 0.5, 1, 1.5, 2, 3, 4];
+    const res = steps.find(s => s >= want) ?? 4;
+    this.textRes = res;
+    let changed = false;
+    for (const n of this.nodes.values()) {
+      if (!n.text || !n.c.visible) continue;
+      if (n.text.resolution !== res) {
+        n.text.resolution = res;
+        changed = true;
+      }
+    }
+    if (changed) this.requestRender();
+  }
+
+  /** Nachträglich sichtbar gewordene Texte bekommen ihre Auflösung beim nächsten Zoom-Ende. */
+  refreshTextRes(): void {
+    this.applyTextRes();
+  }
+
+  // ---------- Objekte ----------
+
+  private sync(changed: Set<string>, removed: Set<string>): void {
+    const touched = new Set<string>(changed);
+    for (const id of changed) this.linesByObj.get(id)?.forEach(l => touched.add(l));
+    for (const id of removed) {
+      this.linesByObj.get(id)?.forEach(l => touched.add(l));
+      this.drop(id);
+    }
+    for (const id of touched) {
+      const o = this.board.get(id);
+      if (o) this.upsert(o);
+    }
+    this.requestRender(true);
+  }
+
+  private drop(id: string): void {
+    const n = this.nodes.get(id);
+    if (!n) return;
+    n.c.destroy({ children: true });
+    this.nodes.delete(id);
+    const tex = this.images.get(id);
+    if (tex) {
+      tex.destroy(true);
+      this.images.delete(id);
+    }
+    for (const set of this.linesByObj.values()) set.delete(id);
+  }
+
+  private index(o: Line): void {
+    for (const set of this.linesByObj.values()) set.delete(o.id);
+    for (const e of [o.from, o.to]) {
+      if (!e.id) continue;
+      let s = this.linesByObj.get(e.id);
+      if (!s) this.linesByObj.set(e.id, (s = new Set()));
+      s.add(o.id);
+    }
+  }
+
+  private signature(o: Obj): string {
+    if (o.type === 'line') {
+      const get = (id?: string) => {
+        const t = id ? this.board.get(id) : undefined;
+        return t ? `${t.x},${t.y},${t.w},${t.h}` : '';
+      };
+      return JSON.stringify(o) + get(o.from.id) + get(o.to.id);
+    }
+    if (o.type === 'image') return `${o.x},${o.y},${o.w},${o.h},${o.z},${o.src.length}`;
+    return JSON.stringify(o);
+  }
+
+  private upsert(o: Obj, force = false): void {
+    let n = this.nodes.get(o.id);
+    const sig = this.signature(o) + (this.lifted.has(o.id) ? 'L' : '');
+    if (n && !force && n.sig === sig) return;
+    const shapeSig = o.type === 'line' || o.type === 'image' ? sig : this.signature({ ...o, x: 0, y: 0, z: 0 } as Obj) + (this.lifted.has(o.id) ? 'L' : '');
+    if (n && !force && n.type === o.type && n.shapeSig === shapeSig && o.type !== 'line') {
+      // Schneller Weg: nur Position oder Stapelreihenfolge geändert (z. B. beim Ziehen).
+      n.sig = sig;
+      n.c.zIndex = o.z;
+      if (this.lifted.has(o.id)) n.c.position.set(o.x + o.w / 2, o.y + o.h / 2);
+      else n.c.position.set(o.x, o.y);
+      n.bounds = o.type === 'comment' ? { x: o.x - 2, y: o.y - 40, w: 40, h: 42 } : { x: o.x - 30, y: o.y - 30, w: o.w + 60, h: o.h + 60 };
+      n.c.visible = !this.hidden.has(o.id) && intersects(n.bounds, this.paddedView());
+      return;
+    }
+    if (n && n.type !== o.type) {
+      this.drop(o.id);
+      n = undefined;
+    }
+    if (!n) {
+      n = { id: o.id, c: new Container(), bounds: { x: 0, y: 0, w: 0, h: 0 }, type: o.type, fontSize: 16, sig: '', shapeSig: '' };
+      n.c.eventMode = 'none';
+      (o.type === 'frame' ? this.frameLayer : this.objLayer).addChild(n.c);
+      this.nodes.set(o.id, n);
+    }
+    n.sig = sig;
+    n.shapeSig = shapeSig;
+    n.c.removeChildren().forEach(ch => ch.destroy());
+    n.text = undefined;
+    n.counterScale = undefined;
+    n.c.zIndex = o.z;
+    n.c.position.set(o.x, o.y);
+    n.c.scale.set(1);
+    n.c.pivot.set(0, 0);
+    switch (o.type) {
+      case 'note': this.drawNote(n, o); break;
+      case 'text': this.drawText(n, o); break;
+      case 'shape': this.drawShape(n, o); break;
+      case 'line': this.drawLine(n, o); break;
+      case 'pen': this.drawPen(n, o); break;
+      case 'frame': this.drawFrame(n, o); break;
+      case 'image': this.drawImage(n, o); break;
+      case 'comment': this.drawComment(n, o); break;
+      case 'stamp': this.drawStamp(n, o); break;
+    }
+    if (o.type === 'line') {
+      this.index(o);
+      n.bounds = objBounds(o, id => this.board.get(id));
+    } else if (o.type === 'comment') n.bounds = { x: o.x - 2, y: o.y - 40, w: 40, h: 42 };
+    else n.bounds = { x: o.x - 30, y: o.y - 30, w: o.w + 60, h: o.h + 60 };
+    // Die draw-Funktionen setzen n.text; TypeScript sieht das nach dem Zurücksetzen oben nicht.
+    const text = n.text as Text | undefined;
+    if (text) text.resolution = this.textRes;
+    const vis = !this.hidden.has(o.id) && intersects(n.bounds, this.paddedView());
+    n.c.visible = vis;
+    if (text) text.visible = n.fontSize * this.cam.z >= 3.5 && !this.hidden.has(o.id + ':text');
+  }
+
+  private paddedView(): Rect {
+    const m = 120 / this.cam.z;
+    const v = viewRect(this.cam, this.width || 1, this.height || 1);
+    return { x: v.x - m, y: v.y - m, w: v.w + m * 2, h: v.h + m * 2 };
+  }
+
+  private fillOf(fill: Fill): { color: number; alpha: number } | null {
+    if (fill === 'none') return null;
+    if (fill === 'white') return this.theme.rgba('--shape-fill');
+    return this.theme.rgba(`--note-${fill}`);
+  }
+
+  private ink(c: InkColor): number {
+    return this.theme.color(`--ink-${c}`);
+  }
+
+  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string): { t: Text; size: number; height: number } {
+    const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight);
+    const t = new Text({
+      text: lay.lines.join('\n'),
+      resolution: this.textRes,
+      style: {
+        fontFamily: family,
+        fontSize: lay.fontSize,
+        fontWeight: String(weight) as '500',
+        fill: color,
+        lineHeight: lay.lineHeight,
+        align,
+        padding: 2,
+      },
+    });
+    return { t, size: lay.fontSize, height: lay.height };
+  }
+
+  private drawNote(n: Node, o: Note): void {
+    const lift = this.lifted.has(o.id);
+    const sh = new NineSliceSprite({ texture: lift ? this.shadowLiftTex : this.shadowTex, leftWidth: 32, rightWidth: 32, topHeight: 32, bottomHeight: 32 });
+    sh.width = o.w + 64;
+    sh.height = o.h + 64;
+    sh.position.set(-32, -32);
+    const body = new Graphics().roundRect(0, 0, o.w, o.h, this.theme.num('--radius-note', 4)).fill(this.theme.rgba(`--note-${o.color}`));
+    n.c.addChild(sh, body);
+    if (lift) {
+      n.c.pivot.set(o.w / 2, o.h / 2);
+      n.c.position.set(o.x + o.w / 2, o.y + o.h / 2);
+      n.c.scale.set(1.025);
+    }
+    const family = this.theme.font('--font-note');
+    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color('--note-text'), 500, o.align, family);
+    t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
+    t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, Math.max(NOTE_PAD, (o.h - height) / 2));
+    n.c.addChild(t);
+    n.text = t;
+    n.fontSize = size;
+    if (o.votes?.length) {
+      const r = 13;
+      const badge = new Graphics().circle(o.w - 6, 6, r).fill(this.theme.rgba('--accent'));
+      const label = new Text({ text: String(o.votes.length), resolution: 2, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 13, fontWeight: '700', fill: this.theme.color('--accent-contrast') } });
+      label.anchor.set(0.5);
+      label.position.set(o.w - 6, 6);
+      n.c.addChild(badge, label);
+    }
+  }
+
+  private drawText(n: Node, o: TextObj): void {
+    const family = this.theme.font('--font-ui');
+    const { t, size } = this.makeText(o.text || ' ', o.w, 100000, o.fontSize, this.ink(o.color), o.bold ? 700 : 400, o.align, family);
+    t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
+    t.position.set(o.align === 'left' ? 0 : o.align === 'right' ? o.w : o.w / 2, 0);
+    n.c.addChild(t);
+    n.text = t;
+    n.fontSize = size;
+  }
+
+  private drawShape(n: Node, o: Shape): void {
+    const g = new Graphics();
+    const poly = shapePolygon(o.kind, o.w, o.h);
+    if (o.kind === 'ellipse') g.ellipse(o.w / 2, o.h / 2, o.w / 2, o.h / 2);
+    else if (o.kind === 'round') g.roundRect(0, 0, o.w, o.h, Math.min(16, o.w / 4, o.h / 4));
+    else if (o.kind === 'rect') g.rect(0, 0, o.w, o.h);
+    else if (poly) g.poly(poly, true);
+    const fill = this.fillOf(o.fill);
+    if (fill) g.fill(fill);
+    if (o.strokeWidth > 0) g.stroke({ width: o.strokeWidth, color: this.ink(o.stroke), alignment: 0.5, join: 'round' });
+    n.c.addChild(g);
+    if (o.text) {
+      const box = shapeTextBox(o.kind, o.w, o.h);
+      const family = this.theme.font('--font-ui');
+      const color = o.fill === 'none' || o.fill === 'white' ? this.theme.color('--text') : this.theme.color('--note-text');
+      const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, 500, 'center', family);
+      t.anchor.set(0.5, 0);
+      t.position.set(box.x + box.w / 2, box.y + Math.max(0, (box.h - height) / 2));
+      n.c.addChild(t);
+      n.text = t;
+      n.fontSize = size;
+    }
+  }
+
+  private drawLine(n: Node, o: Line): void {
+    n.c.position.set(0, 0);
+    const pts = linePoints(o, id => this.board.get(id));
+    const color = this.ink(o.color);
+    const g = new Graphics();
+    const poly = o.style === 'curve' ? flattenCurve(pts, 32) : pts;
+    // Linie am Pfeil etwas kürzen, damit die Spitze sauber endet.
+    const trimmed = trimEnds(poly, o.startCap === 'arrow' ? o.width * 1.6 : 0, o.endCap === 'arrow' ? o.width * 1.6 : 0);
+    if (o.dashed) dashPoly(g, trimmed, o.width * 3.5, o.width * 2.5);
+    else {
+      g.moveTo(trimmed[0], trimmed[1]);
+      for (let i = 2; i < trimmed.length; i += 2) g.lineTo(trimmed[i], trimmed[i + 1]);
+    }
+    g.stroke({ width: o.width, color, cap: 'round', join: 'round' });
+    drawCap(g, poly, false, o.startCap, o.width, color);
+    drawCap(g, poly, true, o.endCap, o.width, color);
+    n.c.addChild(g);
+  }
+
+  private drawPen(n: Node, o: Pen): void {
+    const g = new Graphics();
+    const p = o.points;
+    if (p.length === 2) g.circle(p[0], p[1], o.width / 2).fill({ color: this.ink(o.color) });
+    else {
+      g.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.stroke({ width: o.width, color: this.ink(o.color), cap: 'round', join: 'round' });
+    }
+    if (o.highlighter) g.alpha = this.theme.num('--highlighter-alpha', 0.38);
+    n.c.addChild(g);
+  }
+
+  private drawFrame(n: Node, o: Frame): void {
+    const fill = this.fillOf(o.fill);
+    const g = new Graphics().roundRect(0, 0, o.w, o.h, 6);
+    if (fill) g.fill({ color: fill.color, alpha: o.fill === 'white' ? 1 : this.theme.num('--frame-fill-alpha', 0.45) });
+    g.stroke({ width: 1, color: this.theme.rgba('--frame-stroke').color, alpha: this.theme.rgba('--frame-stroke').alpha, pixelLine: true });
+    n.c.addChild(g);
+    // Titel in gleichbleibender Bildschirmgröße über dem Frame
+    const cs = new Container();
+    cs.position.set(0, 0);
+    const t = new Text({ text: o.title || 'Frame', resolution: 2, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 13, fontWeight: '600', fill: this.theme.color('--frame-title') } });
+    t.position.set(0, -22);
+    cs.addChild(t);
+    cs.scale.set(1 / this.cam.z);
+    n.c.addChild(cs);
+    n.counterScale = cs;
+  }
+
+  private drawImage(n: Node, o: ImageObj): void {
+    let tex = this.images.get(o.id);
+    if (!tex || (tex as Texture & { _src?: number })._src !== o.src.length) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        const t = Texture.from(img);
+        (t as Texture & { _src?: number })._src = o.src.length;
+        const old = this.images.get(o.id);
+        this.images.set(o.id, t);
+        if (old && old !== t) old.destroy(true);
+        const cur = this.board.get(o.id);
+        if (cur) this.upsert(cur, true);
+        this.requestRender();
+      };
+      img.src = o.src;
+      const ph = new Graphics().rect(0, 0, o.w, o.h).fill(this.theme.rgba('--surface-hover'));
+      n.c.addChild(ph);
+      return;
+    }
+    const s = new Sprite(tex);
+    s.width = o.w;
+    s.height = o.h;
+    n.c.addChild(s);
+  }
+
+  private drawComment(n: Node, o: CommentObj): void {
+    const cs = new Container();
+    const g = new Graphics();
+    const color = o.resolved ? this.theme.color('--text-faint') : parseInt((o.entries[0]?.color || '#3b82f6').replace('#', ''), 16) || 0x3b82f6;
+    g.moveTo(0, 0).lineTo(0, -16).arc(16, -16, 16, Math.PI, Math.PI * 2.5).closePath().fill(color);
+    g.stroke({ width: 2, color: 0xffffff });
+    const label = new Text({ text: String(o.entries.length || ''), resolution: 2, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 12, fontWeight: '700', fill: 0xffffff } });
+    label.anchor.set(0.5);
+    label.position.set(16, -16);
+    cs.addChild(g, label);
+    cs.scale.set(1 / this.cam.z);
+    n.c.addChild(cs);
+    n.counterScale = cs;
+  }
+
+  private drawStamp(n: Node, o: Stamp): void {
+    const t = new Text({ text: o.emoji, resolution: this.textRes, style: { fontSize: Math.round(o.h * 0.82), fontFamily: 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif' } });
+    t.anchor.set(0.5);
+    t.position.set(o.w / 2, o.h / 2);
+    n.c.addChild(t);
+    n.text = t;
+    n.fontSize = o.h;
+  }
+
+  // ---------- Steuerung von außen ----------
+
+  /** Blendet ein Objekt aus (z. B. während es bearbeitet wird). `id:text` blendet nur den Text aus. */
+  setHidden(key: string, hidden: boolean): void {
+    if (hidden) this.hidden.add(key);
+    else this.hidden.delete(key);
+    this.requestRender(true);
+  }
+
+  setLifted(ids: Iterable<string>, lifted: boolean): void {
+    for (const id of ids) {
+      if (lifted) this.lifted.add(id);
+      else this.lifted.delete(id);
+      const o = this.board.get(id);
+      if (o) this.upsert(o);
+    }
+    this.requestRender();
+  }
+
+  boundsOf(id: string): Rect | undefined {
+    return this.nodes.get(id)?.bounds;
+  }
+
+  visibleCount(): number {
+    let n = 0;
+    for (const node of this.nodes.values()) if (node.c.visible) n++;
+    return n;
+  }
+
+  nodeCount(): number {
+    return this.nodes.size;
+  }
+
+  /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). */
+  exportCanvas(area: Rect, scale: number, background: string | null): HTMLCanvasElement {
+    const prev = { ...this.cam };
+    const prevGrid = this.grid.visible;
+    this.grid.visible = false;
+    this.overlay.clear();
+    this.world.position.set(-area.x * scale, -area.y * scale);
+    this.world.scale.set(scale);
+    const saveHidden = new Set(this.hidden);
+    this.hidden.clear();
+    for (const n of this.nodes.values()) {
+      n.c.visible = intersects(n.bounds, area);
+      if (n.counterScale) n.counterScale.scale.set(1 / scale);
+      if (n.text) {
+        n.text.visible = true;
+        n.text.resolution = Math.min(4, Math.max(1, scale * 1.5));
+      }
+    }
+    const container = new Container();
+    const bg = new Graphics().rect(0, 0, area.w * scale, area.h * scale);
+    if (background) bg.fill(this.theme.rgba(background));
+    container.addChild(bg, this.world);
+    const canvas = this.app.renderer.extract.canvas({ target: container, frame: undefined, resolution: 1, clearColor: [0, 0, 0, 0] }) as HTMLCanvasElement;
+    container.removeChild(this.world);
+    container.destroy({ children: true });
+    this.app.stage.addChildAt(this.world, 1);
+    this.grid.visible = prevGrid;
+    for (const id of saveHidden) this.hidden.add(id);
+    this.cam = { x: NaN, y: NaN, z: NaN };
+    this.setCam(prev);
+    this.applyTextRes();
+    this.requestRender(true);
+    return canvas;
+  }
+
+  destroy(): void {
+    this.app.destroy(true, { children: true, texture: true });
+  }
+}
+
+// ---------- Hilfen für Linien ----------
+
+function trimEnds(p: number[], start: number, end: number): number[] {
+  const out = p.slice();
+  const cut = (i0: number, i1: number, d: number) => {
+    const dx = out[i1] - out[i0], dy = out[i1 + 1] - out[i0 + 1];
+    const len = Math.hypot(dx, dy);
+    if (len <= d || len === 0) return;
+    out[i0] += (dx / len) * d;
+    out[i0 + 1] += (dy / len) * d;
+  };
+  if (start > 0) cut(0, 2, start);
+  if (end > 0) cut(out.length - 2, out.length - 4, end);
+  return out;
+}
+
+function dashPoly(g: Graphics, p: number[], dash: number, gap: number): void {
+  let on = true, left = dash;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    let x = p[i], y = p[i + 1];
+    const x1 = p[i + 2], y1 = p[i + 3];
+    let seg = Math.hypot(x1 - x, y1 - y);
+    const ux = (x1 - x) / (seg || 1), uy = (y1 - y) / (seg || 1);
+    while (seg > 0) {
+      const step = Math.min(left, seg);
+      const nx = x + ux * step, ny = y + uy * step;
+      if (on) g.moveTo(x, y).lineTo(nx, ny);
+      x = nx;
+      y = ny;
+      seg -= step;
+      left -= step;
+      if (left <= 0) {
+        on = !on;
+        left = on ? dash : gap;
+      }
+    }
+  }
+}
+
+function drawCap(g: Graphics, p: number[], atEnd: boolean, cap: Cap, width: number, color: number): void {
+  if (cap === 'none' || p.length < 4) return;
+  const n = p.length;
+  const [tx, ty, fx, fy] = atEnd ? [p[n - 2], p[n - 1], p[n - 4], p[n - 3]] : [p[0], p[1], p[2], p[3]];
+  if (cap === 'dot') {
+    g.circle(tx, ty, width * 1.8).fill(color);
+    return;
+  }
+  const ang = Math.atan2(ty - fy, tx - fx);
+  const len = 7 + width * 2.6, spread = 0.46;
+  g.moveTo(tx - Math.cos(ang - spread) * len, ty - Math.sin(ang - spread) * len)
+    .lineTo(tx, ty)
+    .lineTo(tx - Math.cos(ang + spread) * len, ty - Math.sin(ang + spread) * len)
+    .stroke({ width, color, cap: 'round', join: 'round' });
+}
+
+export { polyBounds };

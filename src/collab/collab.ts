@@ -1,0 +1,318 @@
+import * as decoding from 'lib0/decoding';
+import * as encoding from 'lib0/encoding';
+import { WebrtcProvider } from 'y-webrtc';
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
+import * as syncProtocol from 'y-protocols/sync';
+import * as Y from 'yjs';
+import type { Rect } from '../model/types';
+import type { Session, User } from './session';
+
+export interface Peer {
+  clientId: number;
+  name: string;
+  color: string;
+  cursor?: { x: number; y: number } | null;
+  selection?: string[];
+  viewport?: Rect;
+  editing?: string | null;
+}
+
+export type Status = 'offline' | 'connecting' | 'connected';
+
+const SIGNALING_KEY = 'tafel.signaling';
+export const DEFAULT_SIGNALING = ['wss://y-webrtc-eu.fly.dev'];
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }];
+
+export function loadSignaling(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIGNALING_KEY) || 'null') as string[] | null;
+    if (Array.isArray(v)) return v.filter(s => /^wss?:\/\//.test(s));
+  } catch {
+    /* Standard */
+  }
+  return DEFAULT_SIGNALING;
+}
+
+export function saveSignaling(list: string[]): void {
+  localStorage.setItem(SIGNALING_KEY, JSON.stringify(list));
+}
+
+/**
+ * Live-Zusammenarbeit ohne eigenen Server:
+ * - y-webrtc verbindet Browser direkt (Peer-to-Peer); der Signaling-Dienst vermittelt nur den
+ *   Verbindungsaufbau und sieht dank Raum-Schlüssel nur verschlüsselte Daten.
+ * - Tabs im selben Browser synchronisieren sich zusätzlich über BroadcastChannel.
+ * - Ohne Signaling-Dienst geht die Verbindung per Copy-Paste (ManualPeer).
+ */
+export class Collab {
+  readonly awareness: Awareness;
+  provider: WebrtcProvider | null = null;
+  readonly manual = new Set<ManualPeer>();
+  private readonly listeners = new Set<() => void>();
+  private cursorTimer = 0;
+  private pendingCursor: { x: number; y: number } | null | undefined;
+
+  constructor(readonly doc: Y.Doc, readonly session: Session, user: User, private signaling = loadSignaling()) {
+    this.awareness = new Awareness(doc);
+    this.awareness.setLocalState({ name: user.name, color: user.color, cursor: null, selection: [], viewport: null, editing: null });
+    this.awareness.on('change', () => this.emit());
+    addEventListener('beforeunload', () => removeAwarenessStates(this.awareness, [doc.clientID], 'window unload'));
+  }
+
+  connect(): void {
+    if (this.provider) return;
+    try {
+      this.provider = new WebrtcProvider(`tafel-${this.session.boardId}`, this.doc, {
+        signaling: this.signaling,
+        password: this.session.key,
+        awareness: this.awareness,
+        maxConns: 24,
+        peerOpts: { config: { iceServers: ICE } },
+      });
+      this.provider.on('status', () => this.emit());
+      this.provider.on('peers', () => this.emit());
+    } catch (e) {
+      console.warn('WebRTC nicht verfügbar', e);
+    }
+    this.emit();
+  }
+
+  disconnect(): void {
+    this.provider?.destroy();
+    this.provider = null;
+    this.emit();
+  }
+
+  reconnect(signaling: string[]): void {
+    this.signaling = signaling;
+    this.disconnect();
+    this.connect();
+  }
+
+  get signalingUrls(): string[] {
+    return this.signaling;
+  }
+
+  onChange(l: () => void): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+
+  private emit(): void {
+    this.listeners.forEach(l => l());
+  }
+
+  status(): Status {
+    const peers = this.peers().length;
+    if (peers > 0) return 'connected';
+    const signalingUp = this.provider?.signalingConns.some(c => c.connected) ?? false;
+    if (signalingUp || this.manual.size) return 'connecting';
+    return this.provider ? 'connecting' : 'offline';
+  }
+
+  signalingConnected(): boolean {
+    return this.provider?.signalingConns.some(c => c.connected) ?? false;
+  }
+
+  peers(): Peer[] {
+    const out: Peer[] = [];
+    this.awareness.getStates().forEach((s, clientId) => {
+      if (clientId === this.doc.clientID || !s || !s.name) return;
+      out.push({ clientId, ...(s as Omit<Peer, 'clientId'>) });
+    });
+    return out.sort((a, b) => a.clientId - b.clientId);
+  }
+
+  setUser(u: User): void {
+    this.awareness.setLocalStateField('name', u.name);
+    this.awareness.setLocalStateField('color', u.color);
+  }
+
+  /** Zeigerposition, höchstens etwa 25-mal pro Sekunde gesendet. */
+  setCursor(p: { x: number; y: number } | null): void {
+    this.pendingCursor = p ? { x: Math.round(p.x), y: Math.round(p.y) } : null;
+    if (this.cursorTimer) return;
+    this.cursorTimer = window.setTimeout(() => {
+      this.cursorTimer = 0;
+      if (this.pendingCursor !== undefined) this.awareness.setLocalStateField('cursor', this.pendingCursor);
+      this.pendingCursor = undefined;
+    }, 40);
+  }
+
+  setSelection(ids: string[]): void {
+    this.awareness.setLocalStateField('selection', ids.slice(0, 200));
+  }
+
+  setViewport(r: Rect): void {
+    this.awareness.setLocalStateField('viewport', { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) });
+  }
+
+  setEditing(id: string | null): void {
+    this.awareness.setLocalStateField('editing', id);
+  }
+
+  createManual(): ManualPeer {
+    const p = new ManualPeer(this.doc, this.awareness, () => {
+      this.manual.delete(p);
+      this.emit();
+    });
+    this.manual.add(p);
+    p.onOpen = () => this.emit();
+    return p;
+  }
+}
+
+// ---------- Verbindung per Copy-Paste ----------
+
+const MSG_SYNC = 0;
+const MSG_AWARENESS = 1;
+
+async function pack(obj: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let out = bytes;
+  if (typeof CompressionStream !== 'undefined') {
+    const cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    out = new Uint8Array(await new Response(cs).arrayBuffer());
+  }
+  let s = '';
+  for (const b of out) s += String.fromCharCode(b);
+  return 'T1' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function unpack<T>(code: string): Promise<T> {
+  const t = code.trim().replace(/\s+/g, '');
+  if (!t.startsWith('T1')) throw new Error('Kein tafel-Verbindungscode');
+  const b64 = t.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+  let bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  if (typeof DecompressionStream !== 'undefined') {
+    const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    bytes = new Uint8Array(await new Response(ds).arrayBuffer());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes)) as T;
+}
+
+function waitIce(pc: RTCPeerConnection): Promise<void> {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => {
+      if (pc.iceGatheringState === 'complete') {
+        pc.removeEventListener('icegatheringstatechange', done);
+        resolve();
+      }
+    };
+    pc.addEventListener('icegatheringstatechange', done);
+    // Nicht ewig warten: nach 3 s reichen die bisher gefundenen Kandidaten.
+    setTimeout(resolve, 3000);
+  });
+}
+
+/** Direkte WebRTC-Verbindung, deren Aufbau zwei Codes per Copy-Paste austauscht. */
+export class ManualPeer {
+  readonly pc: RTCPeerConnection;
+  private ch: RTCDataChannel | null = null;
+  onOpen: () => void = () => {};
+  open = false;
+  private readonly onDocUpdate: (u: Uint8Array, origin: unknown) => void;
+  private readonly onAwareness: (c: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => void;
+
+  constructor(private readonly doc: Y.Doc, private readonly awareness: Awareness, private readonly onClose: () => void) {
+    this.pc = new RTCPeerConnection({ iceServers: ICE });
+    this.pc.ondatachannel = e => this.attach(e.channel);
+    this.pc.onconnectionstatechange = () => {
+      if (['failed', 'closed', 'disconnected'].includes(this.pc.connectionState)) this.close();
+    };
+    this.onDocUpdate = (u, origin) => {
+      if (origin === this || !this.open) return;
+      const enc = encoding.createEncoder();
+      encoding.writeVarUint(enc, MSG_SYNC);
+      syncProtocol.writeUpdate(enc, u);
+      this.send(encoding.toUint8Array(enc));
+    };
+    this.onAwareness = ({ added, updated, removed }) => {
+      if (!this.open) return;
+      const changed = added.concat(updated, removed);
+      const enc = encoding.createEncoder();
+      encoding.writeVarUint(enc, MSG_AWARENESS);
+      encoding.writeVarUint8Array(enc, encodeAwarenessUpdate(this.awareness, changed));
+      this.send(encoding.toUint8Array(enc));
+    };
+  }
+
+  /** Schritt 1 (wer einlädt): Einladungscode erzeugen. */
+  async createOffer(): Promise<string> {
+    this.attach(this.pc.createDataChannel('tafel', { ordered: true }));
+    await this.pc.setLocalDescription(await this.pc.createOffer());
+    await waitIce(this.pc);
+    return pack({ t: 'o', sdp: this.pc.localDescription!.sdp });
+  }
+
+  /** Schritt 2 (wer beitritt): Einladung annehmen, Antwortcode erzeugen. */
+  async acceptOffer(code: string): Promise<string> {
+    const { t, sdp } = await unpack<{ t: string; sdp: string }>(code);
+    if (t !== 'o') throw new Error('Das ist kein Einladungscode');
+    await this.pc.setRemoteDescription({ type: 'offer', sdp });
+    await this.pc.setLocalDescription(await this.pc.createAnswer());
+    await waitIce(this.pc);
+    return pack({ t: 'a', sdp: this.pc.localDescription!.sdp });
+  }
+
+  /** Schritt 3 (wer eingeladen hat): Antwort übernehmen. */
+  async acceptAnswer(code: string): Promise<void> {
+    const { t, sdp } = await unpack<{ t: string; sdp: string }>(code);
+    if (t !== 'a') throw new Error('Das ist kein Antwortcode');
+    await this.pc.setRemoteDescription({ type: 'answer', sdp });
+  }
+
+  private attach(ch: RTCDataChannel): void {
+    this.ch = ch;
+    ch.binaryType = 'arraybuffer';
+    ch.onopen = () => {
+      this.open = true;
+      this.doc.on('update', this.onDocUpdate);
+      this.awareness.on('update', this.onAwareness);
+      const enc = encoding.createEncoder();
+      encoding.writeVarUint(enc, MSG_SYNC);
+      syncProtocol.writeSyncStep1(enc, this.doc);
+      this.send(encoding.toUint8Array(enc));
+      const aw = encoding.createEncoder();
+      encoding.writeVarUint(aw, MSG_AWARENESS);
+      encoding.writeVarUint8Array(aw, encodeAwarenessUpdate(this.awareness, [...this.awareness.getStates().keys()]));
+      this.send(encoding.toUint8Array(aw));
+      this.onOpen();
+    };
+    ch.onmessage = e => this.receive(new Uint8Array(e.data as ArrayBuffer));
+    ch.onclose = () => this.close();
+  }
+
+  private receive(data: Uint8Array): void {
+    const dec = decoding.createDecoder(data);
+    const type = decoding.readVarUint(dec);
+    if (type === MSG_SYNC) {
+      const enc = encoding.createEncoder();
+      encoding.writeVarUint(enc, MSG_SYNC);
+      syncProtocol.readSyncMessage(dec, enc, this.doc, this);
+      if (encoding.length(enc) > 1) this.send(encoding.toUint8Array(enc));
+    } else if (type === MSG_AWARENESS) {
+      applyAwarenessUpdate(this.awareness, decoding.readVarUint8Array(dec), this);
+    }
+  }
+
+  private send(data: Uint8Array): void {
+    if (this.ch?.readyState === 'open') this.ch.send(data as Uint8Array<ArrayBuffer>);
+  }
+
+  close(): void {
+    if (!this.pc) return;
+    this.doc.off('update', this.onDocUpdate);
+    this.awareness.off('update', this.onAwareness);
+    const wasOpen = this.open;
+    this.open = false;
+    try {
+      this.pc.close();
+    } catch {
+      /* schon zu */
+    }
+    if (wasOpen || this.pc.connectionState === 'closed') this.onClose();
+  }
+}

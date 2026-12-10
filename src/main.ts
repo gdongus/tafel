@@ -1,0 +1,142 @@
+import './styles/ui.css';
+import * as Y from 'yjs';
+import { captureOriginalHtml } from './io/files';
+
+// Zuerst die unveränderte Seite merken: sie wird beim HTML-Export samt Board-Stand wieder ausgegeben.
+captureOriginalHtml();
+
+import { App } from './app';
+import { Editor } from './board/editor';
+import { Interaction } from './board/interaction';
+import { Renderer } from './board/renderer';
+import { Theme } from './board/theme';
+import { Collab, loadSignaling } from './collab/collab';
+import { applyEmbedded, persist, readEmbedded } from './collab/persist';
+import { formatHash, loadUser, newSession, parseHash, rememberBoard, type Session } from './collab/session';
+import { Board } from './model/board';
+import { viewRect } from './model/geom';
+import { registerActions } from './ui/actions';
+import { buildChrome } from './ui/chrome';
+import { ContextBar } from './ui/contextbar';
+import type { Ctx } from './ui/ctx';
+import { initToasts, initTooltips, toast } from './ui/dom';
+import { initKeyboard } from './ui/keyboard';
+import { initOverlays } from './ui/overlays';
+import { openCommentPopover } from './ui/panels';
+import { initThemeMode, onThemeChange } from './ui/themeMode';
+import { generateDemo } from './perf';
+
+async function main(): Promise<void> {
+  initThemeMode();
+  const params = new URLSearchParams(location.search);
+  const perfN = Number(params.get('perf') || 0);
+  // Für Tests und Messungen: ?sig= (leer = kein Vermittlungsdienst), ?local = ohne Speicherung
+  const sigParam = params.get('sig');
+  const signaling = sigParam === null ? loadSignaling() : sigParam.split(',').filter(Boolean);
+  const ephemeral = perfN > 0 || params.has('local');
+
+  const embedded = readEmbedded();
+  let session: Session | null = parseHash(location.hash);
+  const fromFile = !session && embedded?.session ? embedded.session : null;
+  if (!session) session = fromFile ?? newSession();
+  history.replaceState(null, '', location.pathname + location.search + formatHash(session));
+
+  const doc = new Y.Doc();
+  const board = new Board(doc);
+  const store = ephemeral ? null : persist(doc, session);
+  await store?.ready;
+  if (embedded && (fromFile || embedded.session?.boardId === session.boardId || !embedded.session)) applyEmbedded(doc, embedded);
+  if (embedded?.name && !board.getMeta('name')) board.setMeta('name', embedded.name);
+  board.undo.clear();
+
+  const root = document.getElementById('app')!;
+  root.innerHTML = '';
+  const boardEl = document.createElement('div');
+  boardEl.className = 'board';
+  boardEl.tabIndex = -1;
+  boardEl.setAttribute('aria-label', 'Board');
+  root.append(boardEl);
+  const layer = document.createElement('div');
+  layer.className = 'layer';
+  boardEl.append(layer);
+
+  const theme = new Theme();
+  onThemeChange(() => theme.refresh());
+  const renderer = await Renderer.create(boardEl, board, theme);
+  // Die Zeichenfläche liegt unter der DOM-Ebene.
+  boardEl.insertBefore(renderer.app.canvas, layer);
+  const app = new App(board, renderer, theme, root);
+  const user = loadUser();
+  app.me = { id: user.id, name: user.name, color: user.color };
+  new Interaction(app, boardEl);
+  new Editor(app, layer);
+
+  const collab = new Collab(doc, session, user, signaling);
+  const ctx: Ctx = {
+    app, collab, session, user, root, layer,
+    actions: new Map(),
+    run: id => {
+      const a = ctx.actions.get(id);
+      if (a && (!a.enabled || a.enabled())) a.run();
+    },
+  };
+  app.openComment = id => openCommentPopover(ctx, id);
+  registerActions(ctx);
+  initTooltips(root);
+  initToasts(root);
+  buildChrome(ctx);
+  new ContextBar(ctx);
+  initOverlays(ctx);
+  initKeyboard(ctx, boardEl);
+
+  // Anwesenheit: Zeiger, Auswahl, Ansicht und Bearbeitung an die anderen melden.
+  app.onPointer = w => collab.setCursor(w);
+  boardEl.addEventListener('pointerleave', () => collab.setCursor(null));
+  app.state.on('selection', () => collab.setSelection([...app.state.selection]));
+  let vpTimer = 0;
+  app.onCam(() => {
+    if (vpTimer) return;
+    vpTimer = window.setTimeout(() => {
+      vpTimer = 0;
+      collab.setViewport(viewRect(app.cam, app.viewW, app.viewH));
+    }, 120);
+  });
+  let lastEditing: string | null = null;
+  renderer.onAfterRender(() => {
+    if (app.editingId !== lastEditing) {
+      lastEditing = app.editingId;
+      collab.setEditing(lastEditing);
+    }
+  });
+
+  // Board merken (Liste „Zuletzt geöffnet“) und Name aktuell halten.
+  const remember = () => rememberBoard(session!, board.getMeta<string>('name') || 'Unbenanntes Board');
+  if (!ephemeral) {
+    remember();
+    board.onMeta(remember);
+  }
+  // Anderes Board über den Link geöffnet: neu laden, damit alles sauber getrennt bleibt.
+  addEventListener('hashchange', () => {
+    const s = parseHash(location.hash);
+    if (s && (s.boardId !== session!.boardId || s.key !== session!.key)) location.reload();
+  });
+
+  if (perfN > 0) generateDemo(app, perfN);
+  if (board.size) app.fitAll(false);
+  else app.setCam({ x: app.viewW / 2, y: app.viewH / 2, z: 1 });
+  renderer.renderNow();
+
+  if (!ephemeral || sigParam !== null) collab.connect();
+  if (fromFile) toast('Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert');
+
+  // Zugriff für Tests und Leistungsmessungen
+  (window as unknown as { tafel: unknown }).tafel = { app, board, renderer, collab, ctx };
+}
+
+main().catch(e => {
+  console.error(e);
+  const msg = document.createElement('div');
+  msg.className = 'fatal';
+  msg.textContent = `tafel konnte nicht starten: ${(e as Error).message}. WebGL wird benötigt.`;
+  document.body.append(msg);
+});

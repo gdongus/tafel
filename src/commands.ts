@@ -1,0 +1,246 @@
+import type { App } from './app';
+import { newId } from './model/board';
+import { objBounds, union } from './model/geom';
+import type { Line, NewObj, Note, Obj, Rect } from './model/types';
+
+export const NOTE_SIZE = 176;
+
+let frameCount = 0;
+
+/** Standardwerte neuer Objekte. */
+export function defaults(app: App, type: Obj['type'], x: number, y: number, author = ''): NewObj {
+  const s = app.state;
+  switch (type) {
+    case 'note':
+      return { type, x, y, w: NOTE_SIZE, h: NOTE_SIZE, color: s.noteColor, text: '', fontSize: 0, align: 'center', author };
+    case 'text':
+      return { type, x, y, w: 260, h: 30, text: '', fontSize: 22, bold: false, color: 'dark', align: 'left' };
+    case 'shape': {
+      const ellipse = s.shapeKind === 'ellipse' || s.shapeKind === 'star' || s.shapeKind === 'hexagon';
+      return { type, x, y, w: ellipse ? 160 : 200, h: ellipse ? 140 : 120, kind: s.shapeKind, fill: 'white', stroke: 'dark', strokeWidth: 2, text: '', fontSize: 16 };
+    }
+    case 'frame':
+      frameCount = Math.max(frameCount, app.board.all().filter(o => o.type === 'frame').length);
+      return { type, x, y, w: 960, h: 600, title: `Frame ${++frameCount}`, fill: 'white' };
+    case 'stamp':
+      return { type, x, y, w: 64, h: 64, emoji: s.stamp };
+    case 'comment':
+      return { type, x, y, w: 0, h: 0, entries: [], resolved: false };
+    default:
+      throw new Error(`Keine Standardwerte für ${type}`);
+  }
+}
+
+export function deleteSelection(app: App): void {
+  const ids = app.selected().filter(o => !o.locked).map(o => o.id);
+  if (!ids.length) return;
+  app.board.transact(() => {
+    // Linien, die an gelöschten Objekten hängen, behalten ihren letzten Punkt.
+    for (const o of app.board.all()) {
+      if (o.type !== 'line' || ids.includes(o.id)) continue;
+      const from = o.from.id && ids.includes(o.from.id) ? freeEnd(app, o, 'from') : undefined;
+      const to = o.to.id && ids.includes(o.to.id) ? freeEnd(app, o, 'to') : undefined;
+      if (from || to) app.board.update(o.id, { ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    }
+    app.board.remove(ids);
+  });
+  app.state.clearSelection();
+}
+
+function freeEnd(app: App, l: Line, end: 'from' | 'to') {
+  const o = app.board.get(l[end].id!);
+  return o ? { x: o.x + o.w / 2, y: o.y + o.h / 2 } : { x: l[end].x, y: l[end].y };
+}
+
+/** Kopiert Objekte als neue Objekte (versetzt); Linien zwischen kopierten Objekten bleiben verbunden. */
+export function cloneObjects(app: App, objs: Obj[], dx: number, dy: number): string[] {
+  const idMap = new Map<string, string>();
+  const groupMap = new Map<string, string>();
+  const created: string[] = [];
+  const top = app.board.maxZ();
+  const sorted = [...objs].sort((a, b) => a.z - b.z);
+  app.board.transact(() => {
+    sorted.forEach((o, i) => {
+      const { id, z: _z, ...rest } = o;
+      const copy = { ...rest, x: o.x + dx, y: o.y + dy, z: top + 1 + i } as NewObj & { group?: string; locked?: boolean };
+      if (copy.group) {
+        if (!groupMap.has(copy.group)) groupMap.set(copy.group, newId());
+        copy.group = groupMap.get(copy.group);
+      }
+      delete copy.locked;
+      if (copy.type === 'note') delete (copy as Partial<Note>).votes;
+      const nid = app.board.create(copy);
+      idMap.set(id, nid);
+      created.push(nid);
+    });
+    for (const o of sorted) {
+      if (o.type !== 'line') continue;
+      const nid = idMap.get(o.id)!;
+      const remap = (e: Line['from']) => (e.id && idMap.has(e.id) ? { ...e, id: idMap.get(e.id), x: e.x + dx, y: e.y + dy } : { x: e.x + dx, y: e.y + dy, ...(e.id && !idMap.has(e.id) ? { id: e.id } : {}) });
+      app.board.update(nid, { from: remap(o.from), to: remap(o.to) } as Partial<Line>);
+    }
+  });
+  return created;
+}
+
+export function duplicateSelection(app: App): void {
+  const objs = app.selected();
+  if (!objs.length) return;
+  app.state.select(cloneObjects(app, objs, 24, 24));
+}
+
+// ---------- Zwischenablage ----------
+
+const CLIP_PREFIX = 'tafel-clip:';
+let memoryClip: string | null = null;
+
+export function serializeSelection(app: App): string | null {
+  const objs = app.selected();
+  if (!objs.length) return null;
+  const b = union(objs.map(o => objBounds(o, id => app.board.get(id))))!;
+  return CLIP_PREFIX + JSON.stringify({ v: 1, origin: { x: b.x, y: b.y }, objects: objs });
+}
+
+export async function copySelection(app: App, cut = false): Promise<void> {
+  const data = serializeSelection(app);
+  if (!data) return;
+  memoryClip = data;
+  try {
+    await navigator.clipboard.writeText(data);
+  } catch {
+    /* Ohne Berechtigung bleibt die interne Zwischenablage. */
+  }
+  if (cut) deleteSelection(app);
+}
+
+/** Fügt tafel-Objekte ein; gibt false zurück, wenn der Text nicht von tafel stammt. */
+export function pasteText(app: App, text: string | null, at: { x: number; y: number }): boolean {
+  const data = text && text.startsWith(CLIP_PREFIX) ? text : !text ? memoryClip : null;
+  if (!data) return false;
+  try {
+    const parsed = JSON.parse(data.slice(CLIP_PREFIX.length)) as { origin: { x: number; y: number }; objects: Obj[] };
+    const ids = cloneObjects(app, parsed.objects, at.x - parsed.origin.x, at.y - parsed.origin.y);
+    app.state.select(ids);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getMemoryClip(): string | null {
+  return memoryClip;
+}
+
+/** Merkt sich kopierte Daten (wenn das native copy-Ereignis die Zwischenablage füllt). */
+export function rememberClip(data: string): void {
+  memoryClip = data;
+}
+
+// ---------- Anordnen ----------
+
+export function bringToFront(app: App): void {
+  const objs = app.selected().sort((a, b) => a.z - b.z);
+  let z = app.board.maxZ();
+  app.board.transact(() => objs.forEach(o => app.board.update(o.id, { z: ++z })));
+}
+
+export function sendToBack(app: App): void {
+  const objs = app.selected().sort((a, b) => b.z - a.z);
+  let z = app.board.minZ();
+  app.board.transact(() => objs.forEach(o => app.board.update(o.id, { z: --z })));
+}
+
+export function toggleLock(app: App): void {
+  const objs = app.selected();
+  const lock = objs.some(o => !o.locked);
+  app.board.transact(() => objs.forEach(o => app.board.update(o.id, { locked: lock || undefined })));
+  app.state.emit('selection');
+}
+
+export function group(app: App): void {
+  const objs = app.selected();
+  if (objs.length < 2) return;
+  const g = newId();
+  app.board.transact(() => objs.forEach(o => app.board.update(o.id, { group: g })));
+  app.state.emit('selection');
+}
+
+export function ungroup(app: App): void {
+  app.board.transact(() => app.selected().forEach(o => app.board.update(o.id, { group: undefined })));
+  app.state.emit('selection');
+}
+
+export type AlignKind = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom';
+
+export function align(app: App, kind: AlignKind): void {
+  const objs = app.selected().filter(o => o.type !== 'line' && !o.locked);
+  if (objs.length < 2) return;
+  const b = union(objs as Rect[])!;
+  app.board.transact(() => {
+    for (const o of objs) {
+      const p: Partial<Obj> = {};
+      if (kind === 'left') p.x = b.x;
+      if (kind === 'right') p.x = b.x + b.w - o.w;
+      if (kind === 'hcenter') p.x = b.x + b.w / 2 - o.w / 2;
+      if (kind === 'top') p.y = b.y;
+      if (kind === 'bottom') p.y = b.y + b.h - o.h;
+      if (kind === 'vcenter') p.y = b.y + b.h / 2 - o.h / 2;
+      app.board.update(o.id, p);
+    }
+  });
+}
+
+export function distribute(app: App, axis: 'h' | 'v'): void {
+  const objs = app.selected().filter(o => o.type !== 'line' && !o.locked);
+  if (objs.length < 3) return;
+  const key = axis === 'h' ? 'x' : 'y';
+  const size = axis === 'h' ? 'w' : 'h';
+  objs.sort((a, b) => a[key] - b[key]);
+  const first = objs[0], last = objs[objs.length - 1];
+  const total = objs.reduce((s, o) => s + o[size], 0);
+  const gap = (last[key] + last[size] - first[key] - total) / (objs.length - 1);
+  let pos = first[key];
+  app.board.transact(() => {
+    for (const o of objs) {
+      app.board.update(o.id, { [key]: pos } as Partial<Obj>);
+      pos += o[size] + gap;
+    }
+  });
+}
+
+export function nudge(app: App, dx: number, dy: number): void {
+  const objs = app.selected().filter(o => !o.locked);
+  app.board.transact(() => {
+    for (const o of objs) {
+      if (o.type === 'line') {
+        const from = o.from.id && app.state.selection.has(o.from.id) ? o.from : { ...o.from, x: o.from.x + dx, y: o.from.y + dy, id: o.from.id };
+        const to = o.to.id && app.state.selection.has(o.to.id) ? o.to : { ...o.to, x: o.to.x + dx, y: o.to.y + dy, id: o.to.id };
+        if (!o.from.id || !o.to.id) app.board.update(o.id, { from: stripId(from, o.from.id), to: stripId(to, o.to.id) } as Partial<Line>);
+      } else app.board.update(o.id, { x: o.x + dx, y: o.y + dy });
+    }
+  });
+}
+
+function stripId<T extends { id?: string }>(e: T, id?: string): T {
+  if (!id) {
+    const { id: _i, ...rest } = e;
+    return rest as T;
+  }
+  return e;
+}
+
+export function toggleVote(app: App, voter: string): void {
+  const notes = app.selected().filter((o): o is Note => o.type === 'note');
+  app.board.transact(() => {
+    for (const n of notes) {
+      const votes = new Set(n.votes ?? []);
+      if (votes.has(voter)) votes.delete(voter);
+      else votes.add(voter);
+      app.board.update(n.id, { votes: votes.size ? [...votes] : undefined } as Partial<Note>);
+    }
+  });
+}
+
+export function selectAll(app: App): void {
+  app.state.select(app.board.all().map(o => o.id));
+}
