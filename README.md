@@ -1,9 +1,46 @@
 # tafel
 
-Ein Whiteboard für kleine Teams: unendliche Fläche, Notizen, Formen, Linien, live gemeinsam bearbeiten – ohne eigenen Server.
+Ein Whiteboard für kleine Teams: unendliche Fläche, Notizen, Formen, Linien, Stift, Frames, Kommentare – live gemeinsam bearbeiten, ohne eigenen Server.
 
-- Die ganze App ist **eine einzige HTML-Datei**.
-- Zusammenarbeit **Peer-to-Peer** (WebRTC) mit Ende-zu-Ende-Verschlüsselung, Daten liegen nur bei den Teilnehmern.
-- Bedienung: **clean, schnell, ohne Dialoge**.
+- Die ganze App ist **eine einzige HTML-Datei** (`dist/index.html`, rund 1 MB). Öffnen genügt, auch ohne Internet.
+- Zusammenarbeit **Peer-to-Peer** (WebRTC) mit Ende-zu-Ende-Verschlüsselung; der Schlüssel steht nur im Link (`#…`) und geht nie an einen Server.
+- Das Board wird im Browser gespeichert (IndexedDB) und lässt sich **als HTML-Datei mit Inhalt** weitergeben; beim Öffnen werden Stände verlustfrei zusammengeführt.
+- Export als **PNG, JPG, PDF** (eine Seite pro Frame), HTML und JSON.
+- Aussehen anpassen ohne Code: alle Farben, Schriften und Abstände stehen in `src/styles/theme.css` – und lesbar im `<style id="theme">`-Block der fertigen Datei.
 
-Stand: Planung. Plan, Entscheidungen und UX-Leitlinien: [`docs/plan.md`](docs/plan.md).
+## Funktionen
+
+| Bereich | Was es gibt |
+|---|---|
+| Fläche | Verschieben (Trackpad, Leertaste, mittlere Maustaste, Touch), Zoom zum Zeiger, Minikarte, letzte Ansicht pro Board |
+| Objekte | Notizen (Schriftgröße passt sich an, 8 Farben, Abstimmen), Text, 8 Formen mit Text, Verbindungslinien (gerade, rechtwinklig, Kurve; an Objekte gebunden), Stift und Textmarker, Radierer, Frames, Bilder (Einfügen, Ziehen, Kopieren), Kommentare, Sticker |
+| Bearbeiten | Kontextleiste je Auswahl, Plus-Griffe für die nächste Notiz oder verbundene Form, Hilfslinien und Einrasten, Mehrfachauswahl, Gruppieren, Ausrichten/Verteilen, Sperren, Ebenen, Duplizieren, Kopieren/Einfügen, Rückgängig nur für eigene Schritte |
+| Zusammenarbeit | Live-Cursor, Auswahl der anderen, „schreibt …“-Hinweis, Folgen-Modus, gemeinsamer Timer, Verbindung auch per Copy-Paste ohne Vermittlungsdienst |
+| Ordnung | Vorlagen (Retro, Kanban, Brainstorming, SWOT, Ablauf), Frames-Liste, Präsentationsmodus (Frame für Frame), Befehlspalette (`Strg/⌘+K`), Textsuche (`Strg/⌘+F`), Tastenkürzel (`?`) |
+| Darstellung | Hell und dunkel (oder wie System), WebGL (PixiJS) mit Ausblenden außerhalb der Ansicht und Detailstufen |
+
+## Entwicklung
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev
+```
+
+```bash
+pnpm build
+```
+
+```bash
+pnpm test
+```
+
+`pnpm test` führt Typprüfung, Unit-Tests (Vitest) und Browser-Tests (Playwright) aus. Leistungsmessung: [`docs/performance.md`](docs/performance.md).
+
+## Dokumente
+
+- Plan, Entscheidungen, UX-Leitlinien: [`docs/plan.md`](docs/plan.md)
+- Leistung und Messverfahren: [`docs/performance.md`](docs/performance.md)
+- Design-Vorlage: [`design/vorlage.html`](design/vorlage.html)

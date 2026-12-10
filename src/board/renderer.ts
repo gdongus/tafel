@@ -31,7 +31,9 @@ type OverlayFn = (g: Graphics, cam: Cam) => void;
  */
 export class Renderer {
   readonly app: Application;
-  readonly world = new Container();
+  // Eigene Render-Gruppe: Verschieben und Zoomen ändert nur eine Matrix auf der GPU,
+  // statt die Transformation jedes Objekts neu zu berechnen.
+  readonly world = new Container({ isRenderGroup: true });
   private readonly frameLayer = new Container();
   private readonly objLayer = new Container();
   private readonly overlay = new Graphics();
@@ -48,6 +50,9 @@ export class Renderer {
   private camDirty = true;
   private resTimer = 0;
   private textRes = 1;
+  private resQueue: Node[] = [];
+  private readonly resQueued = new Set<Node>();
+  private resRaf = 0;
   private readonly afterRender = new Set<() => void>();
   overlayFn: OverlayFn | null = null;
   cam: Cam = { x: 0, y: 0, z: 1 };
@@ -67,9 +72,13 @@ export class Renderer {
 
   static async create(host: HTMLElement, board: Board, theme: Theme): Promise<Renderer> {
     const app = new Application();
+    // Kantenglättung (MSAA) kostet viel Füllrate. Auf hochauflösenden Displays (≥ 2×) sind Kanten
+    // ohnehin fein genug; dort sparen wir sie. ?aa=0|1 erzwingt für Messungen.
+    const aaParam = new URLSearchParams(location.search).get('aa');
+    const antialias = aaParam !== null ? aaParam === '1' : (window.devicePixelRatio || 1) < 2;
     await app.init({
       resizeTo: host,
-      antialias: true,
+      antialias,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       backgroundAlpha: 0,
@@ -229,16 +238,29 @@ export class Renderer {
     const m = 120 / cam.z;
     const v = viewRect(cam, this.width, this.height);
     const view = { x: v.x - m, y: v.y - m, w: v.w + m * 2, h: v.h + m * 2 };
+    let stale = false;
     for (const n of this.nodes.values()) {
       const vis = !this.hidden.has(n.id) && intersects(n.bounds, view);
       n.c.visible = vis;
-      if (vis && n.text) n.text.visible = n.fontSize * cam.z >= 3.5 && !this.hidden.has(n.id + ':text');
+      if (vis && n.text) {
+        n.text.visible = n.fontSize * cam.z >= 3.5 && !this.hidden.has(n.id + ':text');
+        // Beim Verschieben neu sichtbar gewordene Texte bekommen die aktuelle Auflösung.
+        if (n.text.visible && n.text.resolution !== this.textRes && !this.resTimer && !this.resQueued.has(n)) {
+          this.resQueue.push(n);
+          this.resQueued.add(n);
+          stale = true;
+        }
+      }
     }
+    if (stale) this.pumpRes();
   }
 
   private scheduleTextRes(): void {
     clearTimeout(this.resTimer);
-    this.resTimer = window.setTimeout(() => this.applyTextRes(), 140);
+    this.resTimer = window.setTimeout(() => {
+      this.resTimer = 0;
+      this.applyTextRes();
+    }, 140);
   }
 
   /** Texte in einer zum Zoom passenden Auflösung erzeugen: scharf, aber nicht verschwenderisch. */
@@ -246,17 +268,37 @@ export class Renderer {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const want = this.cam.z * dpr;
     const steps = [0.25, 0.5, 1, 1.5, 2, 3, 4];
-    const res = steps.find(s => s >= want) ?? 4;
-    this.textRes = res;
-    let changed = false;
-    for (const n of this.nodes.values()) {
-      if (!n.text || !n.c.visible) continue;
-      if (n.text.resolution !== res) {
-        n.text.resolution = res;
-        changed = true;
-      }
+    this.textRes = steps.find(s => s >= want) ?? 4;
+    this.resQueue = [];
+    this.resQueued.clear();
+    for (const n of this.nodes.values()) if (n.text && n.c.visible && n.text.visible && n.text.resolution !== this.textRes) this.resQueue.push(n);
+    // Größte Texte zuerst (am Ende der Liste, weil von hinten abgearbeitet wird)
+    this.resQueue.sort((a, b) => a.fontSize - b.fontSize);
+    this.pumpRes();
+  }
+
+  /**
+   * Neu-Rastern von Texten kostet Zeit; deshalb nur einige pro Bild, damit Zoomen flüssig bleibt.
+   * Die eigentliche Arbeit passiert beim nächsten Zeichnen.
+   */
+  private pumpRes(): void {
+    if (this.resRaf) return;
+    let budget = 24;
+    while (this.resQueue.length && budget > 0) {
+      const n = this.resQueue.pop()!;
+      this.resQueued.delete(n);
+      const t = n.text;
+      if (!t || t.destroyed || !n.c.visible || t.resolution === this.textRes) continue;
+      t.resolution = this.textRes;
+      budget--;
     }
-    if (changed) this.requestRender();
+    this.requestRender();
+    if (this.resQueue.length) {
+      this.resRaf = requestAnimationFrame(() => {
+        this.resRaf = 0;
+        this.pumpRes();
+      });
+    }
   }
 
   /** Nachträglich sichtbar gewordene Texte bekommen ihre Auflösung beim nächsten Zoom-Ende. */

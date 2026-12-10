@@ -122,8 +122,32 @@ async function main(): Promise<void> {
   });
 
   if (perfN > 0) generateDemo(app, perfN);
-  if (board.size) app.fitAll(false);
+  // Letzte Ansicht dieses Boards wiederherstellen (sonst alles zeigen).
+  const camKey = `tafel.cam.${session.boardId}`;
+  type SavedCam = { x: number; y: number; z: number };
+  let saved: SavedCam | null = null;
+  try {
+    saved = ephemeral ? null : (JSON.parse(localStorage.getItem(camKey) || 'null') as SavedCam | null);
+  } catch {
+    /* keine gespeicherte Ansicht */
+  }
+  if (saved && board.size && Number.isFinite(saved.z) && saved.z > 0) app.setCam(saved);
+  else if (board.size) app.fitAll(false);
   else app.setCam({ x: app.viewW / 2, y: app.viewH / 2, z: 1 });
+  if (!ephemeral) {
+    let camTimer = 0;
+    app.onCam(() => {
+      clearTimeout(camTimer);
+      camTimer = window.setTimeout(() => {
+        try {
+          const c = app.cam;
+          localStorage.setItem(camKey, JSON.stringify({ x: Math.round(c.x), y: Math.round(c.y), z: +c.z.toFixed(4) }));
+        } catch {
+          /* egal */
+        }
+      }, 400);
+    });
+  }
   renderer.renderNow();
 
   if (!ephemeral || sigParam !== null) collab.connect();

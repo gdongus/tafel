@@ -85,6 +85,21 @@ test.describe('Board_When_working_with_notes', () => {
   });
 });
 
+test.describe('Board_When_reopening', () => {
+  test('then_the_last_view_of_the_board_is_restored', async ({ page }) => {
+    const hash = '#b=camtest1&k=abcdefghijkl';
+    await open(page, { local: false, hash });
+    await createNote(page, 500, 400, 'Hier');
+    type Cam = { x: number; y: number; z: number };
+    const cam = () => page.evaluate(() => (window as unknown as { tafel: { app: { cam: Cam } } }).tafel.app.cam);
+    await page.evaluate(() => (window as unknown as { tafel: { app: { setCam(c: Cam): void } } }).tafel.app.setCam({ x: 120, y: -80, z: 1.5 }));
+    await page.waitForTimeout(700);
+    await page.reload();
+    await page.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
+    expect(await cam()).toEqual({ x: 120, y: -80, z: 1.5 });
+  });
+});
+
 test.describe('Board_When_drawing_shapes_lines_and_frames', () => {
   test('then_a_shape_is_drawn_by_dragging_and_gets_its_text', async ({ page }) => {
     await open(page);
