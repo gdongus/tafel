@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tafel · Design-Vorlage</title>
+<!--
+  tafel – Design-Vorlage v1 (2026-12-10)
+  Zweck: Aussehen und Gefühl abnehmen, bevor Code darauf aufbaut.
+  Die Variablen im Block <style id="theme"> sind der Entwurf für src/styles/theme.css.
+  Die Fläche ist hier zur Abnahme mit HTML nachgebaut; im Produkt zeichnet PixiJS (WebGL) sie mit denselben Variablen.
+-->
+<style id="theme">
+/* ========== Theme: alle Gestaltungswerte von tafel ========== */
+:root {
+  color-scheme: light;
+
+  /* Schrift: Systemschrift, kein Download, offline */
+  --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-note: var(--font-ui);
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --text-display: 34px;
+
+  /* Abstände: 4er-Raster */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Ecken */
+  --radius-xs: 4px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 999px;
+  --radius-note: 4px;
+  --radius-shape: 12px;
+
+  /* Neutrale Flächen und Text */
+  --page: oklch(96.6% 0.004 260);
+  --canvas: oklch(98.6% 0.002 260);
+  --canvas-dot: oklch(84% 0.006 260);
+  --surface: oklch(100% 0 0);
+  --surface-hover: oklch(96.2% 0.005 260);
+  --surface-pressed: oklch(93.5% 0.006 260);
+  --border: oklch(25% 0.02 260 / 0.10);
+  --border-strong: oklch(25% 0.02 260 / 0.18);
+  --text: oklch(23% 0.015 260);
+  --text-muted: oklch(50% 0.014 260);
+  --text-faint: oklch(64% 0.01 260);
+  --tooltip-bg: oklch(22% 0.015 260);
+  --tooltip-text: oklch(98% 0 0);
+
+  /* Akzent: Tafelgrün */
+  --accent: oklch(52% 0.13 162);
+  --accent-hover: oklch(48% 0.13 162);
+  --accent-contrast: oklch(99% 0 0);
+  --accent-soft: oklch(52% 0.13 162 / 0.12);
+  --accent-text: oklch(45% 0.12 162);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(52% 0.13 162 / 0.55);
+
+  /* Objekte auf der Fläche */
+  --note-text: oklch(26% 0.02 260);
+  --note-yellow: oklch(93.5% 0.115 98);
+  --note-orange: oklch(88.5% 0.095 62);
+  --note-pink: oklch(88% 0.075 5);
+  --note-violet: oklch(87% 0.07 300);
+  --note-blue: oklch(89% 0.06 238);
+  --note-teal: oklch(90% 0.065 185);
+  --note-green: oklch(91% 0.1 140);
+  --note-gray: oklch(92.5% 0.006 260);
+  --shape-fill: oklch(100% 0 0);
+  --shape-stroke: oklch(32% 0.02 260);
+  --wire: oklch(40% 0.02 260);
+  --pen: oklch(60% 0.19 30);
+  --guide: oklch(62% 0.24 350);
+  --selection: var(--accent);
+  --marquee-fill: oklch(52% 0.13 162 / 0.08);
+
+  /* Teilnehmerfarben (Cursor, Auswahl anderer) */
+  --peer-1: oklch(63% 0.19 28);
+  --peer-2: oklch(58% 0.19 290);
+  --peer-3: oklch(60% 0.15 235);
+  --peer-4: oklch(70% 0.15 70);
+  --online: oklch(66% 0.17 150);
+
+  /* Schatten: weich und mehrlagig statt harter Ränder */
+  --shadow-sm: 0 1px 2px oklch(20% 0.02 260 / 0.06), 0 1px 1px oklch(20% 0.02 260 / 0.04);
+  --shadow-float: 0 0 0 1px var(--border), 0 2px 4px oklch(20% 0.02 260 / 0.04), 0 8px 24px -4px oklch(20% 0.02 260 / 0.10);
+  --shadow-pop: 0 0 0 1px var(--border), 0 4px 8px oklch(20% 0.02 260 / 0.06), 0 16px 40px -8px oklch(20% 0.02 260 / 0.18);
+  --shadow-note: 0 1px 1px oklch(20% 0.02 260 / 0.07), 0 3px 8px -2px oklch(20% 0.02 260 / 0.10);
+  --shadow-note-lifted: 0 2px 4px oklch(20% 0.02 260 / 0.08), 0 20px 40px -10px oklch(20% 0.02 260 / 0.28);
+
+  /* Bewegung */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-med: 180ms;
+  --dur-slow: 260ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: oklch(16.5% 0.01 260);
+  --canvas: oklch(19% 0.01 260);
+  --canvas-dot: oklch(33% 0.012 260);
+  --surface: oklch(24% 0.012 260);
+  --surface-hover: oklch(29% 0.013 260);
+  --surface-pressed: oklch(32% 0.014 260);
+  --border: oklch(100% 0 0 / 0.08);
+  --border-strong: oklch(100% 0 0 / 0.16);
+  --text: oklch(95% 0.005 260);
+  --text-muted: oklch(72% 0.01 260);
+  --text-faint: oklch(58% 0.01 260);
+  --tooltip-bg: oklch(96% 0.004 260);
+  --tooltip-text: oklch(20% 0.015 260);
+  --accent: oklch(72% 0.14 165);
+  --accent-hover: oklch(77% 0.14 165);
+  --accent-contrast: oklch(18% 0.03 165);
+  --accent-soft: oklch(72% 0.14 165 / 0.16);
+  --accent-text: oklch(78% 0.13 165);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(72% 0.14 165 / 0.6);
+  --note-text: oklch(24% 0.02 260);
+  --note-yellow: oklch(86% 0.12 98);
+  --note-orange: oklch(81% 0.1 62);
+  --note-pink: oklch(80% 0.08 5);
+  --note-violet: oklch(79% 0.075 300);
+  --note-blue: oklch(81% 0.065 238);
+  --note-teal: oklch(82% 0.07 185);
+  --note-green: oklch(83% 0.1 140);
+  --note-gray: oklch(80% 0.008 260);
+  --shape-fill: oklch(25% 0.012 260);
+  --shape-stroke: oklch(80% 0.01 260);
+  --wire: oklch(75% 0.01 260);
+  --pen: oklch(70% 0.17 30);
+  --guide: oklch(70% 0.22 350);
+  --marquee-fill: oklch(72% 0.14 165 / 0.10);
+  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.3);
+  --shadow-float: 0 0 0 1px var(--border), 0 2px 4px oklch(0% 0 0 / 0.25), 0 10px 28px -4px oklch(0% 0 0 / 0.45);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 4px 8px oklch(0% 0 0 / 0.3), 0 18px 44px -8px oklch(0% 0 0 / 0.55);
+  --shadow-note: 0 1px 1px oklch(0% 0 0 / 0.35), 0 4px 10px -2px oklch(0% 0 0 / 0.35);
+  --shadow-note-lifted: 0 2px 4px oklch(0% 0 0 / 0.35), 0 22px 44px -10px oklch(0% 0 0 / 0.6);
+}
+</style>
+<style>
+/* ========== Bedienoberfläche (Entwurf für src/styles/ui.css) ========== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--text);
+  font: 400 var(--text-md)/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+button { font: inherit; color: inherit; }
+kbd {
+  font: 500 var(--text-xs)/1 var(--font-mono);
+  padding: 3px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 1px 0 var(--border-strong);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 16px; height: 16px; }
+
+/* Kopf der Vorlage */
+.page-head {
+  max-width: 1240px; margin: 0 auto; padding: var(--space-6) var(--space-5) var(--space-5);
+  display: flex; gap: var(--space-5); align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+}
+.page-head h1 { margin: 0 0 var(--space-2); font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; display: flex; align-items: center; gap: var(--space-3); }
+.page-head p { margin: 0; color: var(--text-muted); max-width: 68ch; font-size: var(--text-lg); }
+.try { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); color: var(--text-muted); font-size: var(--text-md); }
+.try span { display: inline-flex; align-items: center; gap: 6px; }
+
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float); }
+.segmented button {
+  border: 0; background: transparent; height: 30px; padding: 0 12px; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); cursor: pointer; font-weight: 500;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.segmented button:hover { color: var(--text); background: var(--surface-hover); }
+.segmented button[aria-pressed="true"] { color: var(--text); background: var(--surface-pressed); }
+.segmented button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; flex: none; box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.18); }
+.logo svg { width: 18px; height: 18px; stroke: var(--accent-contrast); stroke-width: 2.25; fill: none; stroke-linecap: round; }
+
+/* ---------- Board ---------- */
+.board-wrap { padding: 0 var(--space-5); max-width: 1440px; margin: 0 auto; }
+.board {
+  position: relative; height: clamp(560px, 74vh, 860px); overflow: hidden;
+  border-radius: 16px; background-color: var(--canvas);
+  background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.2px);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: default;
+}
+.board.tool-hand, .board.space { cursor: grab; }
+.board.panning { cursor: grabbing; }
+.board.tool-create { cursor: crosshair; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; --inv: 1; }
+
+/* Objekte */
+.obj { position: absolute; }
+.note {
+  width: 176px; height: 176px; padding: 18px;
+  background: var(--c, var(--note-yellow)); color: var(--note-text);
+  border-radius: var(--radius-note); box-shadow: var(--shadow-note);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font: 500 17px/1.32 var(--font-note); letter-spacing: -0.011em;
+  transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), background-color var(--dur-med) var(--ease-out);
+}
+.note.small { font-size: 14px; line-height: 1.35; }
+.note[data-color="yellow"] { --c: var(--note-yellow); }
+.note[data-color="orange"] { --c: var(--note-orange); }
+.note[data-color="pink"] { --c: var(--note-pink); }
+.note[data-color="violet"] { --c: var(--note-violet); }
+.note[data-color="blue"] { --c: var(--note-blue); }
+.note[data-color="teal"] { --c: var(--note-teal); }
+.note[data-color="green"] { --c: var(--note-green); }
+.note[data-color="gray"] { --c: var(--note-gray); }
+.note .t { outline: none; max-width: 100%; max-height: 100%; overflow: hidden; overflow-wrap: anywhere; caret-color: var(--accent); }
+.note.editing { cursor: text; user-select: text; -webkit-user-select: text; }
+.note.editing .t { user-select: text; -webkit-user-select: text; }
+.note.dragging { transform: scale(1.025); box-shadow: var(--shadow-note-lifted); z-index: 5; transition-duration: var(--dur-fast); }
+.note.appear { animation: appear var(--dur-slow) var(--ease-spring) both; }
+@keyframes appear { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+
+.shape {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  background: var(--shape-fill); border: 1.75px solid var(--shape-stroke); color: var(--text);
+  border-radius: var(--radius-shape); font: 500 var(--text-lg)/1.3 var(--font-ui); padding: 12px;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+.shape.ellipse { border-radius: 50%; }
+.text-obj { white-space: nowrap; color: var(--text); }
+.text-obj.h { font: 700 var(--text-display)/1.15 var(--font-ui); letter-spacing: -0.025em; }
+.text-obj.sub { font: 400 17px/1.4 var(--font-ui); color: var(--text-muted); }
+.text-obj.label { font: 600 var(--text-sm)/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.ink { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+/* Auswahl */
+#selection {
+  position: absolute; pointer-events: none; display: none;
+  outline: calc(1.5px * var(--inv)) solid var(--selection); outline-offset: calc(3px * var(--inv)); border-radius: 2px;
+}
+#selection.show { display: block; }
+.handle {
+  position: absolute; width: 9px; height: 9px; background: var(--surface);
+  border: 1.5px solid var(--selection); border-radius: 3px;
+  transform: translate(-50%, -50%) scale(var(--inv));
+}
+.handle.nw { left: calc(-3px * var(--inv)); top: calc(-3px * var(--inv)); }
+.handle.ne { left: calc(100% + 3px * var(--inv)); top: calc(-3px * var(--inv)); }
+.handle.sw { left: calc(-3px * var(--inv)); top: calc(100% + 3px * var(--inv)); }
+.handle.se { left: calc(100% + 3px * var(--inv)); top: calc(100% + 3px * var(--inv)); }
+.plus {
+  position: absolute; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--surface); color: var(--text-muted); box-shadow: var(--shadow-float);
+  display: grid; place-items: center; cursor: pointer; pointer-events: auto;
+  transform: translate(-50%, -50%) scale(var(--inv));
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
+}
+.plus svg { width: 12px; height: 12px; stroke-width: 2.25; }
+.plus:hover { color: var(--accent-contrast); background: var(--accent); transform: translate(-50%, -50%) scale(calc(var(--inv) * 1.12)); }
+.plus:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.plus.r { left: calc(100% + 22px * var(--inv)); top: 50%; }
+.plus.l { left: calc(-22px * var(--inv)); top: 50%; }
+.plus.b { left: 50%; top: calc(100% + 22px * var(--inv)); }
+.plus.t { left: 50%; top: calc(-22px * var(--inv)); }
+.dragging-any .plus { opacity: 0; }
+
+.guide { position: absolute; display: none; background: var(--guide); pointer-events: none; }
+.guide.v { width: calc(1px * var(--inv)); }
+.guide.h { height: calc(1px * var(--inv)); }
+.guide.show { display: block; }
+.marquee { position: absolute; display: none; border: 1px solid var(--selection); background: var(--marquee-fill); border-radius: 2px; pointer-events: none; }
+.marquee.show { display: block; }
+
+/* Andere Teilnehmer */
+.peer-sel { position: absolute; inset: -5px; border: 2px solid var(--pc); border-radius: 6px; pointer-events: none; }
+.peer-sel .tag { position: absolute; left: -2px; bottom: calc(100% + 3px); transform-origin: left bottom; transform: scale(var(--inv)); }
+.tag {
+  display: inline-block; padding: 3px 7px 3px; border-radius: 6px; background: var(--pc); color: oklch(99% 0 0);
+  font: 600 var(--text-xs)/1.2 var(--font-ui); white-space: nowrap; box-shadow: var(--shadow-sm);
+}
+.peer-cursor { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 20; }
+.peer-cursor .ci { transform-origin: 0 0; transform: scale(var(--inv)); }
+.peer-cursor svg { display: block; width: 20px; height: 20px; filter: drop-shadow(0 1px 1.5px oklch(0% 0 0 / 0.25)); }
+.peer-cursor .tag { position: absolute; left: 14px; top: 18px; border-top-left-radius: 2px; }
+#lena { animation: lena 9s var(--ease-out) infinite alternate; }
+@keyframes lena {
+  0% { transform: translate(318px, 332px); }
+  30% { transform: translate(352px, 284px); }
+  55% { transform: translate(300px, 258px); }
+  80% { transform: translate(346px, 318px); }
+  100% { transform: translate(330px, 300px); }
+}
+
+/* Schwebende Leisten */
+.floating { position: absolute; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); }
+.btn-icon {
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent;
+  display: inline-grid; place-items: center; color: var(--text-muted); cursor: pointer; position: relative;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform 80ms var(--ease-out);
+}
+.btn-icon:hover, .btn-icon.is-hover { background: var(--surface-hover); color: var(--text); }
+.btn-icon:active, .btn-icon.is-pressed { background: var(--surface-pressed); transform: scale(0.94); }
+.btn-icon[aria-pressed="true"], .btn-icon.is-active { background: var(--accent-soft); color: var(--accent-text); }
+.btn-icon:focus-visible, .btn-icon.is-focus { outline: none; box-shadow: var(--focus-ring); }
+.btn-icon:disabled { color: var(--text-faint); opacity: 0.55; cursor: not-allowed; background: transparent; transform: none; }
+.btn-icon.sm { width: 32px; height: 32px; border-radius: var(--radius-sm); }
+
+.btn-primary {
+  height: 34px; padding: 0 14px; border: 0; border-radius: var(--radius-md); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: var(--text-md);
+  background: var(--accent); color: var(--accent-contrast);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.16), var(--shadow-sm);
+  transition: background var(--dur-fast) var(--ease-out), transform 80ms var(--ease-out);
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:active { transform: scale(0.97); }
+.btn-primary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.btn-ghost {
+  height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.btn-ghost:hover { background: var(--surface-hover); }
+.btn-ghost:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn-ghost .chev { color: var(--text-faint); }
+
+.toolbar { left: 12px; top: 50%; transform: translateY(-50%); padding: 6px; display: flex; flex-direction: column; gap: 2px; z-index: 30; }
+.sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.vsep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+.tip {
+  position: absolute; left: calc(100% + 12px); top: 50%; transform: translate(-4px, -50%);
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: var(--radius-sm);
+  background: var(--tooltip-bg); color: var(--tooltip-text); font: 500 var(--text-sm)/1 var(--font-ui); white-space: nowrap;
+  opacity: 0; pointer-events: none; box-shadow: var(--shadow-pop);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.tip kbd { background: oklch(100% 0 0 / 0.14); box-shadow: none; color: inherit; opacity: 0.85; }
+:root[data-theme="dark"] .tip kbd { background: oklch(0% 0 0 / 0.08); }
+.tool:hover .tip, .tool:focus-visible .tip { opacity: 1; transform: translate(0, -50%); transition-delay: 380ms; }
+.toolbar:active .tip { opacity: 0 !important; transition-delay: 0ms !important; }
+
+.topleft { left: 12px; top: 12px; height: 48px; padding: 0 6px 0 8px; display: flex; align-items: center; gap: 2px; z-index: 30; }
+.topleft .logo { width: 26px; height: 26px; margin-right: 4px; }
+.topright { right: 12px; top: 12px; height: 48px; padding: 0 7px 0 10px; display: flex; align-items: center; gap: 10px; z-index: 30; }
+.avatars { display: flex; align-items: center; }
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--pc); color: oklch(99% 0 0); font: 600 var(--text-sm)/1 var(--font-ui);
+  box-shadow: 0 0 0 2px var(--surface); margin-left: -6px; position: relative;
+}
+.avatar:first-child { margin-left: 0; }
+.avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 2px var(--surface); }
+
+.zoombar { right: 12px; bottom: 12px; height: 40px; padding: 0 4px; display: flex; align-items: center; gap: 2px; z-index: 30; border-radius: var(--radius-md); }
+.zoombar .btn-icon { width: 32px; height: 32px; border-radius: var(--radius-sm); }
+.zoom-label { min-width: 52px; height: 32px; border: 0; background: transparent; border-radius: var(--radius-sm); font: 600 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text); cursor: pointer; }
+.zoom-label:hover { background: var(--surface-hover); }
+.zoom-label:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.status { left: 12px; bottom: 12px; height: 32px; padding: 0 12px 0 10px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; z-index: 30; border-radius: var(--radius-full); }
+.status .live { width: 8px; height: 8px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 3px oklch(66% 0.17 150 / 0.18); }
+
+/* Kontextleiste */
+.ctx {
+  position: absolute; left: 0; top: 0; z-index: 25; height: 44px; padding: 0 6px; border-radius: var(--radius-lg);
+  display: flex; align-items: center; gap: 2px; background: var(--surface); box-shadow: var(--shadow-pop);
+  opacity: 0; pointer-events: none; transform-origin: 50% 100%;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.ctx.show { opacity: 1; pointer-events: auto; }
+.ctx.pop { animation: ctxpop var(--dur-med) var(--ease-out); }
+@keyframes ctxpop { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
+.swatch {
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer;
+  display: grid; place-items: center;
+}
+.swatch i { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px oklch(20% 0.02 260 / 0.14); transition: transform var(--dur-fast) var(--ease-spring); }
+.swatch:hover i { transform: scale(1.15); }
+.swatch[aria-pressed="true"] i { box-shadow: inset 0 0 0 1px oklch(20% 0.02 260 / 0.14), 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text); }
+.swatch:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ctx .btn-ghost { height: 32px; font-weight: 500; color: var(--text); }
+.ctx .aa { font-weight: 600; letter-spacing: -0.02em; }
+
+/* ---------- Abschnitte unter dem Board ---------- */
+.sections { max-width: 1240px; margin: 0 auto; padding: var(--space-7) var(--space-5) 80px; display: grid; gap: var(--space-5); }
+.card { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); padding: var(--space-5); }
+.card h2 { margin: 0 0 4px; font-size: var(--text-xl); letter-spacing: -0.015em; font-weight: 650; }
+.card > p { margin: 0 0 var(--space-4); color: var(--text-muted); max-width: 72ch; }
+.grid2 { align-items: start; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--space-5); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--space-3); }
+.sw { display: grid; gap: 6px; font-size: var(--text-sm); }
+.sw b { display: block; height: 56px; border-radius: var(--radius-md); background: var(--c); box-shadow: inset 0 0 0 1px var(--border); }
+.sw code, .tok { font: 500 var(--text-xs)/1.3 var(--font-mono); color: var(--text-muted); }
+.typo-row { display: grid; grid-template-columns: 150px 1fr; align-items: baseline; gap: var(--space-4); padding: 10px 0; border-top: 1px solid var(--border); }
+.typo-row:first-of-type { border-top: 0; }
+.space-row { display: flex; align-items: center; gap: var(--space-3); padding: 5px 0; }
+.space-row b { height: 12px; background: var(--accent); border-radius: 3px; opacity: 0.85; }
+.shadow-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-5); padding: var(--space-2) 0 var(--space-3); }
+.shadow-box { height: 88px; border-radius: var(--radius-md); background: var(--surface); display: grid; place-items: end start; padding: 10px; }
+.shadow-box.n { border-radius: var(--radius-note); background: var(--note-yellow); }
+.state-row { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.state { display: grid; justify-items: center; gap: 8px; font-size: var(--text-sm); color: var(--text-muted); }
+.motion-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-4); }
+.motion { border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--border); padding: var(--space-4); display: grid; gap: var(--space-3); justify-items: start; }
+.motion .stage { height: 96px; width: 100%; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--canvas); }
+.motion .mini { width: 64px; height: 64px; border-radius: var(--radius-note); background: var(--note-blue); box-shadow: var(--shadow-note); }
+.motion .mini.play-appear { animation: appear var(--dur-slow) var(--ease-spring) both; }
+.motion .mini.play-lift { animation: lift 900ms var(--ease-out) both; }
+@keyframes lift { 0%,100% { transform: none; box-shadow: var(--shadow-note); } 25%,70% { transform: scale(1.04); box-shadow: var(--shadow-note-lifted); } }
+.motion .mini.play-ctx { animation: ctxpop var(--dur-med) var(--ease-out) both; }
+.motion small { color: var(--text-muted); font-size: var(--text-sm); }
+.principles { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4) var(--space-5); }
+.principles li { display: grid; gap: 2px; padding-left: 14px; border-left: 2px solid var(--accent-soft); }
+.principles b { font-weight: 600; }
+.principles span { color: var(--text-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-select" viewBox="0 0 24 24"><path d="M5.5 3.8 18.6 9.9 12.6 11.7 9.8 17.6Z"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12.5V5.8a1.5 1.5 0 0 1 3 0v5.7M11 11V4.6a1.5 1.5 0 0 1 3 0V11M14 11.2V6.2a1.5 1.5 0 0 1 3 0v7.3a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.8-2.5L3.9 14.2a1.6 1.6 0 0 1 2.5-1.9L8 14"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4.5h14a.5.5 0 0 1 .5.5v9L14 19.5H5a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5Z"/><path d="M13.8 19.5v-4.7a.8.8 0 0 1 .8-.8h4.9"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5.5 7V5h13v2M12 5v14M9.5 19h5"/></symbol>
+    <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4.5" y="5.5" width="15" height="13" rx="2.5"/></symbol>
+    <symbol id="i-ellipse" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6.5"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 18.5c6 0 8.5-2.6 8.5-8.5V6.5"/><path d="M10 9.5 13.5 6 17 9.5"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M15.6 4.6a2 2 0 0 1 2.8 0l1 1a2 2 0 0 1 0 2.8L9 18.8l-4.5 1 1-4.5Z"/><path d="m14 6.2 3.8 3.8"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14.5 4.5 10 9 5.5"/><path d="M4.8 10H14a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14.5 19.5 10 15 5.5"/><path d="M19.2 10H10a5 5 0 0 0 0 10h3"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4.5 9V5.5a1 1 0 0 1 1-1H9M15 4.5h3.5a1 1 0 0 1 1 1V9M19.5 15v3.5a1 1 0 0 1-1 1H15M9 19.5H5.5a1 1 0 0 1-1-1V15"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18" cy="12" r="1.1"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7.5 10 4.5 4.5 4.5-4.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M14.5 19.5v-.8a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v.8"/><circle cx="8.8" cy="7.8" r="3.3"/><path d="M18.5 8v6M15.5 11h6"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4.5 8 4-8 4-8-4Z"/><path d="m4 12.5 8 4 8-4"/><path d="m4 16.5 8 4 8-4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.8 7.8 0 0 1 9.5 4.5a7.8 7.8 0 1 0 10 10Z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></symbol>
+    <marker id="arrow" viewBox="0 0 12 12" refX="9.5" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M2.5 2.2 10 6l-7.5 3.8" fill="none" stroke="var(--wire)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+</svg>
+
+<header class="page-head">
+  <div>
+    <h1><span class="logo"><svg viewBox="0 0 24 24"><path d="M6.5 15.5c2.5-5 5.5-7 11-7.2"/></svg></span>tafel · Design-Vorlage</h1>
+    <p>So soll tafel aussehen und sich anfühlen. Die Fläche ist bedienbar – probier es aus.</p>
+    <div class="try">
+      <span><kbd>N</kbd> + Klick: Notiz anlegen und tippen</span>
+      <span>Doppelklick: Text bearbeiten</span>
+      <span>Plus-Griff: Nachbarnotiz</span>
+      <span>Ziehen: verschieben mit Einrasten</span>
+      <span>Zwei Finger / <kbd>Leertaste</kbd> + Ziehen: Fläche verschieben</span>
+      <span><kbd>⌘</kbd>/<kbd>Strg</kbd> + Scrollen, Spreizen: Zoom</span>
+      <span><kbd>Entf</kbd>: löschen</span>
+    </div>
+  </div>
+  <div class="segmented" role="group" aria-label="Darstellung">
+    <button type="button" data-theme-mode="system" aria-pressed="true"><svg class="i sm"><use href="#i-monitor"/></svg>System</button>
+    <button type="button" data-theme-mode="light" aria-pressed="false"><svg class="i sm"><use href="#i-sun"/></svg>Hell</button>
+    <button type="button" data-theme-mode="dark" aria-pressed="false"><svg class="i sm"><use href="#i-moon"/></svg>Dunkel</button>
+  </div>
+</header>
+
+<div class="board-wrap">
+<div class="board" id="board" aria-label="Board">
+  <div class="world" id="world">
+    <div class="obj text-obj h" style="left:0;top:0">Sprint-Retro · KW 50</div>
+    <svg class="ink" width="1" height="1"><path d="M2 50 C 40 44, 80 58, 122 50 S 206 44, 250 51 S 320 56, 356 47" fill="none" stroke="var(--pen)" stroke-width="4" stroke-linecap="round" opacity="0.9"/></svg>
+    <div class="obj text-obj sub" style="left:0;top:62px">Was lief gut, was bremst uns, was ändern wir?</div>
+
+    <div class="obj note" data-color="yellow" style="left:0;top:198px"><div class="t">Onboarding dauert zu lange</div></div>
+    <div class="obj note" data-color="pink" style="left:200px;top:198px" id="noteB"><div class="t">Mehr Pairing im Team</div>
+      <div class="peer-sel" style="--pc:var(--peer-1)"><span class="tag">Lena</span></div></div>
+    <div class="obj note" data-color="blue" style="left:400px;top:198px" id="noteC"><div class="t">Release-Checkliste automatisieren</div></div>
+    <div class="obj note" data-color="green" style="left:0;top:398px"><div class="t">Retro alle zwei Wochen ✓</div></div>
+    <div class="obj note" data-color="violet" style="left:200px;top:398px"><div class="t">Kunden-Feedback früher einholen</div></div>
+    <div class="obj note small" data-color="orange" style="left:400px;top:398px"><div class="t">Lange Texte werden automatisch kleiner gesetzt, damit sie in die Notiz passen – ohne dass jemand etwas einstellen muss.</div></div>
+
+    <div class="obj text-obj label" style="left:680px;top:202px">Ablauf</div>
+    <div class="obj shape" style="left:680px;top:230px;width:208px;height:92px">Ideen sammeln</div>
+    <div class="obj shape ellipse" style="left:690px;top:454px;width:188px;height:104px">Abstimmen</div>
+    <svg class="ink" width="1" height="1"><path d="M784 322 C 784 382, 784 392, 784 450" fill="none" stroke="var(--wire)" stroke-width="1.75" stroke-linecap="round" marker-end="url(#arrow)"/></svg>
+
+    <div id="selection"><span class="handle nw"></span><span class="handle ne"></span><span class="handle sw"></span><span class="handle se"></span>
+      <button class="plus t" data-dir="t" aria-label="Notiz oberhalb anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus r" data-dir="r" aria-label="Notiz rechts anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus b" data-dir="b" aria-label="Notiz unterhalb anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus l" data-dir="l" aria-label="Notiz links anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
+    </div>
+    <div class="guide v" id="gv"></div>
+    <div class="guide h" id="gh"></div>
+
+    <div class="peer-cursor" id="lena"><div class="ci">
+      <svg viewBox="0 0 20 20"><path d="M3 2.2 16.4 8.6 10.2 10.3 7.4 16.4Z" fill="var(--peer-1)" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <span class="tag" style="--pc:var(--peer-1)">Lena</span></div></div>
+    <div class="peer-cursor" style="transform:translate(884px,386px)"><div class="ci">
+      <svg viewBox="0 0 20 20"><path d="M3 2.2 16.4 8.6 10.2 10.3 7.4 16.4Z" fill="var(--peer-2)" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <span class="tag" style="--pc:var(--peer-2)">Jonas</span></div></div>
+  </div>
+
+  <div class="marquee" id="marquee"></div>
+
+  <div class="ctx" id="ctx" role="toolbar" aria-label="Notiz bearbeiten">
+    <button class="swatch" data-color="yellow" style="--c:var(--note-yellow)" aria-label="Gelb"><i></i></button>
+    <button class="swatch" data-color="orange" style="--c:var(--note-orange)" aria-label="Orange"><i></i></button>
+    <button class="swatch" data-color="pink" style="--c:var(--note-pink)" aria-label="Rosa"><i></i></button>
+    <button class="swatch" data-color="violet" style="--c:var(--note-violet)" aria-label="Violett"><i></i></button>
+    <button class="swatch" data-color="blue" style="--c:var(--note-blue)" aria-label="Blau"><i></i></button>
+    <button class="swatch" data-color="green" style="--c:var(--note-green)" aria-label="Grün"><i></i></button>
+    <span class="vsep"></span>
+    <button class="btn-ghost"><span class="aa">Aa</span> Auto <svg class="i sm chev"><use href="#i-chev"/></svg></button>
+    <span class="vsep"></span>
+    <button class="btn-icon sm" aria-label="Ebene nach vorn"><svg class="i"><use href="#i-layers"/></svg></button>
+    <button class="btn-icon sm" aria-label="Mehr"><svg class="i"><use href="#i-more"/></svg></button>
+  </div>
+
+  <div class="floating topleft">
+    <span class="logo"><svg viewBox="0 0 24 24"><path d="M6.5 15.5c2.5-5 5.5-7 11-7.2"/></svg></span>
+    <button class="btn-ghost">Retro Q4 <svg class="i sm chev"><use href="#i-chev"/></svg></button>
+    <span class="vsep"></span>
+    <button class="btn-icon sm" aria-label="Rückgängig"><svg class="i"><use href="#i-undo"/></svg></button>
+    <button class="btn-icon sm" aria-label="Wiederholen" disabled><svg class="i"><use href="#i-redo"/></svg></button>
+  </div>
+
+  <div class="floating topright">
+    <div class="avatars" aria-label="Anwesend: Lena, Jonas, Mira">
+      <span class="avatar" style="--pc:var(--peer-1)" title="Lena">L<span class="dot"></span></span>
+      <span class="avatar" style="--pc:var(--peer-2)" title="Jonas">J<span class="dot"></span></span>
+      <span class="avatar" style="--pc:var(--peer-3)" title="Mira">M</span>
+    </div>
+    <button class="btn-primary"><svg class="i sm"><use href="#i-share"/></svg>Teilen</button>
+  </div>
+
+  <div class="floating toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="vertical">
+    <button class="btn-icon tool" data-tool="select" aria-pressed="true" aria-label="Auswahl"><svg class="i"><use href="#i-select"/></svg><span class="tip">Auswahl <kbd>V</kbd></span></button>
+    <button class="btn-icon tool" data-tool="hand" aria-pressed="false" aria-label="Hand"><svg class="i"><use href="#i-hand"/></svg><span class="tip">Hand <kbd>H</kbd></span></button>
+    <div class="sep"></div>
+    <button class="btn-icon tool" data-tool="note" aria-pressed="false" aria-label="Notiz"><svg class="i"><use href="#i-note"/></svg><span class="tip">Notiz <kbd>N</kbd></span></button>
+    <button class="btn-icon tool" data-tool="text" aria-pressed="false" aria-label="Text"><svg class="i"><use href="#i-text"/></svg><span class="tip">Text <kbd>T</kbd></span></button>
+    <button class="btn-icon tool" data-tool="rect" aria-pressed="false" aria-label="Rechteck"><svg class="i"><use href="#i-rect"/></svg><span class="tip">Rechteck <kbd>R</kbd></span></button>
+    <button class="btn-icon tool" data-tool="ellipse" aria-pressed="false" aria-label="Ellipse"><svg class="i"><use href="#i-ellipse"/></svg><span class="tip">Ellipse <kbd>O</kbd></span></button>
+    <button class="btn-icon tool" data-tool="line" aria-pressed="false" aria-label="Linie"><svg class="i"><use href="#i-line"/></svg><span class="tip">Linie <kbd>L</kbd></span></button>
+    <button class="btn-icon tool" data-tool="pen" aria-pressed="false" aria-label="Stift"><svg class="i"><use href="#i-pen"/></svg><span class="tip">Stift <kbd>P</kbd></span></button>
+  </div>
+
+  <div class="floating status"><span class="live"></span><svg class="i sm"><use href="#i-lock"/></svg>Live · Ende-zu-Ende verschlüsselt</div>
+
+  <div class="floating zoombar">
+    <button class="btn-icon" id="zoomOut" aria-label="Verkleinern"><svg class="i"><use href="#i-minus"/></svg></button>
+    <button class="zoom-label" id="zoomLabel" aria-label="Zoom auf 100 %">100 %</button>
+    <button class="btn-icon" id="zoomIn" aria-label="Vergrößern"><svg class="i"><use href="#i-plus"/></svg></button>
+    <span class="vsep"></span>
+    <button class="btn-icon" id="zoomFit" aria-label="Alles zeigen"><svg class="i"><use href="#i-fit"/></svg></button>
+  </div>
+</div>
+</div>
+
+<main class="sections">
+  <section class="card">
+    <h2>Warum es sich gut anfühlen soll</h2>
+    <p>Die Regeln hinter dieser Vorlage. Jede wird im Produkt zum prüfbaren Abnahmekriterium.</p>
+    <ul class="principles">
+      <li><b>Die Fläche gehört dem Inhalt</b><span>Wenige schwebende Leisten an den Rändern, Optionen erst an der Auswahl.</span></li>
+      <li><b>Ein Schritt statt drei</b><span>Notiz anlegen und sofort tippen; Nachbarnotiz mit einem Klick auf den Plus-Griff.</span></li>
+      <li><b>Jede Handlung antwortet</b><span>Überfahren, Drücken, Aktiv und Fokus sind sichtbar; angehobene Notiz beim Ziehen.</span></li>
+      <li><b>Bewegung erklärt, statt zu unterhalten</b><span>120–260 ms, weiches Auslaufen, nur Position und Transparenz; „weniger Bewegung“ wird respektiert.</span></li>
+      <li><b>Tiefe durch weiche Schatten</b><span>Mehrlagige, leichte Schatten statt harter Ränder; keine Glas- oder Unschärfe-Effekte, die alte Rechner bremsen.</span></li>
+      <li><b>Ruhige Farben, ein Akzent</b><span>Neutrale Grautöne, Tafelgrün als einziger Akzent; Farbe gehört den Notizen und den Menschen.</span></li>
+      <li><b>Ordnung von selbst</b><span>Einrasten an Kanten und Mitten mit Hilfslinien beim Verschieben.</span></li>
+      <li><b>Für alle bedienbar</b><span>Kontraste nach WCAG AA, Tastaturkürzel, sichtbarer Fokus, Bedienelemente mindestens 32 px groß.</span></li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Farben</h2>
+    <p>Alle Werte in OKLCH, damit Helligkeit über alle Farbtöne gleich wirkt. Hell und Dunkel nutzen dieselben Variablennamen.</p>
+    <div class="swatches" id="sw-neutral"></div>
+    <h3 style="margin:var(--space-5) 0 var(--space-3);font-size:var(--text-lg)">Notizen</h3>
+    <div class="swatches" id="sw-note"></div>
+    <h3 style="margin:var(--space-5) 0 var(--space-3);font-size:var(--text-lg)">Menschen und Hilfen</h3>
+    <div class="swatches" id="sw-peer"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Schrift</h2>
+      <p>Systemschrift: auf jedem Rechner vertraut und scharf, ohne Download.</p>
+      <div class="typo-row"><span class="tok">--text-display 34</span><span style="font:700 var(--text-display)/1.15 var(--font-ui);letter-spacing:-0.025em">Sprint-Retro</span></div>
+      <div class="typo-row"><span class="tok">--text-xl 20</span><span style="font:650 var(--text-xl)/1.3 var(--font-ui);letter-spacing:-0.015em">Abschnittstitel</span></div>
+      <div class="typo-row"><span class="tok">Notiz 17</span><span style="font:500 17px/1.32 var(--font-note);letter-spacing:-0.011em">Mehr Pairing im Team</span></div>
+      <div class="typo-row"><span class="tok">--text-lg 15</span><span style="font-size:var(--text-lg)">Formen und Fließtext</span></div>
+      <div class="typo-row"><span class="tok">--text-md 13</span><span style="font-size:var(--text-md)">Bedienelemente und Menüs</span></div>
+      <div class="typo-row"><span class="tok">--text-sm 12</span><span style="font-size:var(--text-sm);font-weight:500">Tooltips, Namen, Status</span></div>
+    </section>
+    <section class="card">
+      <h2>Abstände und Ecken</h2>
+      <p>Abstände nur im 4er-Raster, wenige feste Radien.</p>
+      <div id="spaces"></div>
+      <div class="state-row" style="margin-top:var(--space-4)" id="radii"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Schatten</h2>
+    <p>Vier Stufen: ruhend, schwebend, aufklappend, Notiz – und die angehobene Notiz beim Ziehen.</p>
+    <div class="shadow-row">
+      <div class="shadow-box" style="box-shadow:var(--shadow-sm)"><span class="tok">--shadow-sm</span></div>
+      <div class="shadow-box" style="box-shadow:var(--shadow-float)"><span class="tok">--shadow-float</span></div>
+      <div class="shadow-box" style="box-shadow:var(--shadow-pop)"><span class="tok">--shadow-pop</span></div>
+      <div class="shadow-box n" style="box-shadow:var(--shadow-note)"><span class="tok" style="color:var(--note-text)">--shadow-note</span></div>
+      <div class="shadow-box n" style="box-shadow:var(--shadow-note-lifted)"><span class="tok" style="color:var(--note-text)">--shadow-note-lifted</span></div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Zustände</h2>
+      <p>Jeder Knopf zeigt, was mit ihm passiert.</p>
+      <div class="state-row">
+        <div class="state"><button class="btn-icon" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Ruhend</div>
+        <div class="state"><button class="btn-icon is-hover" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Überfahren</div>
+        <div class="state"><button class="btn-icon is-pressed" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Gedrückt</div>
+        <div class="state"><button class="btn-icon is-active" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Aktiv</div>
+        <div class="state"><button class="btn-icon is-focus" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Tastaturfokus</div>
+        <div class="state"><button class="btn-icon" disabled tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Deaktiviert</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Bewegung</h2>
+      <p>Zum Abspielen klicken.</p>
+      <div class="motion-row">
+        <div class="motion"><div class="stage"><div class="mini" data-play="play-appear"></div></div><small>Erscheinen · 260 ms · federnd</small></div>
+        <div class="motion"><div class="stage"><div class="mini" data-play="play-lift"></div></div><small>Anheben beim Ziehen · 120 ms</small></div>
+        <div class="motion"><div class="stage"><div class="mini" data-play="play-ctx"></div></div><small>Kontextleiste · 180 ms · auslaufend</small></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  // ---------- Darstellung (System / Hell / Dunkel) ----------
+  const root = document.documentElement;
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  let mode = 'system';
+  const applyTheme = () => {
+    const dark = mode === 'dark' || (mode === 'system' && mq.matches);
+    root.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelectorAll('[data-theme-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeMode === mode)));
+  };
+  document.querySelectorAll('[data-theme-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.themeMode; applyTheme(); }));
+  mq.addEventListener('change', applyTheme);
+  applyTheme();
+
+  // ---------- Token-Abschnitte ----------
+  const swatch = (id, names) => {
+    document.getElementById(id).innerHTML = names.map(n => `<div class="sw"><b style="--c:var(${n})"></b><code>${n}</code></div>`).join('');
+  };
+  swatch('sw-neutral', ['--page', '--canvas', '--surface', '--surface-hover', '--surface-pressed', '--text', '--text-muted', '--text-faint', '--accent', '--accent-soft']);
+  swatch('sw-note', ['--note-yellow', '--note-orange', '--note-pink', '--note-violet', '--note-blue', '--note-teal', '--note-green', '--note-gray']);
+  swatch('sw-peer', ['--peer-1', '--peer-2', '--peer-3', '--peer-4', '--online', '--guide', '--pen', '--wire']);
+  document.getElementById('spaces').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(i =>
+    `<div class="space-row"><span class="tok" style="width:72px">--space-${i}</span><b style="width:var(--space-${i})"></b></div>`).join('');
+  document.getElementById('radii').innerHTML = ['xs', 'sm', 'md', 'lg'].map(r =>
+    `<div class="state"><span style="width:56px;height:56px;border-radius:var(--radius-${r});background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)"></span><span class="tok">--radius-${r}</span></div>`).join('');
+  document.querySelectorAll('[data-play]').forEach(el => el.parentElement.addEventListener('click', () => {
+    el.classList.remove(el.dataset.play); void el.offsetWidth; el.classList.add(el.dataset.play);
+  }));
+
+  // ---------- Board ----------
+  const board = document.getElementById('board');
+  const world = document.getElementById('world');
+  const selEl = document.getElementById('selection');
+  const ctx = document.getElementById('ctx');
+  const gv = document.getElementById('gv');
+  const gh = document.getElementById('gh');
+  const marquee = document.getElementById('marquee');
+  const zoomLabel = document.getElementById('zoomLabel');
+  const cam = { x: 0, y: 0, z: 1 };
+  const MIN_Z = 0.1, MAX_Z = 4;
+  let tool = 'select', sel = null, lastColor = 'yellow', space = false;
+
+  const pos = el => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: el.offsetWidth, h: el.offsetHeight });
+  const toWorld = (cx, cy) => { const r = board.getBoundingClientRect(); return { x: (cx - r.left - cam.x) / cam.z, y: (cy - r.top - cam.y) / cam.z }; };
+
+  function applyCam() {
+    world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`;
+    world.style.setProperty('--inv', String(1 / cam.z));
+    const g = 24 * cam.z;
+    board.style.backgroundSize = `${g}px ${g}px`;
+    board.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+    board.style.backgroundImage = cam.z < 0.35 ? 'none' : '';
+    zoomLabel.textContent = `${Math.round(cam.z * 100)} %`;
+    placeCtx();
+  }
+  function zoomAt(sx, sy, factor) {
+    const z = Math.min(MAX_Z, Math.max(MIN_Z, cam.z * factor));
+    const k = z / cam.z;
+    cam.x = sx - (sx - cam.x) * k; cam.y = sy - (sy - cam.y) * k; cam.z = z;
+    applyCam();
+  }
+  function fit() {
+    const objs = [...world.querySelectorAll('.obj')];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    objs.forEach(o => { const p = pos(o); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + p.w); y1 = Math.max(y1, p.y + p.h); });
+    const W = board.clientWidth, H = board.clientHeight, padX = 120, padY = 120;
+    cam.z = Math.min(1, (W - padX * 2) / (x1 - x0), (H - padY * 2) / (y1 - y0));
+    cam.x = (W - (x1 - x0) * cam.z) / 2 - x0 * cam.z;
+    cam.y = (H - (y1 - y0) * cam.z) / 2 - y0 * cam.z + 16;
+    applyCam();
+  }
+
+  // Auswahl und Kontextleiste
+  function select(el) {
+    if (sel === el) return;
+    sel = el;
+    if (!el) { selEl.classList.remove('show'); ctx.classList.remove('show'); return; }
+    placeSel();
+    selEl.classList.add('show');
+    ctx.querySelectorAll('.swatch').forEach(s => s.setAttribute('aria-pressed', String(s.dataset.color === el.dataset.color)));
+    ctx.classList.add('show');
+    ctx.classList.remove('pop'); void ctx.offsetWidth; ctx.classList.add('pop');
+    placeCtx();
+  }
+  function placeSel() {
+    if (!sel) return;
+    const p = pos(sel);
+    Object.assign(selEl.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' });
+  }
+  function placeCtx() {
+    if (!sel) return;
+    const p = pos(sel);
+    const cw = ctx.offsetWidth, ch = ctx.offsetHeight;
+    let left = cam.x + (p.x + p.w / 2) * cam.z - cw / 2;
+    let top = cam.y + p.y * cam.z - ch - 40; // Abstand lässt den oberen Plus-Griff frei
+    if (top < 70) top = cam.y + (p.y + p.h) * cam.z + 40;
+    left = Math.max(8, Math.min(board.clientWidth - cw - 8, left));
+    ctx.style.transform = '';
+    ctx.style.left = left + 'px'; ctx.style.top = top + 'px';
+  }
+
+  // Werkzeuge
+  const tools = [...document.querySelectorAll('.tool')];
+  const keyTool = { v: 'select', h: 'hand', n: 'note', t: 'text', r: 'rect', o: 'ellipse', l: 'line', p: 'pen' };
+  function setTool(t) {
+    tool = t;
+    tools.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+    board.classList.toggle('tool-hand', t === 'hand');
+    board.classList.toggle('tool-create', !['select', 'hand'].includes(t));
+  }
+  tools.forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+
+  // Notizen anlegen und bearbeiten
+  function createNote(x, y, color) {
+    const n = document.createElement('div');
+    n.className = 'obj note appear';
+    n.dataset.color = color;
+    n.style.left = Math.round(x) + 'px'; n.style.top = Math.round(y) + 'px';
+    n.innerHTML = '<div class="t"></div>';
+    world.insertBefore(n, selEl);
+    n.addEventListener('animationend', () => n.classList.remove('appear'), { once: true });
+    select(n);
+    edit(n);
+    return n;
+  }
+  function edit(n) {
+    const t = n.querySelector('.t');
+    n.classList.add('editing');
+    t.contentEditable = 'true';
+    t.focus();
+    const r = document.createRange(); r.selectNodeContents(t);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    t.addEventListener('blur', () => { t.contentEditable = 'false'; n.classList.remove('editing'); fitText(n); }, { once: true });
+    t.addEventListener('input', () => fitText(n));
+  }
+  function fitText(n) {
+    const t = n.querySelector('.t');
+    n.classList.remove('small');
+    if (t.scrollHeight > n.clientHeight - 36) n.classList.add('small');
+  }
+  const editing = () => document.activeElement && document.activeElement.isContentEditable;
+
+  selEl.querySelectorAll('.plus').forEach(b => b.addEventListener('pointerdown', e => {
+    e.stopPropagation(); e.preventDefault();
+    if (!sel) return;
+    const p = pos(sel), gap = 24;
+    const d = b.dataset.dir;
+    const x = d === 'r' ? p.x + p.w + gap : d === 'l' ? p.x - p.w - gap : p.x;
+    const y = d === 'b' ? p.y + p.h + gap : d === 't' ? p.y - p.h - gap : p.y;
+    createNote(x, y, sel.dataset.color || lastColor);
+  }));
+
+  ctx.querySelectorAll('.swatch').forEach(s => s.addEventListener('click', () => {
+    if (!sel || !sel.classList.contains('note')) return;
+    sel.dataset.color = s.dataset.color; lastColor = s.dataset.color;
+    ctx.querySelectorAll('.swatch').forEach(o => o.setAttribute('aria-pressed', String(o === s)));
+  }));
+  ctx.addEventListener('pointerdown', e => e.stopPropagation());
+
+  // Einrasten
+  const SNAP = 6;
+  function snap(el, x, y) {
+    const w = el.offsetWidth, h = el.offsetHeight, thr = SNAP / cam.z;
+    let bx = null, by = null;
+    const others = [...world.querySelectorAll('.note, .shape')].filter(o => o !== el);
+    for (const o of others) {
+      const q = pos(o);
+      for (const [a, b] of [[x, q.x], [x + w / 2, q.x + q.w / 2], [x + w, q.x + q.w], [x, q.x + q.w], [x + w, q.x]]) {
+        const d = b - a; if (Math.abs(d) < thr && (!bx || Math.abs(d) < Math.abs(bx.d))) bx = { d, line: b, q };
+      }
+      for (const [a, b] of [[y, q.y], [y + h / 2, q.y + q.h / 2], [y + h, q.y + q.h], [y, q.y + q.h], [y + h, q.y]]) {
+        const d = b - a; if (Math.abs(d) < thr && (!by || Math.abs(d) < Math.abs(by.d))) by = { d, line: b, q };
+      }
+    }
+    if (bx) x += bx.d;
+    if (by) y += by.d;
+    if (bx) {
+      const top = Math.min(y, bx.q.y) - 12, bot = Math.max(y + h, bx.q.y + bx.q.h) + 12;
+      Object.assign(gv.style, { left: bx.line + 'px', top: top + 'px', height: (bot - top) + 'px' }); gv.classList.add('show');
+    } else gv.classList.remove('show');
+    if (by) {
+      const l = Math.min(x, by.q.x) - 12, r = Math.max(x + w, by.q.x + by.q.w) + 12;
+      Object.assign(gh.style, { top: by.line + 'px', left: l + 'px', width: (r - l) + 'px' }); gh.classList.add('show');
+    } else gh.classList.remove('show');
+    return { x, y };
+  }
+
+  // Zeiger: ziehen, verschieben, Rahmen
+  let drag = null;
+  board.addEventListener('pointerdown', e => {
+    if (e.target.closest('.floating, .ctx')) return;
+    if (editing() && !e.target.closest('.note.editing')) document.activeElement.blur();
+    if (e.target.closest('.note.editing')) return;
+    e.preventDefault(); // verhindert, dass der Browser den Fokus von einer neuen Notiz wegnimmt
+    const obj = e.target.closest('.note, .shape');
+    const pan = tool === 'hand' || space || e.button === 1;
+    board.setPointerCapture(e.pointerId);
+    if (pan) {
+      drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y };
+      board.classList.add('panning');
+    } else if (tool !== 'select') {
+      const w = toWorld(e.clientX, e.clientY);
+      createNote(w.x - 88, w.y - 88, lastColor);
+      setTool('select');
+    } else if (obj) {
+      select(obj);
+      const p = pos(obj), w = toWorld(e.clientX, e.clientY);
+      drag = { kind: 'move', el: obj, ox: w.x - p.x, oy: w.y - p.y, moved: false };
+    } else {
+      select(null);
+      const r = board.getBoundingClientRect();
+      drag = { kind: 'marquee', sx: e.clientX - r.left, sy: e.clientY - r.top };
+    }
+  });
+  board.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (drag.kind === 'pan') {
+      cam.x = drag.cx + e.clientX - drag.sx; cam.y = drag.cy + e.clientY - drag.sy; applyCam();
+    } else if (drag.kind === 'move') {
+      const w = toWorld(e.clientX, e.clientY);
+      if (!drag.moved) {
+        drag.moved = true;
+        if (drag.el.classList.contains('note')) drag.el.classList.add('dragging');
+        board.classList.add('dragging-any'); ctx.classList.remove('show', 'pop');
+      }
+      const s = snap(drag.el, w.x - drag.ox, w.y - drag.oy);
+      drag.el.style.left = s.x + 'px'; drag.el.style.top = s.y + 'px';
+      placeSel();
+    } else if (drag.kind === 'marquee') {
+      const r = board.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      Object.assign(marquee.style, { left: Math.min(x, drag.sx) + 'px', top: Math.min(y, drag.sy) + 'px', width: Math.abs(x - drag.sx) + 'px', height: Math.abs(y - drag.sy) + 'px' });
+      marquee.classList.add('show');
+    }
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    if (drag.kind === 'move' && drag.moved) {
+      drag.el.classList.remove('dragging'); board.classList.remove('dragging-any');
+      gv.classList.remove('show'); gh.classList.remove('show');
+      if (sel) { ctx.classList.add('show'); ctx.classList.remove('pop'); void ctx.offsetWidth; ctx.classList.add('pop'); placeCtx(); }
+    }
+    if (drag.kind === 'marquee') {
+      const m = marquee.getBoundingClientRect();
+      marquee.classList.remove('show');
+      if (m.width > 4) {
+        const hit = [...world.querySelectorAll('.note, .shape')].find(o => {
+          const b = o.getBoundingClientRect();
+          return b.left < m.right && b.right > m.left && b.top < m.bottom && b.bottom > m.top;
+        });
+        if (hit) select(hit);
+      }
+    }
+    board.classList.remove('panning');
+    drag = null;
+  };
+  board.addEventListener('pointerup', endDrag);
+  board.addEventListener('pointercancel', endDrag);
+  board.addEventListener('dblclick', e => {
+    const n = e.target.closest('.note');
+    if (n && !n.classList.contains('editing')) edit(n);
+  });
+
+  // Scrollen und Zoomen: Trackpad verschiebt, Spreizen/⌘+Scrollen zoomt, Mausrad zoomt zum Zeiger
+  board.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = board.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    const isMouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    if (e.ctrlKey || e.metaKey || isMouseWheel) {
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomAt(sx, sy, Math.exp(-dy * (e.ctrlKey && !isMouseWheel ? 0.01 : 0.0022)));
+    } else {
+      cam.x -= e.deltaX; cam.y -= e.deltaY; applyCam();
+    }
+  }, { passive: false });
+
+  // Tastatur
+  addEventListener('keydown', e => {
+    if (editing()) { if (e.key === 'Escape') document.activeElement.blur(); return; }
+    if (e.target.closest && e.target.closest('input, textarea')) return;
+    if (e.code === 'Space' && !space) { space = true; board.classList.add('space'); e.preventDefault(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = keyTool[e.key.toLowerCase()];
+    if (t) { setTool(t); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { const s = sel; select(null); s.remove(); }
+    if (e.key === 'Escape') { select(null); setTool('select'); }
+  });
+  addEventListener('keyup', e => { if (e.code === 'Space') { space = false; board.classList.remove('space'); } });
+
+  document.getElementById('zoomIn').addEventListener('click', () => zoomAt(board.clientWidth / 2, board.clientHeight / 2, 1.25));
+  document.getElementById('zoomOut').addEventListener('click', () => zoomAt(board.clientWidth / 2, board.clientHeight / 2, 0.8));
+  document.getElementById('zoomFit').addEventListener('click', fit);
+  zoomLabel.addEventListener('click', () => zoomAt(board.clientWidth / 2, board.clientHeight / 2, 1 / cam.z));
+  addEventListener('resize', () => placeCtx());
+
+  fit();
+  select(document.getElementById('noteC'));
+})();
+</script>
+</body>
+</html>
