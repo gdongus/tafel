@@ -52,6 +52,15 @@ Warum sich gute Whiteboards leicht anfühlen, und was das für tafel heißt:
 7. **Kürzel mit einem Buchstaben.** V Auswahl, N Notiz, T Text, R Rechteck, O Ellipse, L Linie, P Stift, H Hand.
 8. **Alles verhält sich gleich.** Gleiche Griffe, gleiche Auswahl, gleiche Kontextleiste für alle Objekte.
 
+### Gestaltung
+
+- **Design-Vorlage:** [`design/vorlage.html`](../design/vorlage.html) legt Aussehen und Gefühl fest (bedienbares Board, Tokens, Zustände, Bewegung, Hell/Dunkel). Ihr `<style id="theme">`-Block ist der Entwurf für `src/styles/theme.css`. Nach Abnahme durch den Projektinhaber gilt sie als Referenz.
+- **Designsystem:** Abstände im 4er-Raster, feste Schriftstufen mit Systemschrift, OKLCH-Farben mit einem Akzent, wenige Radien, weiche mehrlagige Schatten, ein einheitliches Icon-Set; keine Glas- oder Unschärfe-Effekte (Leistung auf alten Rechnern).
+- **Rückmeldung:** jeder Knopf mit Zuständen für Überfahren, Drücken, Aktiv, Tastaturfokus, Deaktiviert; passende Mauszeiger.
+- **Bewegung:** 120–260 ms, nur Position und Transparenz, weiches Auslaufen; „weniger Bewegung“ im Betriebssystem wird respektiert.
+- **Scharfe Darstellung:** Texte werden je nach Zoomstufe und Pixeldichte in passender Auflösung neu erzeugt.
+- **Ab dem Durchstich:** Das Designsystem ist Teil von Slice 0. Jeder Slice hat neben Funktions- auch Gestaltungskriterien (Zustände, Bewegung, Schärfe) und Screenshot-Tests; Screenshots und ein kurzes Video gehören zum Ergebnis jedes Slices.
+
 ## 5. Abnahmekriterien
 
 Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright für Bedienung und Leistung).
@@ -137,7 +146,7 @@ Ablauf pro Slice:
 | 8 | **Ordnung von selbst** | Hilfslinien und Einrasten |
 | 9 | **Zusammenarbeit komplett** | Anwesende, Namen und Farben, Verbindung per Copy-Paste |
 | 10 | **Speichern und Teilen** | JSON-Export/-Import, PNG, Board als HTML-Datei, verlustfreies Zusammenführen |
-| 11 | **Eigenes Design und Feinschliff** | Eigenständiges Aussehen, Icons, letzte Leistungsmessung |
+| 11 | **Feinschliff** | Letzte Details am Aussehen, letzte Leistungsmessung (das Designsystem selbst kommt schon mit Slice 0) |
 
 Einmalig nötig: GitHub Pages im Repo einschalten (Settings → Pages → Source: GitHub Actions); das kann nur der Projektinhaber.
 
