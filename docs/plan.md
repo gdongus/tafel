@@ -70,7 +70,9 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 - Die gebaute `index.html` ist kleiner als 600 KB und startet ohne Netzwerkzugriff.
 
 **Leistungsmessung**
-- **Referenzmaschine:** das MacBook des Projektinhabers (Entscheidung 2026-12-10). Dort gilt das harte 60-fps-Kriterium; gemessen wird vor jedem Meilenstein von Hand mit demselben Playwright-Leistungstest. Modell, Browser-Version und Ergebnis werden in `docs/performance.md` protokolliert.
+- **Zielgeräte:** Rechner, die bis zu 7 Jahre alt sind (Entscheidung 2026-12-10), mit aktuellem Browser. Referenzprofil: Notebook von etwa 2019, Intel Core i5 der 8. Generation, integrierte Intel-UHD-620-Grafik, 8 GB RAM, Windows 10/11, aktueller Chrome.
+- **Referenzmessung:** auf dem MacBook des Projektinhabers mit 4× gedrosselter CPU als Annäherung an das Referenzprofil; dort gilt das harte 60-fps-Kriterium. Gemessen wird vor jedem Meilenstein von Hand mit dem Playwright-Leistungstest. Die Drosselung simuliert keine schwache Grafik; ist ein echtes Gerät nach Referenzprofil verfügbar, wird zusätzlich dort gemessen und der Faktor danach kalibriert. Modell, Browser-Version, Drosselung und Ergebnis werden in `docs/performance.md` protokolliert.
+- **Leistungstechniken von Anfang an:** nur sichtbare Objekte zeichnen, statische Ebenen als Bitmap zwischenspeichern, während Verschieben/Zoomen nur das zwischengespeicherte Bild bewegen, Änderungen pro Frame bündeln.
 - **CI (jeder Push):** derselbe Test mit 4× gedrosselter CPU (Chrome DevTools Protocol) und großzügigen Grenzwerten. Er erkennt Verschlechterungen gegenüber dem letzten Stand, beweist aber keine 60 fps.
 
 **Zusammenarbeit**
@@ -118,4 +120,5 @@ Regeln:
 
 - Welcher Signaling-Dienst? Öffentliche Server von y-webrtc oder ein eigener auf einem kostenlosen Dienst.
 - Welche Browser müssen unterstützt werden? Vorschlag: aktuelle Chrome, Firefox, Safari, Edge.
+- Reicht Canvas 2D (Konva) auf dem Referenzprofil für 60 fps mit 1.000 Objekten? Wird in Meilenstein 2 mit dem Leistungstest geprüft; falls nicht, ist WebGL (z. B. PixiJS) der Ausweichweg.
 - Funktioniert WebRTC beim direkten Öffnen per `file://` in allen Zielbrowsern? Wird im Meilenstein 6 per Browser-Test geklärt; GitHub Pages ist der zuverlässige Weg.
