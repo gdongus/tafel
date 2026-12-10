@@ -65,9 +65,13 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 - Rückgängig nimmt nur meine eigenen Änderungen zurück, nie die anderer.
 
 **Flüssigkeit**
-- Verschieben und Zoomen mit 1.000 Objekten hält im Playwright-Leistungstest im Mittel 60 fps (Frame-Zeit ≤ 16,7 ms, 95. Perzentil ≤ 25 ms) auf der Referenzmaschine.
+- Verschieben und Zoomen mit 1.000 Objekten hält im Playwright-Leistungstest im Mittel 60 fps (Frame-Zeit ≤ 16,7 ms, 95. Perzentil ≤ 25 ms) auf der Referenzmaschine (siehe unten).
 - Eine Eingabe (Ziehen, Tippen) ist im nächsten Frame sichtbar.
 - Die gebaute `index.html` ist kleiner als 600 KB und startet ohne Netzwerkzugriff.
+
+**Leistungsmessung**
+- **Referenzmaschine:** das MacBook des Projektinhabers (Entscheidung 2026-12-10). Dort gilt das harte 60-fps-Kriterium; gemessen wird vor jedem Meilenstein von Hand mit demselben Playwright-Leistungstest. Modell, Browser-Version und Ergebnis werden in `docs/performance.md` protokolliert.
+- **CI (jeder Push):** derselbe Test mit 4× gedrosselter CPU (Chrome DevTools Protocol) und großzügigen Grenzwerten. Er erkennt Verschlechterungen gegenüber dem letzten Stand, beweist aber keine 60 fps.
 
 **Zusammenarbeit**
 - Zwei Browser im selben Raum sehen Änderungen des anderen in unter 500 ms (lokales Netz).
@@ -115,4 +119,3 @@ Regeln:
 - Welcher Signaling-Dienst? Öffentliche Server von y-webrtc oder ein eigener auf einem kostenlosen Dienst.
 - Welche Browser müssen unterstützt werden? Vorschlag: aktuelle Chrome, Firefox, Safari, Edge.
 - Funktioniert WebRTC beim direkten Öffnen per `file://` in allen Zielbrowsern? Wird im Meilenstein 6 per Browser-Test geklärt; GitHub Pages ist der zuverlässige Weg.
-- Referenzmaschine für den Leistungstest festlegen.
