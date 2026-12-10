@@ -19,7 +19,7 @@ Wir übernehmen bewährte Bedienprinzipien, **nicht** Namen, Logo, Farben, Icons
 | Auslieferung | Eine `index.html`, gebaut mit Vite + `vite-plugin-singlefile`; Vite dient **nur als Packer** (minimale Konfiguration, kein Framework-Plugin) | Entwicklung in Modulen mit Tests, Ergebnis trotzdem eine Datei, die ohne Internet lädt |
 | Sprache, UI | TypeScript-Module, Bedienelemente (Werkzeugleiste, Kontextleiste, Anwesende) mit direktem DOM, **kein UI-Framework** (Entscheidung 2026-12-10) | Wenige Bedienelemente; kleinere Datei, weniger Last auf alten Rechnern, weniger Abhängigkeiten |
 | Gestaltung | Eigene CSS-Dateien, getrennt vom Code: `src/styles/theme.css` (alle Farben, Schriften, Abstände, Radien als CSS-Variablen) und `src/styles/ui.css` (Bedienelemente). In der gebauten `index.html` steht das Theme als lesbarer, nicht minifizierter `<style id="theme">`-Block ganz oben (Entscheidung 2026-12-10) | Aussehen anpassen, ohne Code anzufassen; auch in der fertigen Datei mit einem Texteditor änderbar |
-| Fläche | Canvas mit **Konva** | 60 fps auch bei vielen Objekten; DOM/SVG wird ab ~1.000 Objekten zäh |
+| Fläche | **WebGL mit PixiJS v8** (Entscheidung 2026-12-10); Texteingabe über ein DOM-Eingabefeld, das während des Bearbeitens über dem Objekt liegt | Grafikkarte übernimmt das Zeichnen, auch auf alten Rechnern mit integrierter Grafik; große Anbieter setzen ebenfalls auf WebGL; PixiJS spart die eigene Engine (Batching, Texte, Hit-Test). Ohne WebGL zeigt tafel einen Hinweis statt eines leeren Boards |
 | Datenmodell, Konflikte | **Yjs** (CRDT) | Konfliktfreies Zusammenführen ohne zentralen Server, MIT-Lizenz |
 | Live-Verbindung | **y-webrtc**, verschlüsselt mit Schlüssel aus dem Raum-Link | Peer-to-Peer; Signaling-Dienst sieht keine Inhalte |
 | Ausweichweg Verbindung | Verbindungsaufbau per Copy-Paste/QR-Code | Funktioniert ganz ohne Signaling-Dienst |
@@ -68,7 +68,7 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 **Flüssigkeit**
 - Verschieben und Zoomen mit 1.000 Objekten hält im Playwright-Leistungstest im Mittel 60 fps (Frame-Zeit ≤ 16,7 ms, 95. Perzentil ≤ 25 ms) auf der Referenzmaschine (siehe unten).
 - Eine Eingabe (Ziehen, Tippen) ist im nächsten Frame sichtbar.
-- Die gebaute `index.html` ist kleiner als 600 KB und startet ohne Netzwerkzugriff.
+- Die gebaute `index.html` startet ohne Netzwerkzugriff. Größenbudget: höchstens 1,5 MB unkomprimiert (PixiJS ist deutlich größer als Konva; nur benötigte Teile importieren). Der Durchstich misst die tatsächliche Größe; danach wird das Budget fest und in CI geprüft.
 
 **Gestaltung**
 - Ändere ich eine Variable in `theme.css` (z. B. `--note-yellow` oder `--font-ui`), dann ändern sich nach dem Build Bedienelemente **und** Objekte auf der Fläche entsprechend.
@@ -77,8 +77,8 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 
 **Leistungsmessung**
 - **Zielgeräte:** Rechner, die bis zu 7 Jahre alt sind (Entscheidung 2026-12-10), mit aktuellem Browser. Referenzprofil: Notebook von etwa 2019, Intel Core i5 der 8. Generation, integrierte Intel-UHD-620-Grafik, 8 GB RAM, Windows 10/11, aktueller Chrome.
-- **Referenzmessung:** auf dem MacBook des Projektinhabers mit 4× gedrosselter CPU als Annäherung an das Referenzprofil; dort gilt das harte 60-fps-Kriterium. Gemessen wird vor jedem Meilenstein von Hand mit dem Playwright-Leistungstest. Die Drosselung simuliert keine schwache Grafik; ist ein echtes Gerät nach Referenzprofil verfügbar, wird zusätzlich dort gemessen und der Faktor danach kalibriert. Modell, Browser-Version, Drosselung und Ergebnis werden in `docs/performance.md` protokolliert.
-- **Leistungstechniken von Anfang an:** nur sichtbare Objekte zeichnen, statische Ebenen als Bitmap zwischenspeichern, während Verschieben/Zoomen nur das zwischengespeicherte Bild bewegen, Änderungen pro Frame bündeln.
+- **Referenzmessung:** auf dem MacBook des Projektinhabers mit 4× gedrosselter CPU als Annäherung an das Referenzprofil; dort gilt das harte 60-fps-Kriterium. Gemessen wird in Slice 1 und danach bei jedem Slice, der das Zeichnen ändert, von Hand mit dem Playwright-Leistungstest. Die Drosselung simuliert keine schwache Grafik; ist ein echtes Gerät nach Referenzprofil verfügbar, wird zusätzlich dort gemessen und der Faktor danach kalibriert. Modell, Browser-Version, Drosselung und Ergebnis werden in `docs/performance.md` protokolliert.
+- **Leistungstechniken von Anfang an:** nur sichtbare Objekte zeichnen, gleichartige Objekte in wenigen Zeichenaufrufen bündeln, Texte als Texturen zwischenspeichern und nur bei Änderung neu erzeugen, beim Verschieben/Zoomen nur die Kamera-Matrix ändern, Änderungen pro Frame bündeln.
 - **CI (jeder Push):** derselbe Test mit 4× gedrosselter CPU (Chrome DevTools Protocol) und großzügigen Grenzwerten. Er erkennt Verschlechterungen gegenüber dem letzten Stand, beweist aber keine 60 fps.
 
 **Zusammenarbeit**
@@ -99,7 +99,7 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 flowchart LR
   UI["UI (DOM):<br/>Werkzeugleiste, Kontextleiste, Anwesende"] --> Tools
   Tools["Werkzeuge:<br/>Auswahl, Notiz, Form, Linie, Stift"] --> Model
-  Canvas["Fläche (Konva):<br/>Rendering, Ausschnitt, Hit-Test"] --> Tools
+  Canvas["Fläche (PixiJS, WebGL):<br/>Rendering, Kamera, Hit-Test"] --> Tools
   Model["Board-Modell (Yjs-Dokument)"] --> Canvas
   Model --> IDB["y-indexeddb<br/>(Browser-Speicher)"]
   Model --> RTC["y-webrtc<br/>(Peers, verschlüsselt)"]
@@ -111,21 +111,39 @@ Regeln:
 - Das Yjs-Dokument ist die einzige Quelle der Wahrheit für den Board-Inhalt. Ausschnitt, Zoom, Auswahl und Werkzeug sind lokaler Zustand.
 - Rendering liest das Modell und zeichnet nur, was sich geändert hat und sichtbar ist.
 - Jedes Objekt ist eine `Y.Map` (id, typ, x, y, b, h, rotation, farbe, text, z) in einer `Y.Map` nach id; Linien referenzieren Objekte per id.
-- Die Fläche (Konva) zeichnet auf Canvas und kennt kein CSS: Farben und Schriften liest sie beim Start und bei Theme-Änderungen aus den CSS-Variablen (`getComputedStyle`). So steuert `theme.css` auch die Objekte.
+- Die Fläche (PixiJS) zeichnet per WebGL und kennt kein CSS: Farben und Schriften liest sie beim Start und bei Theme-Änderungen aus den CSS-Variablen (`getComputedStyle`). So steuert `theme.css` auch die Objekte.
 
-## 7. Meilensteine
+## 7. Vorgehen: Durchstich, dann Slices
 
-1. **Gerüst:** TypeScript-Projekt ohne Framework, Vite als Packer zu einer Datei, Vitest, Playwright, CI auf GitHub Actions.
-2. **Fläche:** Verschieben, Zoomen, Leistungstest mit 1.000 Objekten.
-3. **Objekte und Werkzeuge:** Notiz, Text, Formen, Stift, Auswahl, Kontextleiste, Kürzel.
-4. **Komfort:** Plus-Griff, Alt-Duplizieren, Hilfslinien, automatische Schriftgröße, Verbindungslinien.
-5. **Speicherung:** IndexedDB, JSON/PNG/HTML-Export und -Import.
-6. **Zusammenarbeit:** y-webrtc mit Verschlüsselung, Live-Cursor, Anwesende, Copy-Paste-Verbindung, Rückgängig pro Person.
-7. **Feinschliff:** eigenes visuelles Design, Leistung, GitHub Pages.
+Zuerst ein **Durchstich**, der alle Schichten einmal echt verbindet, danach **Slices**: jeder eine kleine, sichtbare Funktion, von der Bedienung bis zur Speicherung fertig.
+
+Ablauf pro Slice:
+1. Abnahmekriterien schreiben, Tests zuerst.
+2. Bauen, bis alle Tests grün sind; Push auf `main`.
+3. CI baut die `index.html` und veröffentlicht sie auf GitHub Pages.
+4. Der Projektinhaber prüft anhand einer kurzen Prüfliste im Browser.
+5. Feedback fließt in den nächsten Slice oder einen kleinen Korrektur-Slice.
+
+| # | Slice | Ergebnis zum Ausprobieren |
+|---|---|---|
+| 0 | **Durchstich** | Eine `index.html` mit Theme-CSS, gebaut, getestet, auf GitHub Pages; Fläche verschieben/zoomen (Trackpad, Maus); `N` + Klick legt Notiz an, sofort tippen, Notiz verschieben; Stand bleibt nach Neuladen; zwei Browser im selben Raum sehen Notizen, Bewegungen und Cursor live |
+| 1 | **Flüssigkeit** | Leistungstest mit 1.000 Objekten (Referenzmessung), Zoom zum Zeiger, Leertaste+Ziehen, Größenbudget fest |
+| 2 | **Notizen komfortabel** | Automatische Schriftgröße, Farbwahl in der Kontextleiste, Plus-Griff, Alt+Ziehen |
+| 3 | **Auswahl und Bearbeiten** | Mehrfachauswahl, Größe ändern, Löschen, Kopieren/Einfügen, Ebenen |
+| 4 | **Rückgängig pro Person** | Strg/Cmd+Z nimmt nur eigene Schritte zurück |
+| 5 | **Text und Formen** | `T`, `R`, `O` mit gleicher Bedienung wie Notizen |
+| 6 | **Stift** | `P`: freihand zeichnen, geglättete Linien |
+| 7 | **Verbindungslinien** | `L` oder Ziehen aus Griff; Linien folgen den Objekten |
+| 8 | **Ordnung von selbst** | Hilfslinien und Einrasten |
+| 9 | **Zusammenarbeit komplett** | Anwesende, Namen und Farben, Verbindung per Copy-Paste |
+| 10 | **Speichern und Teilen** | JSON-Export/-Import, PNG, Board als HTML-Datei, verlustfreies Zusammenführen |
+| 11 | **Eigenes Design und Feinschliff** | Eigenständiges Aussehen, Icons, letzte Leistungsmessung |
+
+Einmalig nötig: GitHub Pages im Repo einschalten (Settings → Pages → Source: GitHub Actions); das kann nur der Projektinhaber.
 
 ## 8. Offene Fragen
 
 - Welcher Signaling-Dienst? Öffentliche Server von y-webrtc oder ein eigener auf einem kostenlosen Dienst.
 - Welche Browser müssen unterstützt werden? Vorschlag: aktuelle Chrome, Firefox, Safari, Edge.
-- Reicht Canvas 2D (Konva) auf dem Referenzprofil für 60 fps mit 1.000 Objekten? Wird in Meilenstein 2 mit dem Leistungstest geprüft; falls nicht, ist WebGL (z. B. PixiJS) der Ausweichweg.
-- Funktioniert WebRTC beim direkten Öffnen per `file://` in allen Zielbrowsern? Wird im Meilenstein 6 per Browser-Test geklärt; GitHub Pages ist der zuverlässige Weg.
+- Wie groß wird die `index.html` mit PixiJS tatsächlich? Wird im Durchstich gemessen.
+- Funktioniert WebRTC beim direkten Öffnen per `file://` in allen Zielbrowsern? Wird im Durchstich per Browser-Test geklärt; GitHub Pages ist der zuverlässige Weg.
