@@ -16,8 +16,8 @@ Wir übernehmen bewährte Bedienprinzipien, **nicht** Namen, Logo, Farben, Icons
 
 | Thema | Entscheidung | Begründung |
 |---|---|---|
-| Auslieferung | Eine `index.html`, gebaut mit Vite + `vite-plugin-singlefile` | Entwicklung in Modulen mit Tests, Ergebnis trotzdem eine Datei, die ohne Internet lädt |
-| Sprache, UI | TypeScript, React nur für die Bedienelemente (Werkzeugleiste, Kontextleiste) | Typsicherheit; die Fläche selbst läuft nicht über React |
+| Auslieferung | Eine `index.html`, gebaut mit Vite + `vite-plugin-singlefile`; Vite dient **nur als Packer** (minimale Konfiguration, kein Framework-Plugin) | Entwicklung in Modulen mit Tests, Ergebnis trotzdem eine Datei, die ohne Internet lädt |
+| Sprache, UI | TypeScript-Module, Bedienelemente (Werkzeugleiste, Kontextleiste, Anwesende) mit direktem DOM, **kein UI-Framework** (Entscheidung 2026-12-10) | Wenige Bedienelemente; kleinere Datei, weniger Last auf alten Rechnern, weniger Abhängigkeiten |
 | Fläche | Canvas mit **Konva** | 60 fps auch bei vielen Objekten; DOM/SVG wird ab ~1.000 Objekten zäh |
 | Datenmodell, Konflikte | **Yjs** (CRDT) | Konfliktfreies Zusammenführen ohne zentralen Server, MIT-Lizenz |
 | Live-Verbindung | **y-webrtc**, verschlüsselt mit Schlüssel aus dem Raum-Link | Peer-to-Peer; Signaling-Dienst sieht keine Inhalte |
@@ -91,7 +91,7 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 
 ```mermaid
 flowchart LR
-  UI["UI (React):<br/>Werkzeugleiste, Kontextleiste, Anwesende"] --> Tools
+  UI["UI (DOM):<br/>Werkzeugleiste, Kontextleiste, Anwesende"] --> Tools
   Tools["Werkzeuge:<br/>Auswahl, Notiz, Form, Linie, Stift"] --> Model
   Canvas["Fläche (Konva):<br/>Rendering, Ausschnitt, Hit-Test"] --> Tools
   Model["Board-Modell (Yjs-Dokument)"] --> Canvas
@@ -108,7 +108,7 @@ Regeln:
 
 ## 7. Meilensteine
 
-1. **Gerüst:** Vite-Projekt, Build zu einer Datei, Vitest, Playwright, CI auf GitHub Actions.
+1. **Gerüst:** TypeScript-Projekt ohne Framework, Vite als Packer zu einer Datei, Vitest, Playwright, CI auf GitHub Actions.
 2. **Fläche:** Verschieben, Zoomen, Leistungstest mit 1.000 Objekten.
 3. **Objekte und Werkzeuge:** Notiz, Text, Formen, Stift, Auswahl, Kontextleiste, Kürzel.
 4. **Komfort:** Plus-Griff, Alt-Duplizieren, Hilfslinien, automatische Schriftgröße, Verbindungslinien.
