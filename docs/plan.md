@@ -156,3 +156,15 @@ Einmalig nötig: GitHub Pages im Repo einschalten (Settings → Pages → Source
 - Welche Browser müssen unterstützt werden? Vorschlag: aktuelle Chrome, Firefox, Safari, Edge.
 - Wie groß wird die `index.html` mit PixiJS tatsächlich? Wird im Durchstich gemessen.
 - Funktioniert WebRTC beim direkten Öffnen per `file://` in allen Zielbrowsern? Wird im Durchstich per Browser-Test geklärt; GitHub Pages ist der zuverlässige Weg.
+
+## 9. Stand (2026-12-10)
+
+Slices 0–11 sind in einem Zug gebaut (lokal, ohne die Prüfung pro Slice durch den Projektinhaber), über den MVP hinaus nach Miro-Vorbild: Rahmen mit Präsentation, Kommentare, Sticker, Vorlagen, Timer, Abstimmen, Suche, Befehlspalette, Minimap, Folgen-Modus, Hell/Dunkel, Export als PNG, JPG, PDF, HTML und JSON.
+
+Abweichungen vom Plan:
+- Die Werkzeugleiste hat mehr als 8 Werkzeuge (Miro-nah, auf Wunsch des Projektinhabers); seltene Varianten liegen in Ausklappmenüs.
+- Einige Farben stehen noch fest im TypeScript (Farben der Anwesenden, Cursor-Kontur) statt im Theme.
+- Die Leistung ist nur in einer Container-Umgebung ohne Grafikkarte gemessen ([`performance.md`](performance.md)); die Messung auf dem MacBook mit 4× Drosselung steht aus.
+- GitHub Pages ist noch nicht eingeschaltet; die CI (`.github/workflows/ci.yml`) ist vorbereitet.
+
+Geklärt aus den offenen Fragen: Die `index.html` ist rund 983 kB groß (Budget 1,5 MB, in der CI geprüft). Zwischen Tabs desselben Browsers synchronisiert tafel ohne Signaling-Server (BroadcastChannel); über das Netz ist WebRTC mit den öffentlichen y-webrtc-Servern noch nicht getestet.

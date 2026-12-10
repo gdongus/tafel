@@ -63,6 +63,37 @@ test.describe('Board_When_working_with_notes', () => {
     await expect.poll(async () => (await byType(page, 'note')).length).toBe(1);
   });
 
+  test('then_the_plus_handle_adds_an_equal_note_ready_for_typing', async ({ page }) => {
+    await open(page);
+    await createNote(page, 400, 400, 'Erste');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    await page.locator('.plus-handle[aria-label$="rechts"]').click();
+    await page.keyboard.type('Zweite');
+    await page.keyboard.press('Escape');
+    const notes = (await byType(page, 'note')).sort((a, b) => a.x - b.x);
+    expect(notes.map(x => x.text)).toEqual(['Erste', 'Zweite']);
+    expect(notes[1].w).toBe(notes[0].w);
+    expect(notes[1].y).toBe(notes[0].y);
+  });
+
+  test('then_alt_drag_leaves_the_original_and_moves_a_copy', async ({ page }) => {
+    await open(page);
+    await createNote(page, 400, 400, 'Original');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    await page.keyboard.down('Alt');
+    await drag(page, c, { x: c.x + 250, y: c.y + 30 });
+    await page.keyboard.up('Alt');
+    const notes = (await byType(page, 'note')).sort((a, b) => a.x - b.x);
+    expect(notes.length).toBe(2);
+    expect(notes[0].x).toBe(n.x);
+    expect(notes[1].text).toBe('Original');
+    expect(notes[1].x).toBeGreaterThan(n.x + 200);
+  });
+
   test('then_the_context_bar_changes_the_note_colour', async ({ page }) => {
     await open(page);
     await createNote(page, 500, 400, 'Farbe');

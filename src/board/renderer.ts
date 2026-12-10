@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
 import { clamp, flattenCurve, intersects, linePoints, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
@@ -20,7 +20,12 @@ interface Node {
   /** Signatur ohne Position: gleich = nur verschieben statt neu zeichnen. */
   shapeSig: string;
   counterScale?: Container;
+  /** Text wurde schon einmal gezeigt (gerastert); neue Texte werden gestaffelt eingeblendet. */
+  textShown?: boolean;
 }
+
+/** Höchstens so viele Texte pro Bild erstmals rastern, damit Zoomen und Laden flüssig bleiben. */
+const TEXT_REVEALS_PER_FRAME = 32;
 
 type OverlayFn = (g: Graphics, cam: Cam) => void;
 
@@ -41,9 +46,13 @@ export class Renderer {
   private grid!: TilingSprite;
   private readonly nodes = new Map<string, Node>();
   private readonly linesByObj = new Map<string, Set<string>>();
+  private readonly lineEnds = new Map<string, string[]>();
   private readonly hidden = new Set<string>();
   private readonly lifted = new Set<string>();
   private readonly images = new Map<string, Texture>();
+  private readonly noteContexts = new Map<string, GraphicsContext>();
+  private readonly styles = new Map<string, TextStyle>();
+  private readonly pendingText = new Set<Node>();
   private shadowTex!: Texture;
   private shadowLiftTex!: Texture;
   private raf = 0;
@@ -107,8 +116,13 @@ export class Renderer {
     app.stage.addChild(this.grid, this.world, this.overlayLayer);
     this.buildThemeTextures();
     this.theme.onChange(() => {
+      // Geteilte Geometrien mit alten Farben erst nach dem Neuaufbau freigeben.
+      const old = [...this.noteContexts.values()];
+      this.noteContexts.clear();
+      this.styles.clear();
       this.buildThemeTextures();
       for (const o of this.board.all()) this.upsert(o, true);
+      old.forEach(c => c.destroy());
       this.requestRender(true);
     });
     const ro = new ResizeObserver(() => this.resize());
@@ -213,12 +227,28 @@ export class Renderer {
       this.cull();
       for (const n of this.nodes.values()) if (n.counterScale) n.counterScale.scale.set(1 / cam.z);
     }
+    if (this.pendingText.size) this.revealTexts();
     this.overlay.clear();
     this.overlayFn?.(this.overlay, cam);
     this.app.render();
     this.stats.frames++;
     this.stats.lastFrameMs = performance.now() - t0;
     this.afterRender.forEach(f => f());
+  }
+
+  private revealTexts(): void {
+    let budget = TEXT_REVEALS_PER_FRAME;
+    for (const n of this.pendingText) {
+      if (budget <= 0) break;
+      this.pendingText.delete(n);
+      const t = n.text;
+      if (!t || t.destroyed || !n.c.visible || this.nodes.get(n.id) !== n) continue;
+      if (n.fontSize * this.cam.z < 3.5 || this.hidden.has(n.id + ':text')) continue;
+      t.visible = true;
+      n.textShown = true;
+      budget--;
+    }
+    if (this.pendingText.size) this.requestRender();
   }
 
   private updateGrid(): void {
@@ -243,7 +273,13 @@ export class Renderer {
       const vis = !this.hidden.has(n.id) && intersects(n.bounds, view);
       n.c.visible = vis;
       if (vis && n.text) {
-        n.text.visible = n.fontSize * cam.z >= 3.5 && !this.hidden.has(n.id + ':text');
+        const want = n.fontSize * cam.z >= 3.5 && !this.hidden.has(n.id + ':text');
+        if (want && !n.textShown) {
+          n.text.visible = false;
+          this.pendingText.add(n);
+          continue;
+        }
+        n.text.visible = want;
         // Beim Verschieben neu sichtbar gewordene Texte bekommen die aktuelle Auflösung.
         if (n.text.visible && n.text.resolution !== this.textRes && !this.resTimer && !this.resQueued.has(n)) {
           this.resQueue.push(n);
@@ -319,7 +355,8 @@ export class Renderer {
       const o = this.board.get(id);
       if (o) this.upsert(o);
     }
-    this.requestRender(true);
+    // Sichtbarkeit der geänderten Objekte setzt upsert selbst; kein Durchlauf über alle nötig.
+    this.requestRender();
   }
 
   private drop(id: string): void {
@@ -332,17 +369,33 @@ export class Renderer {
       tex.destroy(true);
       this.images.delete(id);
     }
-    for (const set of this.linesByObj.values()) set.delete(id);
+    this.unindex(id);
   }
 
   private index(o: Line): void {
-    for (const set of this.linesByObj.values()) set.delete(o.id);
+    this.unindex(o.id);
+    const ends: string[] = [];
     for (const e of [o.from, o.to]) {
       if (!e.id) continue;
       let s = this.linesByObj.get(e.id);
       if (!s) this.linesByObj.set(e.id, (s = new Set()));
       s.add(o.id);
+      ends.push(e.id);
     }
+    if (ends.length) this.lineEnds.set(o.id, ends);
+  }
+
+  /** Entfernt eine Linie aus dem Rückwärtsindex (nur bei ihren Endpunkten, nicht über alle Objekte). */
+  private unindex(lineId: string): void {
+    const ends = this.lineEnds.get(lineId);
+    if (!ends) return;
+    for (const id of ends) {
+      const s = this.linesByObj.get(id);
+      if (!s) continue;
+      s.delete(lineId);
+      if (!s.size) this.linesByObj.delete(id);
+    }
+    this.lineEnds.delete(lineId);
   }
 
   private signature(o: Obj): string {
@@ -412,7 +465,12 @@ export class Renderer {
     if (text) text.resolution = this.textRes;
     const vis = !this.hidden.has(o.id) && intersects(n.bounds, this.paddedView());
     n.c.visible = vis;
-    if (text) text.visible = n.fontSize * this.cam.z >= 3.5 && !this.hidden.has(o.id + ':text');
+    if (text) {
+      // Neuer Text: im nächsten Bild einblenden (gestaffelt, falls viele auf einmal entstehen).
+      text.visible = false;
+      n.textShown = false;
+      if (vis) this.pendingText.add(n);
+    }
   }
 
   private paddedView(): Rect {
@@ -433,20 +491,33 @@ export class Renderer {
 
   private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string): { t: Text; size: number; height: number } {
     const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight);
-    const t = new Text({
-      text: lay.lines.join('\n'),
-      resolution: this.textRes,
-      style: {
-        fontFamily: family,
-        fontSize: lay.fontSize,
-        fontWeight: String(weight) as '500',
-        fill: color,
-        lineHeight: lay.lineHeight,
-        align,
-        padding: 2,
-      },
-    });
+    // Gleiche Schriftstile teilen sich ein TextStyle-Objekt (weniger Speicher bei vielen Notizen).
+    const key = `${family}|${lay.fontSize}|${weight}|${color}|${lay.lineHeight}|${align}`;
+    let style = this.styles.get(key);
+    if (!style) {
+      style = new TextStyle({ fontFamily: family, fontSize: lay.fontSize, fontWeight: String(weight) as '500', fill: color, lineHeight: lay.lineHeight, align, padding: 2 });
+      if (this.styles.size > 2000) this.styles.clear();
+      this.styles.set(key, style);
+    }
+    const t = new Text({ text: lay.lines.join('\n'), resolution: this.textRes, style });
     return { t, size: lay.fontSize, height: lay.height };
+  }
+
+  /**
+   * Notizen gleicher Größe und Farbe teilen sich eine Geometrie: spart Speicher und GPU-Puffer,
+   * weil Boards meist aus vielen gleich großen Notizen bestehen.
+   */
+  private noteBody(w: number, h: number, color: string): Graphics {
+    const key = `${Math.round(w * 10)}|${Math.round(h * 10)}|${color}`;
+    let ctx = this.noteContexts.get(key);
+    if (!ctx) {
+      const draw = (g: GraphicsContext | Graphics) => g.roundRect(0, 0, w, h, this.theme.num('--radius-note', 4)).fill(this.theme.rgba(`--note-${color}`));
+      // Sehr viele verschiedene Größen: eigene Geometrie, die mit dem Objekt freigegeben wird.
+      if (this.noteContexts.size >= 500) return draw(new Graphics()) as Graphics;
+      ctx = draw(new GraphicsContext()) as GraphicsContext;
+      this.noteContexts.set(key, ctx);
+    }
+    return new Graphics(ctx);
   }
 
   private drawNote(n: Node, o: Note): void {
@@ -455,7 +526,7 @@ export class Renderer {
     sh.width = o.w + 64;
     sh.height = o.h + 64;
     sh.position.set(-32, -32);
-    const body = new Graphics().roundRect(0, 0, o.w, o.h, this.theme.num('--radius-note', 4)).fill(this.theme.rgba(`--note-${o.color}`));
+    const body = this.noteBody(o.w, o.h, o.color);
     n.c.addChild(sh, body);
     if (lift) {
       n.c.pivot.set(o.w / 2, o.h / 2);
@@ -660,6 +731,7 @@ export class Renderer {
       if (n.counterScale) n.counterScale.scale.set(1 / scale);
       if (n.text) {
         n.text.visible = true;
+        n.textShown = true;
         n.text.resolution = Math.min(4, Math.max(1, scale * 1.5));
       }
     }
