@@ -531,11 +531,11 @@ export class Renderer {
         g.roundRect(0, 0, w, h, r).fill(fill);
         if (w < 4 || h < 4 || r < 1) return g;
         // Papierkante in der geteilten Geometrie: helle Oberkante, dunklere Unterkante.
-        const ir = r - 0.5, dark = this.theme.dark;
-        g.moveTo(0.5, r).arc(r, r, ir, Math.PI, Math.PI * 1.5).lineTo(w - r, 0.5).arc(w - r, r, ir, -Math.PI / 2, 0)
-          .stroke({ width: 1, color: 0xffffff, alpha: dark ? 0.08 : 0.2, cap: 'round', join: 'round' });
-        g.moveTo(0.5, h - r).arc(r, h - r, ir, Math.PI, Math.PI / 2, true).lineTo(w - r, h - 0.5).arc(w - r, h - r, ir, Math.PI / 2, 0, true)
-          .stroke({ width: 1, color: 0, alpha: dark ? 0.125 : 0.09, cap: 'round', join: 'round' });
+        const dark = this.theme.dark;
+        if (w > 2 * r) {
+          g.rect(r, 0, w - 2 * r, 1).fill({ color: 0xffffff, alpha: dark ? 0.08 : 0.2 });
+          g.rect(r, h - 1, w - 2 * r, 1).fill({ color: 0, alpha: dark ? 0.125 : 0.09 });
+        }
         return g;
       };
       // Sehr viele verschiedene Größen: eigene Geometrie, die mit dem Objekt freigegeben wird.

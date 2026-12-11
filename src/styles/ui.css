@@ -31,6 +31,8 @@ svg.i.xs { width: 14px; height: 14px; }
 .layer > * { pointer-events: auto; }
 
 /* ---------- Grundbausteine ---------- */
+/* Eigene Ebenen verhindern doppelt gezeichnete Leisten beim Theme-Wechsel in Chromium. */
+.floating, .ctx { will-change: transform; }
 .floating { position: absolute; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); z-index: 30; }
 .btn-icon {
   width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent;
