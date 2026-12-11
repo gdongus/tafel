@@ -9,29 +9,22 @@ export interface BoardStore {
   /** Löste auf, sobald der Stand geladen ist, nach 2,5 s oder wenn IndexedDB nicht verfügbar ist. */
   ready: Promise<void>;
   destroy: () => Promise<void>;
-  /** Schließt die Persistenz und löscht die Board-Datenbank aus diesem Browser. */
+  /** Löscht die Board-Datenbank. Bei einem Fehler versucht Tafel, die Speicherung wieder aufzunehmen. */
   clear: () => Promise<void>;
   state: () => PersistState;
   onChange: (listener: () => void) => () => void;
 }
 
-// y-indexeddb meldet Fehler nicht über Rückgabewerte: Das Öffnen scheitert über die
-// interne `_db`-Promise, Schreibfehler landen als unhandledrejection. Gezählt werden nur
-// echte Speicherfehler (voll bzw. Safaris UnknownError), damit fremde Fehler (WebRTC,
-// abgebrochene Vorgänge) nicht fälschlich „Nicht gespeichert“ melden.
+// y-indexeddb meldet Fehler über Promises. Nur echte Speicherfehler zählen.
 function isIndexedDbError(reason: unknown): boolean {
   const name = (reason as { name?: unknown } | null)?.name;
   return name === 'QuotaExceededError' || name === 'UnknownError';
 }
 
-/** Löscht die IndexedDB eines Boards, auch wenn gerade keine Persistenz läuft (z. B. bei `?local`). */
+/** Löscht die Board-Datenbank, auch ohne laufende Persistenz. */
 export async function deleteBoardDatabase(boardId: string): Promise<void> {
-  try {
-    if (typeof indexedDB === 'undefined') return;
-    await clearDocument(`tafel-${boardId}`);
-  } catch {
-    /* schon weg oder nicht verfügbar */
-  }
+  if (typeof indexedDB === 'undefined') throw new Error('IndexedDB nicht verfügbar');
+  await clearDocument(`tafel-${boardId}`);
 }
 
 /** Speichert das Board im Browser (IndexedDB). Ist der Stand geladen, löst `ready` auf. */
@@ -39,8 +32,7 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
   let state: PersistState = 'loading';
   const listeners = new Set<() => void>();
   const setState = (next: PersistState) => {
-    // `session` bleibt: Nach einem Schreibfehler gilt das Board als nicht gespeichert,
-    // auch wenn ein späteres `synced` doch noch kommt.
+    // `session` bleibt, auch wenn später ein `synced` kommt.
     if (state === next || state === 'session') return;
     state = next;
     listeners.forEach(l => l());
@@ -54,13 +46,16 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
   };
   addEventListener('unhandledrejection', onRejection);
   const detach = () => removeEventListener('unhandledrejection', onRejection);
-  try {
+  const connect = () => {
     if (typeof indexedDB === 'undefined') throw new Error('IndexedDB nicht verfügbar');
-    const p = new IndexeddbPersistence(`tafel-${s.boardId}`, doc);
-    p._db.catch(() => setState('session'));
-    p.whenSynced.then(() => setState('saved'), () => setState('session'));
-    // Beim Öffnen abgelehnt löst `ready` sofort auf (Start ohne Speicher); beim bloßen
-    // Öffnen darf es nicht auflösen, weil `whenSynced` erst nach dem Laden gilt.
+    const storage = new IndexeddbPersistence(`tafel-${s.boardId}`, doc);
+    storage._db.catch(() => setState('session'));
+    storage.whenSynced.then(() => setState('saved'), () => setState('session'));
+    return storage;
+  };
+  try {
+    let p = connect();
+    // `ready` wartet auf `whenSynced`; bei Fehler oder nach 2,5 s geht es ohne Speicher weiter.
     const ready = Promise.race([
       p.whenSynced.then(() => undefined),
       p._db.then(() => new Promise<never>(() => {}), () => undefined),
@@ -77,13 +72,25 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
         }
       },
       clear: async () => {
-        detach();
         try {
           await p.destroy();
         } catch {
           /* Datenbank war nie offen */
         }
-        await deleteBoardDatabase(s.boardId);
+        try {
+          await deleteBoardDatabase(s.boardId);
+        } catch (e) {
+          // Frisch öffnen: erst `loading`, nach `whenSynced` wieder `saved`.
+          setState('loading');
+          try {
+            p = connect();
+          } catch {
+            // Neuaufbau fehlgeschlagen; der Löschfehler geht vor.
+            setState('session');
+          }
+          throw e;
+        }
+        detach();
       },
       state: () => state,
       onChange: l => {
@@ -92,14 +99,14 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
       },
     };
   } catch {
-    // Ohne IndexedDB (z. B. manche privaten Fenster) läuft tafel trotzdem, nur ohne Speicherung.
+    // Ohne IndexedDB läuft tafel nur in der Sitzung.
     setState('session');
     return {
       ready: Promise.resolve(),
       destroy: async () => detach(),
       clear: async () => {
-        detach();
         await deleteBoardDatabase(s.boardId);
+        detach();
       },
       state: () => state,
       onChange: l => {

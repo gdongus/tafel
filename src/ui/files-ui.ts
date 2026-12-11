@@ -38,8 +38,8 @@ export function openDeleteBoard(ctx: Ctx): void {
     del.disabled = true;
     cancel.disabled = true;
     try {
-      if (ctx.collab.live) ctx.collab.setLive(false);
       await ctx.deletePersisted();
+      if (ctx.collab.live) ctx.collab.setLive(false);
       try {
         localStorage.removeItem(`tafel.live.${session.boardId}`);
         localStorage.removeItem(`tafel.cam.${session.boardId}`);
