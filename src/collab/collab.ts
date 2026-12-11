@@ -23,7 +23,8 @@ export type Status = 'offline' | 'connecting' | 'connected' | 'unreachable';
 const SIGNALING_TIMEOUT_MS = 10_000;
 
 const SIGNALING_KEY = 'tafel.signaling';
-export const DEFAULT_SIGNALING = ['wss://y-webrtc-eu.fly.dev'];
+/** Eigener Vermittlungsdienst (Cloudflare Worker, Quelle in server/signaling). */
+export const DEFAULT_SIGNALING = ['wss://tafel-signaling.tafel.workers.dev'];
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }];
 
 export function loadSignaling(): string[] {

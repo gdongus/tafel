@@ -3,7 +3,9 @@
 Ein Cloudflare Worker, der das Protokoll des öffentlichen
 [y-webrtc](https://github.com/yjs/y-webrtc)-Vermittlungsdienstes spricht
 (`subscribe`/`unsubscribe`/`publish`/`ping` per JSON über WebSocket).
-Er ersetzt `wss://y-webrtc-eu.fly.dev`, falls der ausfällt.
+Er läuft unter `wss://tafel-signaling.tafel.workers.dev` und ist in tafel
+voreingestellt (`DEFAULT_SIGNALING` in `src/collab/collab.ts`); er
+ersetzt den öffentlichen Dienst `wss://y-webrtc-eu.fly.dev`.
 
 ## Was der Dienst tut — und was nicht
 
@@ -49,17 +51,24 @@ pro Nachricht, 32 Themen pro Verbindung, Themen höchstens 200 Zeichen.
 1. Kostenloses Konto anlegen: <https://dash.cloudflare.com/sign-up>
 2. In dieses Verzeichnis wechseln: `cd server/signaling`
 3. Anmelden: `npx wrangler login` (Browser öffnet sich)
-4. Bereitstellen: `npx wrangler deploy`
+4. Bereitstellen: `npx wrangler deploy --config wrangler.toml`
+   (`--config` ist nötig: Ohne die Angabe folgt Wrangler der
+   Umleitung aus dem Wurzelverzeichnis (`.wrangler/deploy/config.json`)
+   und stellt statt dieses Dienstes die App `tafel` bereit.)
+   Die Ausgabe muss `Uploaded tafel-signaling` und die Bindung
+   `env.ROOM (SignalingRoom)` zeigen.
 5. Die angezeigte URL notieren, etwa
-   `https://tafel-signaling.<konto>.workers.dev`. In tafel als
-   Vermittlungsdienst eintragen: `wss://tafel-signaling.<konto>.workers.dev`
-   (im Board unter den Verbindungs-Einstellungen bzw. lokalem
-   Speicher `tafel.signaling`).
+   `https://tafel-signaling.<konto>.workers.dev`. Bei einem anderen
+   Konto als dem voreingestellten die Adresse
+   `wss://tafel-signaling.<konto>.workers.dev` in `DEFAULT_SIGNALING`
+   (`src/collab/collab.ts`) eintragen oder im Board unter Teilen →
+   Erweitert → Vermittlungsdienste übernehmen (lokaler Speicher
+   `tafel.signaling`).
 6. Herkunftsliste anpassen: Unter `[vars] ALLOWED_ORIGINS` in der
    `wrangler.toml` stehen die Origins, von denen WebSocket-Verbindungen
    erlaubt sind (kommagetrennt; `null` steht für lokal geöffnete
-   HTML-Dateien). Nach einer Änderung erneut `npx wrangler deploy`
-   ausführen.
+   HTML-Dateien). Nach einer Änderung erneut
+   `npx wrangler deploy --config wrangler.toml` ausführen.
 
 ## Prüfen
 
@@ -70,6 +79,7 @@ pro Nachricht, 32 Themen pro Verbindung, Themen höchstens 200 Zeichen.
 
 ## Entwicklung lokal
 
-- `npx wrangler dev` startet den Worker lokal (kein Konto nötig).
+- `npx wrangler dev --config wrangler.toml` startet den Worker lokal
+  (kein Konto nötig).
 - Logik-Tests: `pnpm exec vitest run tests/unit/signaling.test.ts`
   (gegen `hub.ts`, ohne Worker-Laufzeit).
