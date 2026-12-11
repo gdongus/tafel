@@ -53,7 +53,7 @@ Boards liegen nur im Browser (IndexedDB) und in Dateien, die man selbst exportie
 
 ## Lizenz
 
-tafel steht unter der [MIT-Lizenz](LICENSE) (Copyright (c) 2026 tafel-Autoren). Wer ein Board als HTML-Datei weitergibt, gibt damit auch die App weiter; der nötige Lizenzhinweis steht schon in jeder Datei.
+tafel steht unter der [MIT-Lizenz](LICENSE) (Copyright (c) 2026 tafel authors). Wer ein Board als HTML-Datei weitergibt, gibt damit auch die App weiter; der nötige Lizenzhinweis steht schon in jeder Datei.
 
 ## Lizenzen von Drittbibliotheken
 

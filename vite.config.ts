@@ -122,7 +122,7 @@ function licenseNotice(): Plugin {
         const parts = [...groups.entries()].map(([key, g]) =>
           [`${key.split('|')[0]}: ${g.names.sort().join(', ')}`, ...[...g.copyrights].sort(), '', g.text].join('\n'));
         // "--" darf in einem HTML-Kommentar nicht vorkommen.
-        const body = ['tafel is licensed under the MIT License (Copyright (c) 2026 tafel-Autoren; full text below under MIT).\nThe licenses of the bundled libraries follow.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
+        const body = ['tafel is licensed under the MIT License (Copyright (c) 2026 tafel authors; full text below under MIT).\nThe licenses of the bundled libraries follow.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
         return html.replace(/^<!DOCTYPE html>/i, m => `${m}\n<!--LICENSES\n${body}\n-->`);
       },
     },
