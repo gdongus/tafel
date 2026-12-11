@@ -43,4 +43,5 @@ pnpm test
 
 - Plan, Entscheidungen, UX-Leitlinien: [`docs/plan.md`](docs/plan.md)
 - Leistung und Messverfahren: [`docs/performance.md`](docs/performance.md)
+- Abgleich mit Miro (Bedienung, Befunde, offene Punkte): [`docs/miro-abgleich.md`](docs/miro-abgleich.md)
 - Design-Vorlage: [`design/vorlage.html`](design/vorlage.html)

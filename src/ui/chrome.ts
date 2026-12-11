@@ -376,7 +376,7 @@ function buildZoombar(ctx: Ctx): void {
     add('Alles zeigen', '⇧1', () => ctx.run('view.fit'));
     if (app.state.selection.size) add('Auf Auswahl zoomen', '⇧2', () => ctx.run('view.zoomSelection'));
     m.append(html('<div class="sep"></div>'));
-    for (const z of [0.5, 1, 2]) {
+    for (const z of [0.25, 0.5, 1, 1.5, 2, 4]) {
       add(`${z * 100} %`, z === 1 ? '⇧0' : undefined, () => {
         const c = app.cam, cx = app.viewW / 2, cy = app.viewH / 2;
         app.animateCam({ x: cx - ((cx - c.x) / c.z) * z, y: cy - ((cy - c.y) / c.z) * z, z }, 200);

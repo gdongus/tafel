@@ -37,7 +37,8 @@ export class Editor {
         if (o?.type === 'note') {
           e.preventDefault();
           this.el.blur();
-          const nid = this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, text: '', x: o.x + o.w + 24 } as never);
+          // Neue Notiz wie beim Plus-Griff: gleicher Abstand, ohne Gruppe, eigene Autorschaft.
+          const nid = this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, group: undefined, author: this.app.me.name, text: '', x: o.x + o.w + 32 } as never);
           this.app.state.select([nid]);
           this.app.startEdit(nid, true);
         }

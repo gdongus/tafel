@@ -2,9 +2,15 @@ import type { Board } from '../model/board';
 import { distToPoly, intersects, objBounds, pointInPolygon, polyOf, shapePolygon } from '../model/geom';
 import type { Obj, Rect } from '../model/types';
 
+let slopPx = 6;
+/** Treffertoleranz in Bildschirmpixeln (Finger brauchen mehr als die Maus). */
+export function setHitSlop(px: number): void {
+  slopPx = px;
+}
+
 /** Oberstes Objekt unter einem Weltpunkt. `z` = Zoom, für Toleranzen in Bildschirmpixeln. */
 export function hitTest(board: Board, x: number, y: number, z: number, opts: { skipFrames?: boolean; skip?: Set<string> } = {}): Obj | undefined {
-  const tol = 6 / z;
+  const tol = slopPx / z;
   const all = board.all();
   let frameHit: Obj | undefined;
   for (let i = all.length - 1; i >= 0; i--) {

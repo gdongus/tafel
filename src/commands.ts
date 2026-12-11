@@ -100,7 +100,8 @@ export function serializeSelection(app: App): string | null {
   const objs = app.selected();
   if (!objs.length) return null;
   const b = union(objs.map(o => objBounds(o, id => app.board.get(id))))!;
-  return CLIP_PREFIX + JSON.stringify({ v: 1, origin: { x: b.x, y: b.y }, objects: objs });
+  // Ursprung = Mitte der Auswahl: Eingefügtes erscheint mittig am Zeiger (wie Miro).
+  return CLIP_PREFIX + JSON.stringify({ v: 1, origin: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, objects: objs });
 }
 
 export async function copySelection(app: App, cut = false): Promise<void> {

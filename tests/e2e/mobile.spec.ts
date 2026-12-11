@@ -149,3 +149,30 @@ test.describe('Mobile_When_the_screen_is_narrow', () => {
     expect(r.left).toBeLessThanOrEqual(r.right - 4);
   });
 });
+
+test.describe('Mobile_When_using_touch_gestures_like_Miro', () => {
+  test('then_a_long_press_on_a_note_opens_its_menu', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const ca = await center(page, a);
+    const t = await touchApi(page);
+    await t.down([ca.x, ca.y]);
+    await page.waitForTimeout(650);
+    await t.up();
+    expect(await selection(page)).toEqual([a.id]);
+    const items = (await page.locator('.popover.menu .menu-item').allInnerTexts()).join('|');
+    expect(items).toContain('Duplizieren');
+    const after = (await byType(page, 'note')).find(o => o.id === a.id)!;
+    expect([after.x, after.y]).toEqual([a.x, a.y]);
+  });
+
+  test('then_a_double_tap_on_the_empty_canvas_creates_a_note', async ({ page }) => {
+    await open(page);
+    const t = await touchApi(page);
+    await t.tap([200, 220]);
+    await t.tap([200, 220]);
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(1);
+    await expect.poll(() => page.evaluate(() => !!(window as unknown as { tafel: { app: { editingId: string | null } } }).tafel.app.editingId)).toBe(true);
+  });
+});

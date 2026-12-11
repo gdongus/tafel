@@ -1,8 +1,9 @@
 import { loadSignaling, saveSignaling, DEFAULT_SIGNALING } from '../collab/collab';
 import { formatHash, parseRoomCode, PEER_COLORS, recentBoards, roomCode, saveUser } from '../collab/session';
 import { exportHtml, exportImage, exportJson, exportPdf } from '../io/files';
+import { defaults, NOTE_SIZE } from '../commands';
 import { objBounds, worldToScreen } from '../model/geom';
-import type { CommentObj, Frame, Obj } from '../model/types';
+import type { CommentObj, Frame, NewObj, Obj } from '../model/types';
 import { closePopover, esc, html, keys, openDialog, openPopover, toast } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
@@ -13,7 +14,7 @@ import { themeMode } from './themeMode';
 
 function item(label: string, ic: string, kbd?: string, cls = ''): HTMLButtonElement {
   return html<HTMLButtonElement>(
-    `<button type="button" class="menu-item ${cls}" role="menuitem">${ic ? icon(ic, 'sm') : ''}<span class="grow">${esc(label)}</span>${kbd ? `<kbd>${esc(keys(kbd))}</kbd>` : ''}</button>`,
+    `<button type="button" class="menu-item ${cls}" role="menuitem">${ic ? icon(ic, 'sm') : '<span class="icon-gap"></span>'}<span class="grow">${esc(label)}</span>${kbd ? `<kbd>${esc(keys(kbd))}</kbd>` : ''}</button>`,
   );
 }
 
@@ -72,6 +73,40 @@ function seg(options: Array<[string, string]>, value: string, onChange: (v: stri
     el.appendChild(b);
   }
   return el;
+}
+
+// ---------- Kontextmenü (Rechtsklick, langes Drücken) ----------
+
+export function openCanvasMenu(ctx: Ctx, at: { x: number; y: number }, w: { x: number; y: number }): void {
+  const { app } = ctx;
+  const el = html(`<div class="popover menu" role="menu" aria-label="Kontextmenü"></div>`);
+  const sel = app.selected();
+  const sep = () => el.append(html('<div class="sep"></div>'));
+  if (sel.length) {
+    el.append(actionItem(ctx, 'edit.copy'), actionItem(ctx, 'edit.cut'), actionItem(ctx, 'edit.paste'), actionItem(ctx, 'edit.duplicate'));
+    sep();
+    el.append(actionItem(ctx, 'arrange.front'), actionItem(ctx, 'arrange.back'));
+    if (sel.length > 1) el.append(actionItem(ctx, sel.some(o => (o as Obj & { group?: string }).group) ? 'arrange.ungroup' : 'arrange.group'));
+    el.append(actionItem(ctx, 'arrange.lock', sel.every(o => o.locked) ? 'Entsperren' : 'Sperren'));
+    sep();
+    el.append(actionItem(ctx, 'view.zoomSelection'));
+    const del = actionItem(ctx, 'edit.delete');
+    del.classList.add('danger');
+    el.append(del);
+  } else {
+    const note = item('Notiz hier einfügen', 'note', 'N');
+    note.onclick = () => {
+      closePopover();
+      const id = app.board.create(defaults(app, 'note', w.x - NOTE_SIZE / 2, w.y - NOTE_SIZE / 2, app.me.name) as NewObj);
+      app.board.undo.stopCapturing();
+      app.state.select([id]);
+      app.startEdit(id, true);
+    };
+    el.append(note, actionItem(ctx, 'edit.paste'));
+    sep();
+    el.append(actionItem(ctx, 'edit.selectAll'), actionItem(ctx, 'view.fit'));
+  }
+  openPopover(ctx.root, el, at, { side: 'bottom' });
 }
 
 // ---------- Hauptmenü ----------

@@ -1,7 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { anchorFor, center, clamp, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
+import { anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 
 /** Abstand zum Rand (Bildschirm-px), ab dem ein Linienende genau dort statt an der Seitenmitte andockt. */
@@ -11,12 +11,12 @@ const LONG_PRESS_MS = 450;
 /** Touch: Bewegung in px, bis zu der eine Berührung als Antippen gilt. */
 const TAP_SLOP = 8;
 const DOT_ANCHORS = [{ ax: 0.5, ay: 0 }, { ax: 1, ay: 0.5 }, { ax: 0.5, ay: 1 }, { ax: 0, ay: 0.5 }];
-import { hitObj, hitRect, hitTest } from './hit';
+import { hitObj, hitRect, hitTest, setHitSlop } from './hit';
 
-type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w';
+type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
 type Drag =
-  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }>; emptyTouch?: boolean }
+  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }>; emptyTouch?: boolean; menu?: boolean }
   | { kind: 'move'; start: { x: number; y: number }; orig: Map<string, Obj>; moved: boolean; others: Rect[]; box: Rect }
   | { kind: 'marquee'; start: { x: number; y: number }; cur: { x: number; y: number }; additive: boolean; base: Set<string> }
   | { kind: 'resize'; handle: Handle; box: Rect; orig: Map<string, Obj>; keepAspect: boolean }
@@ -28,6 +28,8 @@ type Drag =
   | { kind: 'pinch'; d0: number; cam: Cam; mid: { x: number; y: number } };
 
 const HANDLE_R = 6;
+/** Zusätzliche Trefferfläche (px) für Finger an Griffen, Punkten und Linienenden. */
+const TOUCH_EXTRA = 8;
 const DOT_OFFSET = 14;
 
 /** Zeiger-, Rad- und Touch-Bedienung der Fläche sowie das Overlay (Auswahl, Griffe, Hilfslinien). */
@@ -39,6 +41,10 @@ export class Interaction {
   private space = false;
   private momentum = 0;
   private longPress = 0;
+  /** Letzte Eingabe kam per Finger: größere Trefferflächen. */
+  private touch = false;
+  /** Letztes Antippen der leeren Fläche (für Doppeltippen). */
+  private lastTap = { t: 0, x: 0, y: 0 };
   /** Auswahl vor dem aktuellen Drücken (für Zwei-Finger-Gesten). */
   private selBefore = new Set<string>();
   private pending: (() => void) | null = null;
@@ -134,6 +140,8 @@ export class Interaction {
     cancelAnimationFrame(this.momentum);
     this.el.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, this.local(e));
+    this.touch = e.pointerType === 'touch';
+    setHitSlop(this.touch ? 6 + TOUCH_EXTRA : 6);
     const app = this.app;
     app.following = null;
 
@@ -154,8 +162,8 @@ export class Interaction {
     app.interacting = true;
     this.selBefore = new Set(app.state.selection);
 
-    if (tool === 'hand' || this.space || e.button === 1 || (e.button === 2 && tool === 'select')) {
-      this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }] };
+    if (tool === 'hand' || this.space || e.button === 1 || e.button === 2) {
+      this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }], menu: e.button === 2 };
       this.updateCursor();
       return;
     }
@@ -235,6 +243,17 @@ export class Interaction {
         objs = clones.map(id => app.board.get(id)!);
       }
       this.beginMove(objs.filter(o => !o.locked), w);
+      if (e.pointerType === 'touch') {
+        const move = this.drag;
+        clearTimeout(this.longPress);
+        this.longPress = window.setTimeout(() => {
+          if (this.drag !== move || move?.kind !== 'move' || move.moved) return;
+          this.cancelDrag();
+          app.interacting = false;
+          navigator.vibrate?.(10);
+          this.openMenuAt(s, w);
+        }, LONG_PRESS_MS);
+      }
       return;
     }
     // 4. Leere Fläche. Touch wie bei Miro: ein Finger verschiebt die Ansicht, Antippen hebt die Auswahl auf,
@@ -299,7 +318,7 @@ export class Interaction {
         const [a, b] = [...this.pointers.values()];
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const z = clamp(d.cam.z * (dist / (d.d0 || 1)), 0.05, 8);
+        const z = clamp(d.cam.z * (dist / (d.d0 || 1)), MIN_ZOOM, MAX_ZOOM);
         const wx = (d.mid.x - d.cam.x) / d.cam.z, wy = (d.mid.y - d.cam.y) / d.cam.z;
         app.setCam({ z, x: mid.x - wx * z, y: mid.y - wy * z });
         return;
@@ -342,10 +361,17 @@ export class Interaction {
       case 'resize':
         this.schedule(() => this.applyResize(d, w, e.shiftKey));
         return;
-      case 'create':
+      case 'create': {
         d.cur = w;
+        if (e.shiftKey) {
+          // Umschalt: gleiche Seitenlängen (Quadrat, Kreis)
+          const dx = w.x - d.start.x, dy = w.y - d.start.y;
+          const m = Math.max(Math.abs(dx), Math.abs(dy));
+          d.cur = { x: d.start.x + Math.sign(dx || 1) * m, y: d.start.y + Math.sign(dy || 1) * m };
+        }
         app.renderer.requestRender();
         return;
+      }
       case 'line':
         d.cur = w;
         d.moved = d.moved || Math.hypot((w.x - d.from.x) * this.z, (w.y - d.from.y) * this.z) > 4;
@@ -452,7 +478,8 @@ export class Interaction {
     this.el.classList.remove('is-dragging');
     switch (d.kind) {
       case 'pan':
-        if (d.emptyTouch && !this.panMoved(d)) app.state.clearSelection();
+        if (d.menu && !this.panMoved(d)) this.openMenuAt(this.local(e), w);
+        else if (d.emptyTouch && !this.panMoved(d)) this.tapEmpty(w);
         else this.startMomentum(d.samples);
         break;
       case 'move':
@@ -478,6 +505,25 @@ export class Interaction {
     this.updateHover(this.local(e), w);
     app.renderer.requestRender();
     app.state.emit('selection');
+  }
+
+  /** Antippen der leeren Fläche: Auswahl aufheben; zweimal kurz hintereinander wie Doppelklick. */
+  private tapEmpty(w: { x: number; y: number }): void {
+    const now = performance.now();
+    const double = now - this.lastTap.t < 350 && Math.hypot(w.x - this.lastTap.x, w.y - this.lastTap.y) * this.z < 24;
+    this.lastTap = double ? { t: 0, x: 0, y: 0 } : { t: now, x: w.x, y: w.y };
+    if (double) this.dblclickAt(w);
+    else this.app.state.clearSelection();
+  }
+
+  /** Kontextmenü (Rechtsklick, langes Drücken): Ziel auswählen, dann Menü öffnen. */
+  private openMenuAt(s: { x: number; y: number }, w: { x: number; y: number }): void {
+    const app = this.app;
+    const hit = hitTest(app.board, w.x, w.y, this.z);
+    if (hit && !app.state.selection.has(hit.id)) app.state.select(app.withGroups([hit.id]));
+    if (!hit) app.state.clearSelection();
+    const r = this.el.getBoundingClientRect();
+    app.openContextMenu({ x: r.left + s.x, y: r.top + s.y }, w);
   }
 
   /** Hat sich ein Finger beim Verschieben über die Tipp-Toleranz hinaus bewegt? */
@@ -546,8 +592,8 @@ export class Interaction {
   private finishCreate(d: Extract<Drag, { kind: 'create' }>): void {
     const app = this.app;
     const tool = app.state.tool as 'shape' | 'frame';
-    const r = normRect(d.start.x, d.start.y, d.cur.x, d.cur.y);
     const base = defaults(app, tool, 0, 0) as NewObj & Rect;
+    const r = normRect(d.start.x, d.start.y, d.cur.x, d.cur.y);
     const dragged = r.w * this.z > 8 && r.h * this.z > 8;
     const o = dragged ? { ...base, ...r } : { ...base, x: d.start.x - base.w / 2, y: d.start.y - base.h / 2 };
     app.board.undo.stopCapturing();
@@ -620,6 +666,8 @@ export class Interaction {
   private dblclick(e: MouseEvent): void {
     // pointerdown verhindert den Standard nicht bei allen Browsern gleich; doppelte Auslösung vermeiden.
     if (performance.now() - this.lastClick.t < 30) return;
+    // Doppeltippen erkennt tafel selbst (iOS löst dblclick nicht zuverlässig aus).
+    if (this.touch) return;
     // Doppelklicks in Eingabefeldern oder Leisten über der Fläche gehören nicht der Fläche.
     if (e.target !== this.el && !(e.target as HTMLElement).classList?.contains('board-canvas')) return;
     this.dblclickAt(this.world(e));
@@ -630,6 +678,11 @@ export class Interaction {
     if (app.state.tool !== 'select') return;
     this.lastClick.t = performance.now();
     const hit = hitTest(app.board, w.x, w.y, this.z);
+    // Gruppe ausgewählt: Doppelklick wählt das einzelne Element darin (wie Miro).
+    if (hit && (hit as Obj & { group?: string }).group && app.state.selection.size > 1 && app.state.selection.has(hit.id)) {
+      app.state.select([hit.id]);
+      return;
+    }
     if (hit && !hit.locked) {
       if (hit.type === 'note' || hit.type === 'text' || hit.type === 'shape' || hit.type === 'frame') {
         app.state.select([hit.id]);
@@ -674,7 +727,7 @@ export class Interaction {
       this.hoverDot = this.dotAt(s);
       const h = this.handleAt(s);
       if (h) {
-        this.setCursor(h === 'e' || h === 'w' ? 'ew-resize' : h === 'nw' || h === 'se' ? 'nwse-resize' : 'nesw-resize');
+        this.setCursor(h === 'e' || h === 'w' ? 'ew-resize' : h === 'n' || h === 's' ? 'ns-resize' : h === 'nw' || h === 'se' ? 'nwse-resize' : 'nesw-resize');
         this.setHover(null);
         return;
       }
@@ -683,7 +736,10 @@ export class Interaction {
         return;
       }
       this.updateCursor();
-      this.setHover(hitTest(app.board, w.x, w.y, this.z) ?? null);
+      const hit = hitTest(app.board, w.x, w.y, this.z) ?? null;
+      // Zwischen Objekt und seinen Verbindungspunkten bleibt der Hover stehen, damit man sie erreicht.
+      if (!hit && this.hover && this.nearDots(this.hover, s)) return;
+      this.setHover(hit);
     } else if (app.state.tool === 'line') {
       this.setHover(this.connectTarget(w) ?? null);
     } else this.setHover(null);
@@ -722,14 +778,23 @@ export class Interaction {
       { h: 'nw', x: p0.x - pad, y: p0.y - pad }, { h: 'ne', x: p1.x + pad, y: p0.y - pad },
       { h: 'sw', x: p0.x - pad, y: p1.y + pad }, { h: 'se', x: p1.x + pad, y: p1.y + pad },
     ];
-    if (sel.length === 1 && sel[0].type === 'text') {
+    const one = sel.length === 1 ? sel[0] : null;
+    if (one && (one.type === 'text' || one.type === 'shape' || one.type === 'frame')) {
       out.push({ h: 'e', x: p1.x + pad, y: (p0.y + p1.y) / 2 }, { h: 'w', x: p0.x - pad, y: (p0.y + p1.y) / 2 });
+    }
+    if (one && (one.type === 'shape' || one.type === 'frame') && p1.y - p0.y > 40) {
+      out.push({ h: 'n', x: (p0.x + p1.x) / 2, y: p0.y - pad }, { h: 's', x: (p0.x + p1.x) / 2, y: p1.y + pad });
     }
     return out;
   }
 
+  /** Zusatz-Trefferfläche in px: Maus 3, Finger mehr. */
+  private slop(): number {
+    return this.touch ? 3 + TOUCH_EXTRA : 3;
+  }
+
   private handleAt(s: { x: number; y: number }): Handle | null {
-    for (const h of this.handles()) if (Math.abs(s.x - h.x) <= HANDLE_R + 3 && Math.abs(s.y - h.y) <= HANDLE_R + 3) return h.h;
+    for (const h of this.handles()) if (Math.abs(s.x - h.x) <= HANDLE_R + this.slop() && Math.abs(s.y - h.y) <= HANDLE_R + this.slop()) return h.h;
     return null;
   }
 
@@ -737,8 +802,8 @@ export class Interaction {
     const pts = polyOf(line, id => this.app.board.get(id));
     const a = worldToScreen(this.app.cam, pts[0], pts[1]);
     const b = worldToScreen(this.app.cam, pts[pts.length - 2], pts[pts.length - 1]);
-    if (Math.hypot(s.x - a.x, s.y - a.y) <= 9) return 'from';
-    if (Math.hypot(s.x - b.x, s.y - b.y) <= 9) return 'to';
+    if (Math.hypot(s.x - a.x, s.y - a.y) <= 6 + this.slop()) return 'from';
+    if (Math.hypot(s.x - b.x, s.y - b.y) <= 6 + this.slop()) return 'to';
     return null;
   }
 
@@ -747,7 +812,8 @@ export class Interaction {
     const app = this.app;
     if (app.state.tool !== 'select' || this.drag) return [];
     const sel = app.selected();
-    const o = sel.length === 1 ? sel[0] : null;
+    // Verbindungspunkte am ausgewählten Objekt, sonst (wie Miro) am Objekt unter dem Zeiger.
+    const o = sel.length === 1 ? sel[0] : sel.length === 0 && !this.touch ? this.hover : null;
     if (!o || o.locked || o.type === 'line' || o.type === 'pen' || o.type === 'comment' || o.type === 'frame' || app.editingId) return [];
     const p0 = worldToScreen(app.cam, o.x, o.y), p1 = worldToScreen(app.cam, o.x + o.w, o.y + o.h);
     if (p1.x - p0.x < 24 || p1.y - p0.y < 24) return [];
@@ -758,8 +824,14 @@ export class Interaction {
     ];
   }
 
+  private nearDots(o: Obj, s: { x: number; y: number }): boolean {
+    const p0 = worldToScreen(this.app.cam, o.x, o.y), p1 = worldToScreen(this.app.cam, o.x + o.w, o.y + o.h);
+    const m = DOT_OFFSET + 10;
+    return s.x >= p0.x - m && s.x <= p1.x + m && s.y >= p0.y - m && s.y <= p1.y + m;
+  }
+
   private dotAt(s: { x: number; y: number }): { id: string; side: number } | null {
-    for (const d of this.dots()) if (Math.hypot(s.x - d.x, s.y - d.y) <= 8) return d;
+    for (const d of this.dots()) if (Math.hypot(s.x - d.x, s.y - d.y) <= 5 + this.slop()) return d;
     return null;
   }
 

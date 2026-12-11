@@ -12,6 +12,11 @@ import { openCommentPopover } from './panels';
 
 const NOTE_SIZES: Array<[number, string]> = [[0, 'Auto'], [14, 'S'], [20, 'M'], [28, 'L'], [40, 'XL']];
 const TEXT_SIZES = [14, 18, 22, 32, 48, 64, 96];
+/** Rahmenformate (Breite × Höhe in Board-Einheiten), angelehnt an Miro. */
+const FRAME_FORMATS: Array<[string, number, number]> = [
+  ['16:9', 1600, 900], ['4:3', 1200, 900], ['1:1', 900, 900], ['A4 quer', 1123, 794], ['A4 hoch', 794, 1123],
+  ['Handy', 390, 844], ['Tablet', 820, 1180], ['Desktop', 1440, 1024],
+];
 const SHAPE_TEXT = [12, 14, 16, 20, 28, 36];
 const FILLS: Fill[] = ['none', 'white', ...NOTE_COLORS];
 const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none' ? 'transparent' : `var(--note-${f})`);
@@ -300,6 +305,7 @@ export class ContextBar {
         const fill = first.fill as Fill;
         out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(FILLS, fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
         if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel' }));
+        if (objs.length === 1) out.push(this.button('frame', 'Format', b => this.frameFormats(first, b), { label: 'Format' }));
         break;
       }
       case 'stamp': {
@@ -371,6 +377,20 @@ export class ContextBar {
       }
       openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
     });
+  }
+
+  /** Rahmenformate wie bei Miro; die linke obere Ecke bleibt stehen. */
+  private frameFormats(frame: Obj, anchor: HTMLButtonElement): void {
+    const m = html('<div class="popover menu" role="menu" aria-label="Format"></div>');
+    for (const [label, w, h] of FRAME_FORMATS) {
+      const b = html<HTMLButtonElement>(`<button type="button" class="menu-item" role="menuitem"><span class="grow">${esc(label)}</span><kbd class="dim">${w} × ${h}</kbd></button>`);
+      b.onclick = () => {
+        closePopover();
+        this.patch([frame], () => ({ w, h }));
+      };
+      m.append(b);
+    }
+    openPopover(this.ctx.root, m, anchor, { side: 'bottom' });
   }
 
   private moreMenu(anchor: HTMLButtonElement): void {

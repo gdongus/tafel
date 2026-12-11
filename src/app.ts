@@ -1,5 +1,5 @@
 import type { Board } from './model/board';
-import { fitRect, objBounds, union, zoomAt as zoomCam, type Cam } from './model/geom';
+import { fitRect, MAX_ZOOM, MIN_ZOOM, objBounds, union, zoomAt as zoomCam, type Cam } from './model/geom';
 import type { Obj, Rect } from './model/types';
 import type { Graphics } from 'pixi.js';
 import type { Renderer } from './board/renderer';
@@ -24,6 +24,8 @@ export class App {
   startEdit: (id: string, selectAll?: boolean) => void = () => {};
   /** Wird vom Kommentar-Panel gesetzt. */
   openComment: (id: string) => void = () => {};
+  /** Kontextmenü an einer Bildschirmposition (Fenster-Koordinaten); `w` = Weltpunkt. */
+  openContextMenu: (at: { x: number; y: number }, w: { x: number; y: number }) => void = () => {};
   /** Name und Farbe der lokalen Person (von der Zusammenarbeit gesetzt). */
   me = { id: 'local', name: 'Ich', color: '#3b82f6' };
   /** Weltposition des Zeigers (für Einfügen an der Mausposition). */
@@ -66,6 +68,12 @@ export class App {
 
   setCam(cam: Cam, fromAnim = false): void {
     if (!fromAnim) cancelAnimationFrame(this.anim);
+    // Zoomgrenzen gelten für jeden Weg (Kürzel, Menü, Pinch, Animation); Bildschirmmitte bleibt stehen.
+    if (cam.z > MAX_ZOOM || cam.z < MIN_ZOOM) {
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cam.z));
+      const cx = this.viewW / 2, cy = this.viewH / 2;
+      cam = { x: cx - ((cx - cam.x) / cam.z) * z, y: cy - ((cy - cam.y) / cam.z) * z, z };
+    }
     this.renderer.setCam(cam);
     this.camListeners.forEach(l => l());
   }

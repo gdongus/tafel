@@ -22,7 +22,7 @@ import type { Ctx } from './ui/ctx';
 import { initToasts, initTooltips, toast } from './ui/dom';
 import { initKeyboard } from './ui/keyboard';
 import { initOverlays } from './ui/overlays';
-import { openCommentPopover } from './ui/panels';
+import { openCanvasMenu, openCommentPopover } from './ui/panels';
 import { initThemeMode, onThemeChange } from './ui/themeMode';
 import { generateDemo } from './perf';
 
@@ -81,6 +81,7 @@ async function main(): Promise<void> {
     },
   };
   app.openComment = id => openCommentPopover(ctx, id);
+  app.openContextMenu = (at, w) => openCanvasMenu(ctx, at, w);
   registerActions(ctx);
   initTooltips(root);
   initToasts(root);
