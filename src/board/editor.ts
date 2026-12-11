@@ -21,6 +21,8 @@ export class Editor {
   private composing = false;
   /** Eigener Schreibvorgang läuft: die dadurch ausgelöste Änderungsmeldung nicht als fremd behandeln. */
   private writing = false;
+  /** Diese Sitzung hat eine Aktion im Board begonnen (nur dann beendet `stop()` sie auch). */
+  private actionOpen = false;
 
   constructor(private readonly app: App, host: HTMLElement) {
     this.el = document.createElement('div');
@@ -57,7 +59,7 @@ export class Editor {
           e.preventDefault();
           this.el.blur();
           // Neue Notiz wie beim Plus-Griff: gleicher Abstand, ohne Gruppe, eigene Autorschaft.
-          const nid = this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, group: undefined, author: this.app.me.name, text: '', x: o.x + o.w + 32 } as never);
+          const nid = this.app.board.action(() => this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, group: undefined, author: this.app.me.name, text: '', x: o.x + o.w + 32 } as never));
           this.app.state.select([nid]);
           this.app.startEdit(nid, true);
         }
@@ -114,7 +116,8 @@ export class Editor {
     const sel = getSelection();
     sel?.removeAllRanges();
     sel?.addRange(range);
-    this.app.board.undo.stopCapturing();
+    this.app.board.beginAction();
+    this.actionOpen = true;
     this.app.state.emit('selection');
   }
 
@@ -226,7 +229,10 @@ export class Editor {
       this.app.board.remove([id]);
       this.app.state.clearSelection();
     }
-    this.app.board.undo.stopCapturing();
+    if (this.actionOpen) {
+      this.actionOpen = false;
+      this.app.board.endAction();
+    }
     this.app.state.emit('selection');
   }
 

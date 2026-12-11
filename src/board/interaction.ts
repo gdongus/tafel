@@ -52,6 +52,8 @@ export class Interaction {
   private pendingRaf = 0;
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private lastClick = { t: 0, x: 0, y: 0 };
+  /** Die laufende Geste hat eine Benutzeraktion im Board begonnen (ein Undo-Schritt). */
+  private dragAction = false;
 
   constructor(private readonly app: App, private readonly el: HTMLElement) {
     el.addEventListener('pointerdown', e => this.down(e));
@@ -83,6 +85,12 @@ export class Interaction {
     addEventListener('blur', () => {
       this.space = false;
       this.updateCursor();
+      // Fensterwechsel mitten in einer Geste: Aktion sicher beenden statt offen zu lassen.
+      if (this.drag) {
+        this.cancelDrag();
+        this.app.interacting = false;
+        this.el.classList.remove('is-dragging');
+      }
     });
     app.renderer.overlayFn = (g, cam) => this.drawOverlay(g, cam);
     app.state.on('tool', () => {
@@ -122,6 +130,20 @@ export class Interaction {
       this.pending = null;
       f?.();
     });
+  }
+
+  /** Beginnt die Undo-Aktion dieser Geste (nur einmal pro Geste). */
+  private beginDragAction(): void {
+    if (this.dragAction) return;
+    this.dragAction = true;
+    this.app.board.beginAction();
+  }
+
+  /** Beendet die Undo-Aktion dieser Geste; danach ist die Geste ein Undo-Schritt. */
+  private endDragAction(): void {
+    if (!this.dragAction) return;
+    this.dragAction = false;
+    this.app.board.endAction();
   }
 
   private flush(): void {
@@ -174,19 +196,22 @@ export class Interaction {
       case 'select': return this.downSelect(e, s, w);
       case 'note': case 'text': case 'stamp': case 'comment': return this.placeAt(tool, w);
       case 'shape': case 'frame':
+        this.beginDragAction();
         this.drag = { kind: 'create', start: w, cur: w };
         return;
       case 'line': {
         const target = this.connectTarget(w);
+        this.beginDragAction();
         this.drag = { kind: 'line', from: target ? { id: target.id, x: w.x, y: w.y } : { x: w.x, y: w.y }, cur: w, target: null, moved: false };
         return;
       }
       case 'pen': case 'highlighter':
+        this.beginDragAction();
         this.drag = { kind: 'pen', points: [w.x, w.y] };
         app.renderer.requestRender();
         return;
       case 'eraser':
-        app.board.undo.stopCapturing();
+        this.beginDragAction();
         this.drag = { kind: 'erase', removed: new Set() };
         this.erase(w);
         return;
@@ -199,6 +224,7 @@ export class Interaction {
     const dot = this.dotAt(s);
     if (dot) {
       const o = app.board.get(dot.id)!;
+      this.beginDragAction();
       this.drag = { kind: 'line', from: { id: o.id, x: w.x, y: w.y, ...DOT_ANCHORS[dot.side] }, cur: w, target: null, moved: false };
       return;
     }
@@ -207,7 +233,7 @@ export class Interaction {
     if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
       const end = this.endpointAt(sel[0], s);
       if (end) {
-        app.board.undo.stopCapturing();
+        this.beginDragAction();
         this.drag = { kind: 'endpoint', id: sel[0].id, end, target: null };
         app.state.emit('drag');
         return;
@@ -216,7 +242,7 @@ export class Interaction {
     const handle = this.handleAt(s);
     if (handle) {
       const box = app.selectionBounds()!;
-      app.board.undo.stopCapturing();
+      this.beginDragAction();
       const orig = new Map(sel.map(o => [o.id, o]));
       const keepAspect = e.shiftKey || sel.some(o => o.type === 'note' || o.type === 'image' || o.type === 'stamp') || sel.length > 1;
       this.drag = { kind: 'resize', handle, box, orig, keepAspect };
@@ -238,6 +264,8 @@ export class Interaction {
       ids = [...app.state.selection];
       let objs = ids.map(id => app.board.get(id)!).filter(Boolean);
       if (objs.every(o => o.locked)) return;
+      // Die Geste beginnt hier: auch eine Alt-Kopie gehört zum selben Undo-Schritt wie das Ziehen.
+      this.beginDragAction();
       if (e.altKey) {
         const clones = cloneObjects(app, objs.filter(o => !o.locked), 0, 0);
         app.state.select(clones);
@@ -297,7 +325,7 @@ export class Interaction {
       .filter(o => !orig.has(o.id) && o.type !== 'line' && o.type !== 'pen' && o.type !== 'comment')
       .map(o => objBounds(o, id => app.board.get(id)))
       .filter(b => b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y);
-    app.board.undo.stopCapturing();
+    this.beginDragAction();
     this.drag = { kind: 'move', start: w, orig, moved: false, others, box };
   }
 
@@ -463,11 +491,13 @@ export class Interaction {
     this.pointers.delete(e.pointerId);
     const d = this.drag;
     if (!d) {
+      this.endDragAction();
       app.interacting = false;
       return;
     }
     if (d.kind === 'pinch') {
       if (this.pointers.size < 2) this.drag = null;
+      this.endDragAction();
       app.interacting = false;
       return;
     }
@@ -477,6 +507,7 @@ export class Interaction {
     app.interacting = false;
     this.guides = { v: [], h: [] };
     this.el.classList.remove('is-dragging');
+    try {
     switch (d.kind) {
       case 'pan':
         if (d.menu && !this.panMoved(d)) this.openMenuAt(this.local(e), w);
@@ -485,7 +516,6 @@ export class Interaction {
         break;
       case 'move':
         app.renderer.setLifted(d.orig.keys(), false);
-        app.board.undo.stopCapturing();
         if (!d.moved) {
           // Klick ohne Bewegung auf eine ausgewählte Gruppe wählt nur das Objekt (wie Doppelklick-Vorstufe).
           const now = performance.now();
@@ -494,13 +524,17 @@ export class Interaction {
           if (isDouble) this.dblclickAt(w);
         }
         break;
-      case 'resize': app.board.undo.stopCapturing(); break;
+      case 'resize': break;
       case 'create': this.finishCreate(d); break;
       case 'line': this.finishLine(d); break;
-      case 'endpoint': app.board.undo.stopCapturing(); break;
+      case 'endpoint': break;
       case 'pen': this.finishPen(d); break;
-      case 'erase': app.board.undo.stopCapturing(); break;
+      case 'erase': break;
       case 'marquee': break;
+    }
+    } finally {
+      // Auch bei Abbruch oder Fehlern endet die Geste als ein Undo-Schritt.
+      this.endDragAction();
     }
     this.updateCursor();
     this.updateHover(this.local(e), w);
@@ -534,9 +568,11 @@ export class Interaction {
 
   private cancelDrag(): void {
     clearTimeout(this.longPress);
+    this.flush();
     if (this.drag?.kind === 'move') app_unlift(this.app, this.drag);
     this.drag = null;
     this.guides = { v: [], h: [] };
+    this.endDragAction();
   }
 
   private startMomentum(samples: Array<{ t: number; x: number; y: number }>): void {
@@ -578,9 +614,7 @@ export class Interaction {
     if (tool === 'note') o = { ...o, x: w.x - NOTE_SIZE / 2, y: w.y - NOTE_SIZE / 2 };
     if (tool === 'stamp') o = { ...o, x: w.x - 32, y: w.y - 32 };
     if (tool === 'text') o = { ...o, y: w.y - 15 };
-    app.board.undo.stopCapturing();
-    const id = app.board.create(o);
-    app.board.undo.stopCapturing();
+    const id = app.board.action(() => app.board.create(o));
     if (tool === 'comment') {
       app.state.select([id]);
       if (!app.state.sticky) app.state.setTool('select');
@@ -597,13 +631,11 @@ export class Interaction {
     const r = normRect(d.start.x, d.start.y, d.cur.x, d.cur.y);
     const dragged = r.w * this.z > 8 && r.h * this.z > 8;
     const o = dragged ? { ...base, ...r } : { ...base, x: d.start.x - base.w / 2, y: d.start.y - base.h / 2 };
-    app.board.undo.stopCapturing();
     const id = app.board.create(o as NewObj);
     if (tool === 'frame') {
       // Frame unter vorhandene Objekte legen, die er umschließt.
       app.board.update(id, { z: app.board.minZ() - 1 });
     }
-    app.board.undo.stopCapturing();
     this.afterCreate(id, tool === 'shape');
   }
 
@@ -621,12 +653,10 @@ export class Interaction {
       from = { x: d.from.x, y: d.from.y };
       to = { x: d.from.x + 160, y: d.from.y };
     }
-    app.board.undo.stopCapturing();
     const id = app.board.create({
       type: 'line', x: 0, y: 0, w: 0, h: 0, from, to,
       style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
     });
-    app.board.undo.stopCapturing();
     app.state.select([id]);
     if (app.state.tool === 'line' && !app.state.sticky) app.state.setTool('select');
   }
@@ -643,9 +673,7 @@ export class Interaction {
       y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]);
     }
     const rel = pts.map((v, i) => Math.round((i % 2 ? v - y0 : v - x0) * 100) / 100);
-    app.board.undo.stopCapturing();
     app.board.create({ type: 'pen', x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0), points: rel, color: hl ? app.state.highlighterColor : app.state.penColor, width, highlighter: hl });
-    app.board.undo.stopCapturing();
   }
 
   private erase(w: { x: number; y: number }): void {
@@ -693,8 +721,7 @@ export class Interaction {
     }
     if (!hit) {
       // Doppelklick auf leere Fläche: Notiz anlegen (schnellster Weg zur ersten Idee)
-      const id = app.board.create({ ...defaults(app, 'note', w.x - NOTE_SIZE / 2, w.y - NOTE_SIZE / 2, app.me.name) } as NewObj);
-      app.board.undo.stopCapturing();
+      const id = app.board.action(() => app.board.create({ ...defaults(app, 'note', w.x - NOTE_SIZE / 2, w.y - NOTE_SIZE / 2, app.me.name) } as NewObj));
       this.afterCreate(id, true);
     }
   }

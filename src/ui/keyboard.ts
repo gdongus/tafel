@@ -118,7 +118,7 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
     e.clipboardData?.setData('text/plain', data);
     rememberClip(data);
     e.preventDefault();
-    deleteSelection(app);
+    app.board.action(() => deleteSelection(app));
   });
   document.addEventListener('paste', e => {
     if (isTyping(e.target) || document.querySelector('.dialog-backdrop')) return;
@@ -131,13 +131,13 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
       return;
     }
     const text = dt.getData('text/plain');
-    if (pasteText(app, text || null, at())) return;
+    if (app.board.action(() => pasteText(app, text || null, at()))) return;
     if (!text.trim()) return;
     // Fremder Text wird zu einem Textobjekt (mehrere Zeilen bleiben erhalten).
     const p = at();
     const lines = text.trim().split('\n');
     const o = defaults(app, 'text', p.x, p.y) as NewObj & { text: string; w: number; h: number };
-    const id = app.board.create({ ...o, text: text.trim(), w: Math.min(640, Math.max(160, Math.max(...lines.map(l => l.length)) * 11)), h: lines.length * 29 } as NewObj);
+    const id = app.board.action(() => app.board.create({ ...o, text: text.trim(), w: Math.min(640, Math.max(160, Math.max(...lines.map(l => l.length)) * 11)), h: lines.length * 29 } as NewObj));
     app.state.select([id]);
   });
 

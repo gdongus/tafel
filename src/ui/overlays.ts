@@ -48,18 +48,18 @@ function initPlusHandles(ctx: Ctx): void {
     const copy = { ...rest, x: o.x + dx * (o.w + gap), y: o.y + dy * (o.h + gap), text: '' } as NewObj & { votes?: string[]; group?: string };
     delete copy.votes;
     delete copy.group;
-    app.board.undo.stopCapturing();
     let nid = '';
-    app.board.transact(() => {
-      nid = app.board.create(copy);
-      if (o.type === 'shape') {
-        app.board.create({
-          type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: o.id, x: 0, y: 0 }, to: { id: nid, x: 0, y: 0 },
-          style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
-        } as Omit<Line, 'id' | 'z'>);
-      }
+    app.board.action(() => {
+      app.board.transact(() => {
+        nid = app.board.create(copy);
+        if (o.type === 'shape') {
+          app.board.create({
+            type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: o.id, x: 0, y: 0 }, to: { id: nid, x: 0, y: 0 },
+            style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+          } as Omit<Line, 'id' | 'z'>);
+        }
+      });
     });
-    app.board.undo.stopCapturing();
     app.state.select([nid]);
     app.startEdit(nid, true);
     // Neues Element sichtbar halten
@@ -252,6 +252,14 @@ function initMinimap(ctx: Ctx): void {
     return `rgba(${(color >> 16) & 255},${(color >> 8) & 255},${color & 255},${alpha})`;
   };
 
+  // Objektebene als Bild und Inhaltgrenzen: entstehen nur bei Board- oder Themewechsel.
+  // Die Kamera kopiert bei unverändertem Kartenausschnitt nur dieses Bild (kein Durchlauf).
+  let off: HTMLCanvasElement | null = null;
+  let offMap = { x: NaN, y: NaN, s: NaN };
+  let content: Rect | null = null;
+  let contentCached = false;
+  let rects: Array<{ x: number; y: number; w: number; h: number; fill: string; stroke: string | null }> = [];
+
   const draw = () => {
     raf = 0;
     if (!visible) return;
@@ -260,40 +268,66 @@ function initMinimap(ctx: Ctx): void {
       canvas.width = W * dpr;
       canvas.height = H * dpr;
     }
-    const g = canvas.getContext('2d')!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
     const c = app.cam;
     const view = { x: -c.x / c.z, y: -c.y / c.z, w: app.viewW / c.z, h: app.viewH / c.z };
-    const content = app.contentBounds();
+    if (!contentCached) {
+      content = app.contentBounds();
+      contentCached = true;
+      off = null;
+      const colors = new Map<string, string>();
+      const col = (name: string) => colors.get(name) ?? (colors.set(name, css(name)), colors.get(name)!);
+      rects = [];
+      for (const o of app.board.all()) {
+        if (o.type === 'line' || o.type === 'comment') continue;
+        if (o.type === 'frame') {
+          rects.push({ x: o.x, y: o.y, w: o.w, h: o.h, fill: col('--surface'), stroke: col('--border-strong') });
+          continue;
+        }
+        const fill = o.type === 'note' ? col(`--note-${o.color}`) : o.type === 'shape' && o.fill !== 'none' && o.fill !== 'white' ? col(`--note-${o.fill}`) : col('--text-faint');
+        rects.push({ x: o.x, y: o.y, w: o.w, h: o.h, fill, stroke: null });
+      }
+    }
     const all = union([view, ...(content ? [content] : [])])!;
     const pad = 8;
     const s = Math.min((W - pad * 2) / all.w, (H - pad * 2) / all.h);
     map = { x: pad - all.x * s + (W - pad * 2 - all.w * s) / 2, y: pad - all.y * s + (H - pad * 2 - all.h * s) / 2, s };
-    const tx = (x: number) => map.x + x * s, ty = (y: number) => map.y + y * s;
-    const colors = new Map<string, string>();
-    const col = (name: string) => colors.get(name) ?? (colors.set(name, css(name)), colors.get(name)!);
-    for (const o of app.board.all()) {
-      if (o.type === 'line' || o.type === 'comment') continue;
-      const w = Math.max(1, o.w * s), h = Math.max(1, o.h * s);
-      if (o.type === 'frame') {
-        g.fillStyle = col('--surface');
-        g.strokeStyle = col('--border-strong');
-        g.fillRect(tx(o.x), ty(o.y), w, h);
-        g.strokeRect(tx(o.x) + 0.5, ty(o.y) + 0.5, w, h);
-        continue;
+    // Ändert die Kamera den Kartenausschnitt, entsteht die Objektebene mit dem neuen
+    // Maßstab neu (gleiche Rechnung wie bisher); sonst wird nur das Bild kopiert.
+    if (!off || off.width !== W * dpr || off.height !== H * dpr || offMap.x !== map.x || offMap.y !== map.y || offMap.s !== map.s) {
+      off = document.createElement('canvas');
+      off.width = W * dpr;
+      off.height = H * dpr;
+      const og = off.getContext('2d')!;
+      og.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const tx = (x: number) => map.x + x * s, ty = (y: number) => map.y + y * s;
+      for (const r of rects) {
+        const w = Math.max(1, r.w * s), h = Math.max(1, r.h * s);
+        og.fillStyle = r.fill;
+        og.fillRect(tx(r.x), ty(r.y), w, h);
+        if (r.stroke) {
+          og.strokeStyle = r.stroke;
+          og.strokeRect(tx(r.x) + 0.5, ty(r.y) + 0.5, w, h);
+        }
       }
-      g.fillStyle = o.type === 'note' ? col(`--note-${o.color}`) : o.type === 'shape' && o.fill !== 'none' && o.fill !== 'white' ? col(`--note-${o.fill}`) : col('--text-faint');
-      g.fillRect(tx(o.x), ty(o.y), w, h);
+      offMap = { ...map };
     }
-    g.strokeStyle = col('--accent');
+    const g = canvas.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.drawImage(off, 0, 0, W, H);
+    const tx = (x: number) => map.x + x * s, ty = (y: number) => map.y + y * s;
+    g.strokeStyle = css('--accent');
     g.lineWidth = 1.5;
-    g.fillStyle = col('--accent-soft');
+    g.fillStyle = css('--accent-soft');
     g.fillRect(tx(view.x), ty(view.y), view.w * s, view.h * s);
     g.strokeRect(tx(view.x), ty(view.y), view.w * s, view.h * s);
   };
   const schedule = () => {
     if (visible && !raf) raf = requestAnimationFrame(draw);
+  };
+  const scheduleContent = () => {
+    contentCached = false;
+    schedule();
   };
   const setVisible = (v: boolean) => {
     visible = v;
@@ -321,8 +355,8 @@ function initMinimap(ctx: Ctx): void {
   });
   app.root.addEventListener('tafel:minimap', () => setVisible(!visible));
   app.onCam(schedule);
-  app.board.onChange(schedule);
-  app.theme.onChange(schedule);
+  app.board.onChange(scheduleContent);
+  app.theme.onChange(scheduleContent);
   let stored = false;
   try {
     stored = localStorage.getItem(KEY) === '1';

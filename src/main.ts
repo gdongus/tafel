@@ -86,7 +86,10 @@ async function main(): Promise<void> {
     actions: new Map(),
     run: id => {
       const a = ctx.actions.get(id);
-      if (a && (!a.enabled || a.enabled())) a.run();
+      // Jeder Befehl ist eine Benutzeraktion = ein Undo-Schritt, auch bei schnellen Folgen (< 500 ms).
+      // Nur der synchrone Teil: Ein asynchroner Befehl (z. B. eine abgebrochene Dateiauswahl) darf die
+      // Aktion nicht offen halten, sonst verschmölzen alle späteren Änderungen zu einem Schritt.
+      if (a && (!a.enabled || a.enabled())) board.action(() => void a.run());
     },
     // Ohne Persistenz (`?local`/Leistung) ist das Board nur für diese Sitzung gespeichert.
     persistState: () => store?.state() ?? 'session',

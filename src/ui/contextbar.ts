@@ -121,15 +121,15 @@ export class ContextBar {
 
   private patch(objs: Obj[], fn: (o: Obj) => Partial<Obj> | null): void {
     const { board } = this.ctx.app;
-    board.undo.stopCapturing();
-    board.transact(() => {
-      for (const o of objs) {
-        if (o.locked) continue;
-        const p = fn(o);
-        if (p) board.update(o.id, p);
-      }
+    board.action(() => {
+      board.transact(() => {
+        for (const o of objs) {
+          if (o.locked) continue;
+          const p = fn(o);
+          if (p) board.update(o.id, p);
+        }
+      });
     });
-    board.undo.stopCapturing();
   }
 
   private button(ic: string, tip: string, onClick: (b: HTMLButtonElement) => void, opts: { pressed?: boolean; kbd?: string; label?: string; cls?: string } = {}): HTMLButtonElement {
@@ -240,7 +240,7 @@ export class ContextBar {
         out.push(this.alignToggle(objs, first.align as TextAlign));
         const votes = objs.reduce((n, o) => n + ((o as { votes?: string[] }).votes?.length ?? 0), 0);
         const mine = objs.some(o => (o as { votes?: string[] }).votes?.includes(this.ctx.user.id));
-        const v = this.button('vote', mine ? 'Stimme zurücknehmen' : 'Abstimmen', () => toggleVote(app, this.ctx.user.id), { pressed: mine, cls: 'vote-btn' });
+        const v = this.button('vote', mine ? 'Stimme zurücknehmen' : 'Abstimmen', () => app.board.action(() => toggleVote(app, this.ctx.user.id)), { pressed: mine, cls: 'vote-btn' });
         if (votes) v.append(html(`<span class="vote-count">${votes}</span>`));
         out.push(v);
         break;

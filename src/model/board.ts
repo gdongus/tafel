@@ -36,6 +36,10 @@ export class Board {
   private readonly unpinned = new Set<string>();
   private pinScheduled = false;
   private readonly textTypes = new Map<string, Y.Text>();
+  /** Laufende Benutzeraktion (zählt Verschachtelung); 0 = keine Aktion. */
+  private actionDepth = 0;
+  /** Ursprüngliche Zusammenfassungszeit des Undo-Managers (500 ms), wird bei Aktionen aufgehoben. */
+  private actionTimeout = 500;
 
   constructor(doc: Y.Doc = new Y.Doc()) {
     this.doc = doc;
@@ -176,6 +180,46 @@ export class Board {
     let m = 0;
     for (const o of this.cache.values()) if (o.z < m) m = o.z;
     return m;
+  }
+
+  /**
+   * Beginnt eine Benutzeraktion: alles bis zum passenden `endAction()` ist ein
+   * Undo-Schritt, unabhängig von Pausen. Verschachtelung ist erlaubt (Zähler);
+   * jedes `beginAction()` trennt zugleich die vorherigen Änderungen ab, sodass
+   * eine beginnende Sitzung (z. B. Textbearbeitung) nicht mit dem Vorherigen
+   * verschmilzt. Am Ende wird die ursprüngliche Zusammenfassungszeit wiederhergestellt.
+   */
+  beginAction(): void {
+    if (this.actionDepth === 0) {
+      this.actionTimeout = this.undo.captureTimeout;
+      this.undo.captureTimeout = Infinity;
+    }
+    this.actionDepth++;
+    this.undo.stopCapturing();
+  }
+
+  /** Beendet eine mit `beginAction()` begonnene Benutzeraktion (ohne Gegenstück wirkungslos). */
+  endAction(): void {
+    if (this.actionDepth === 0) return;
+    this.actionDepth--;
+    if (this.actionDepth === 0) {
+      this.undo.captureTimeout = this.actionTimeout;
+      this.undo.stopCapturing();
+    }
+  }
+
+  /** Führt `fn` als eine Benutzeraktion aus; bei einem Promise erst bis zu dessen Ende. */
+  action<T>(fn: () => T): T {
+    this.beginAction();
+    try {
+      const result = fn();
+      if (result instanceof Promise) return result.finally(() => this.endAction()) as T;
+      this.endAction();
+      return result;
+    } catch (e) {
+      this.endAction();
+      throw e;
+    }
   }
 
   /** Führt Änderungen als eine Einheit aus (ein Schritt im Rückgängig-Verlauf). */

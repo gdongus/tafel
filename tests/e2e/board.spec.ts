@@ -344,6 +344,76 @@ test.describe('Board_When_placing_notes_and_templates', () => {
   });
 });
 
+test.describe('Board_When_undoing_user_actions', () => {
+  test('then_one_undo_reverts_a_whole_editing_session_after_a_pause', async ({ page }) => {
+    await open(page);
+    await page.mouse.dblclick(500, 400);
+    await page.keyboard.type('Hallo');
+    // Länger als Yjs' Zusammenfassungsfenster (500 ms) pausieren: die Sitzung bleibt ein Schritt.
+    await page.waitForTimeout(700);
+    await page.keyboard.type(' Welt');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.text).toBe('Hallo Welt');
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.text).toBe('');
+  });
+
+  test('then_two_quick_commands_are_two_undo_steps', async ({ page }) => {
+    await open(page);
+    const id = await page.evaluate(() => {
+      type T = {
+        board: { create(o: object): string; undo: { clear(): void } };
+        app: { state: { select(ids: string[]): void } };
+      };
+      const t = (window as unknown as { tafel: T }).tafel;
+      const nid = t.board.create({ type: 'text', x: 200, y: 200, w: 260, h: 30, text: 'Fett', fontSize: 22, bold: false, color: 'dark', align: 'left' });
+      t.board.undo.clear();
+      t.app.state.select([nid]);
+      return nid;
+    });
+    const bold = async () => ((await objects(page)).find(o => o.id === id)?.bold as boolean | undefined);
+    await page.keyboard.press(`${mod}+b`);
+    await expect.poll(bold).toBe(true);
+    await page.keyboard.press(`${mod}+b`);
+    await expect.poll(bold).toBe(false);
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(bold).toBe(true);
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(bold).toBe(false);
+  });
+
+  test('then_one_undo_reverts_a_slow_drag', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Langsam');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x + 60, c.y + 30);
+    await page.waitForTimeout(650);
+    await page.mouse.move(c.x + 140, c.y + 70);
+    await page.waitForTimeout(650);
+    await page.mouse.move(c.x + 220, c.y + 110);
+    await page.mouse.up();
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.x).not.toBe(n.x);
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.x).toBe(n.x);
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.y).toBe(n.y);
+  });
+
+  test('then_a_series_of_arrow_keys_is_one_undo_step', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Pfeile');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.x).toBe(n.x + 3);
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(async () => (await byType(page, 'note'))[0]?.x).toBe(n.x);
+  });
+});
+
 test.describe('Board_When_using_helpers', () => {
   test('then_a_template_from_the_empty_board_inserts_frames_and_notes', async ({ page }) => {
     await open(page);

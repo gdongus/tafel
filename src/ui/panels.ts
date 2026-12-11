@@ -108,8 +108,7 @@ export function openCanvasMenu(ctx: Ctx, at: { x: number; y: number }, w: { x: n
     const note = item('Notiz hier einfügen', 'note', 'N');
     note.onclick = () => {
       closePopover();
-      const id = app.board.create(defaults(app, 'note', w.x - NOTE_SIZE / 2, w.y - NOTE_SIZE / 2, app.me.name) as NewObj);
-      app.board.undo.stopCapturing();
+      const id = app.board.action(() => app.board.create(defaults(app, 'note', w.x - NOTE_SIZE / 2, w.y - NOTE_SIZE / 2, app.me.name) as NewObj));
       app.state.select([id]);
       app.startEdit(id, true);
     };

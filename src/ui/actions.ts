@@ -139,7 +139,6 @@ export function registerActions(ctx: Ctx): void {
     run: () => {
       const c = app.viewCenter();
       const id = app.board.create(cmd.defaults(app, 'note', c.x - cmd.NOTE_SIZE / 2, c.y - cmd.NOTE_SIZE / 2, app.me.name));
-      app.board.undo.stopCapturing();
       app.state.select([id]);
       app.startEdit(id, true);
     },

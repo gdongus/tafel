@@ -234,18 +234,20 @@ export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src:
 }
 
 export async function insertImages(app: App, files: Blob[], at: { x: number; y: number }): Promise<string[]> {
-  const ids: string[] = [];
-  let offset = 0;
-  for (const f of files) {
-    if (!f.type.startsWith('image/')) continue;
-    const { src, w, h } = await imageToDataUrl(f);
-    const scale = Math.min(1, 480 / Math.max(w, h));
-    const ww = w * scale, hh = h * scale;
-    ids.push(app.board.create({ type: 'image', x: at.x - ww / 2 + offset, y: at.y - hh / 2 + offset, w: ww, h: hh, src }));
-    offset += 24;
-  }
-  if (ids.length) app.state.select(ids);
-  return ids;
+  return app.board.action(async () => {
+    const ids: string[] = [];
+    let offset = 0;
+    for (const f of files) {
+      if (!f.type.startsWith('image/')) continue;
+      const { src, w, h } = await imageToDataUrl(f);
+      const scale = Math.min(1, 480 / Math.max(w, h));
+      const ww = w * scale, hh = h * scale;
+      ids.push(app.board.create({ type: 'image', x: at.x - ww / 2 + offset, y: at.y - hh / 2 + offset, w: ww, h: hh, src }));
+      offset += 24;
+    }
+    if (ids.length) app.state.select(ids);
+    return ids;
+  });
 }
 
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {

@@ -66,6 +66,84 @@ describe('Board_When_editing', () => {
     expect(a.get(id)!.x).toBe(b.get(id)!.x);
   });
 
+  it('then_changes_inside_one_action_form_one_undo_step_even_after_a_long_pause', async () => {
+    const b = new Board();
+    const id = b.create(note());
+    b.undo.clear();
+    b.beginAction();
+    b.update(id, { x: 10 });
+    await new Promise(r => setTimeout(r, 600));
+    b.update(id, { x: 20 });
+    b.endAction();
+    expect(b.undo.captureTimeout).toBe(500);
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(0);
+  });
+
+  it('then_two_separate_actions_are_two_undo_steps_even_when_fast', () => {
+    const b = new Board();
+    const id = b.create(note());
+    b.undo.clear();
+    b.action(() => b.update(id, { x: 10 }));
+    b.action(() => b.update(id, { x: 20 }));
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(10);
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(0);
+  });
+
+  it('then_a_nested_action_starts_its_own_undo_step_and_only_the_outer_end_restores_the_timeout', () => {
+    const b = new Board();
+    const id = b.create(note());
+    b.undo.clear();
+    b.beginAction();
+    b.update(id, { x: 10 });
+    b.beginAction();
+    b.update(id, { x: 20 });
+    b.endAction();
+    expect(b.undo.captureTimeout).toBe(Infinity);
+    b.update(id, { x: 30 });
+    b.endAction();
+    expect(b.undo.captureTimeout).toBe(500);
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(10);
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(0);
+  });
+
+  it('then_action_returns_the_result_and_ends_the_action_when_the_function_throws', () => {
+    const b = new Board();
+    const id = b.create(note());
+    b.undo.clear();
+    expect(b.action(() => 42)).toBe(42);
+    expect(() =>
+      b.action(() => {
+        b.update(id, { x: 10 });
+        throw new Error('Abbruch');
+      }),
+    ).toThrow('Abbruch');
+    expect(b.undo.captureTimeout).toBe(500);
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(0);
+    // Enden ohne begonnenes Gegenstück ist ein ungefährliches No-op.
+    b.endAction();
+    expect(b.undo.captureTimeout).toBe(500);
+  });
+
+  it('then_an_async_action_stays_open_until_its_promise_settles', async () => {
+    const b = new Board();
+    const id = b.create(note());
+    b.undo.clear();
+    await b.action(async () => {
+      b.update(id, { x: 10 });
+      await new Promise(r => setTimeout(r, 600));
+      b.update(id, { x: 20 });
+    });
+    expect(b.undo.captureTimeout).toBe(500);
+    b.undo.undo();
+    expect(b.get(id)!.x).toBe(0);
+  });
+
   it('then_meta_changes_are_not_part_of_undo', () => {
     const b = new Board();
     b.setMeta('name', 'Retro');

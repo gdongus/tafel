@@ -113,20 +113,20 @@ export function insertTemplate(app: App, t: Template): string[] {
   }
   const dx = c.x - (x0 + x1) / 2, dy = c.y - (y0 + y1) / 2;
   const ids: string[] = [];
-  app.board.undo.stopCapturing();
-  app.board.transact(() => {
-    let z = app.board.minZ() - objs.length;
-    for (const o of objs) {
-      const isFrame = o.type === 'frame';
-      ids.push(app.board.create({ ...o, x: o.x + dx, y: o.y + dy, ...(isFrame ? { z: z++ } : {}) } as NewObj));
-    }
-    if (t.id === 'flow') {
-      for (let i = 0; i + 1 < ids.length; i++) {
-        ids.push(app.board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: ids[i], x: 0, y: 0 }, to: { id: ids[i + 1], x: 0, y: 0 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 }));
+  app.board.action(() => {
+    app.board.transact(() => {
+      let z = app.board.minZ() - objs.length;
+      for (const o of objs) {
+        const isFrame = o.type === 'frame';
+        ids.push(app.board.create({ ...o, x: o.x + dx, y: o.y + dy, ...(isFrame ? { z: z++ } : {}) } as NewObj));
       }
-    }
+      if (t.id === 'flow') {
+        for (let i = 0; i + 1 < ids.length; i++) {
+          ids.push(app.board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: ids[i], x: 0, y: 0 }, to: { id: ids[i + 1], x: 0, y: 0 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 }));
+        }
+      }
+    });
   });
-  app.board.undo.stopCapturing();
   app.zoomToRect({ x: x0 + dx - 40, y: y0 + dy - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true, 1);
   return ids;
 }
