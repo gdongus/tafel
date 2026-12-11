@@ -30,9 +30,10 @@ async function main(): Promise<void> {
   initThemeMode();
   const params = new URLSearchParams(location.search);
   const perfN = Number(params.get('perf') || 0);
-  // Für Tests und Messungen: ?sig= (leer = kein Vermittlungsdienst), ?local = ohne Speicherung
-  const sigParam = params.get('sig');
-  const signaling = sigParam === null ? loadSignaling() : sigParam.split(',').filter(Boolean);
+  // Nur das leere ?sig= (Tests und Messungen) schaltet den Vermittlungsdienst ab; jeder
+  // andere Wert wird ignoriert, damit ein fremder Link keinen Dienst setzen kann. ?local = ohne Speicherung
+  const sigEmpty = params.get('sig') === '';
+  const signaling = sigEmpty ? [] : loadSignaling();
   const ephemeral = perfN > 0 || params.has('local');
 
   const embedded = readEmbedded();
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
   const fromFile = !session && embedded?.session ? embedded.session : null;
   if (!session) session = fromFile ?? newSession();
   // Fremder Link auf ein hier unbekanntes Board? Vor rememberBoard() feststellen.
-  const askShared = !!hashSession && !fromFile && sigParam === null && !ephemeral && !isLive(session.boardId) && !recentBoards().some(r => r.boardId === session.boardId);
+  const askShared = !!hashSession && !fromFile && !sigEmpty && !ephemeral && !isLive(session.boardId) && !recentBoards().some(r => r.boardId === session.boardId);
   history.replaceState(null, '', location.pathname + location.search + formatHash(session));
 
   const doc = new Y.Doc();
@@ -74,7 +75,7 @@ async function main(): Promise<void> {
   new Interaction(app, boardEl);
   new Editor(app, layer);
 
-  const collab = new Collab(doc, session, user, signaling, sigParam !== null || isLive(session.boardId));
+  const collab = new Collab(doc, session, user, signaling, sigEmpty || isLive(session.boardId));
   const ctx: Ctx = {
     app, collab, session, user, root, layer,
     actions: new Map(),
@@ -154,7 +155,7 @@ async function main(): Promise<void> {
   }
   renderer.renderNow();
 
-  if (!ephemeral || sigParam !== null) collab.connect();
+  if (!ephemeral || sigEmpty) collab.connect();
   if (askShared) openSharedBoard(ctx);
   if (fromFile) toast('Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert');
 

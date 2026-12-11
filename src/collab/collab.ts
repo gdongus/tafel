@@ -59,6 +59,9 @@ export class Collab {
   readonly awareness: Awareness;
   provider: WebrtcProvider | null = null;
   readonly manual = new Set<ManualPeer>();
+  /** Schlüssel des abgebauten Providers: sein Raum wird erst nach dessen Abklingen gelöscht. */
+  private roomKey: PromiseLike<CryptoKey | null> | null = null;
+  private connectGen = 0;
   private readonly listeners = new Set<() => void>();
   private cursorTimer = 0;
   private pendingCursor: { x: number; y: number } | null | undefined;
@@ -75,25 +78,49 @@ export class Collab {
 
   connect(): void {
     if (this.provider) return;
-    try {
-      this.provider = new WebrtcProvider(`tafel-${this.session.boardId}`, this.doc, {
-        signaling: this.live ? this.signaling : [],
-        password: this.session.key,
-        awareness: this.awareness,
-        maxConns: 24,
-        peerOpts: { config: { iceServers: ICE } },
-      });
-      this.provider.on('status', () => this.emit());
-      this.provider.on('peers', () => this.emit());
-    } catch (e) {
-      console.warn('WebRTC nicht verfügbar', e);
-    }
-    this.emit();
+    const gen = ++this.connectGen;
+    const create = () => {
+      if (this.provider || gen !== this.connectGen) return;
+      try {
+        this.provider = new WebrtcProvider(`tafel-${this.session.boardId}`, this.doc, {
+          signaling: this.live ? this.signaling : [],
+          password: this.session.key,
+          awareness: this.awareness,
+          maxConns: 24,
+          peerOpts: { config: { iceServers: ICE } },
+        });
+        this.provider.on('status', () => this.emit());
+        this.provider.on('peers', () => this.emit());
+      } catch (e) {
+        console.warn('WebRTC nicht verfügbar', e);
+      }
+      this.emit();
+    };
+    // y-webrtc löscht den Raum erst, wenn der alte Schlüssel abgeklungen ist;
+    // der neue Provider darf denselben Raum erst danach öffnen.
+    if (this.roomKey) this.roomKey.then(create, create);
+    else create();
   }
 
   disconnect(): void {
-    this.provider?.destroy();
+    this.connectGen++;
+    const p = this.provider;
     this.provider = null;
+    if (p) {
+      // disconnect() entfernt den Provider erst aus der Signaling-Verbindung und
+      // schließt sie; destroy() allein ließe die Websocket mit Wiederholungen offen.
+      try {
+        p.disconnect();
+      } catch {
+        /* schon abgebaut */
+      }
+      try {
+        p.destroy();
+      } catch {
+        /* schon abgebaut */
+      }
+      this.roomKey = p.key;
+    }
     this.emit();
   }
 
@@ -111,6 +138,10 @@ export class Collab {
       else localStorage.removeItem(liveKey(this.session.boardId));
     } catch {
       /* privates Fenster: gilt nur für diese Sitzung */
+    }
+    if (!on) {
+      for (const p of [...this.manual]) p.close();
+      this.manual.clear();
     }
     this.disconnect();
     this.connect();

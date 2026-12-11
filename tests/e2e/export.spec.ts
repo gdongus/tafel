@@ -126,3 +126,75 @@ test.describe('Export_When_saving_a_small_board', () => {
     expect(bytes.length).toBeLessThan(327680);
   });
 });
+
+/** Farbwerte an relativen Bildpunkten (0..1) eines heruntergeladenen PNGs. */
+async function samplePng(
+  page: import('@playwright/test').Page,
+  bytes: Buffer,
+  points: Array<[number, number]>,
+): Promise<number[][]> {
+  return page.evaluate(async ([b64, pts]) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + (b64 as string);
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    return (pts as Array<[number, number]>).map(([fx, fy]) => {
+      const d = g.getImageData(Math.min(img.width - 1, Math.floor(fx * img.width)), Math.min(img.height - 1, Math.floor(fy * img.height)), 1, 1).data;
+      return [d[0], d[1], d[2]];
+    });
+  }, [bytes.toString('base64'), points] as unknown as [string, Array<[number, number]>]);
+}
+
+const isPink = (rgb: number[]) => rgb[1] < 220 && rgb[0] > rgb[1] + 20;
+
+test.describe('Export_When_saving_the_selection', () => {
+  test('then_only_the_selected_objects_are_in_the_image', async ({ page }) => {
+    await open(page);
+    const ids = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      const mk = (x: number, color: string, text: string) =>
+        t.board.create({ type: 'note', x, y: 0, w: 200, h: 160, color, text, fontSize: 16, align: 'center' });
+      return [mk(0, 'yellow', 'Links'), mk(300, 'pink', 'Mitte'), mk(600, 'yellow', 'Rechts')];
+    });
+    await page.evaluate(sel => (window as unknown as { tafel: { app: { state: { select(ids: string[]): void } } } }).tafel.app.state.select(sel), [ids[0], ids[2]]);
+    const dl = await exportAs(page, 'PNG', 'Auswahl');
+    const bytes = readFileSync((await dl.path())!);
+    const mid = await samplePng(page, bytes, [
+      [0.42, 0.5],
+      [0.46, 0.5],
+      [0.5, 0.5],
+      [0.54, 0.5],
+      [0.58, 0.5],
+    ]);
+    expect(mid.some(isPink), `Mitte=${JSON.stringify(mid)}`).toBe(false);
+    const sides = await samplePng(page, bytes, [
+      [0.15, 0.5],
+      [0.85, 0.5],
+    ]);
+    // Beide gelben Notizen sind da (helles Gelb: viel Rot/Gruenanteil, wenig Blau).
+    for (const rgb of sides) expect(rgb[0] > 200 && rgb[2] < 210, `Seite=${JSON.stringify(sides)}`).toBe(true);
+  });
+
+  test('then_a_selected_frames_contents_are_in_the_image', async ({ page }) => {
+    await open(page);
+    const frameId = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      const frame = t.board.create({ type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', fill: 'white' });
+      t.board.create({ type: 'note', x: 100, y: 100, w: 200, h: 160, color: 'pink', text: 'Drin', fontSize: 16, align: 'center' });
+      return frame;
+    });
+    await page.evaluate(id => (window as unknown as { tafel: { app: { state: { select(ids: string[]): void } } } }).tafel.app.state.select([id]), frameId);
+    const dl = await exportAs(page, 'PNG', 'Auswahl');
+    const bytes = readFileSync((await dl.path())!);
+    const center = await samplePng(page, bytes, [
+      [0.42, 0.45],
+      [0.5, 0.5],
+      [0.58, 0.55],
+    ]);
+    expect(center.some(isPink), `Mitte=${JSON.stringify(center)}`).toBe(true);
+  });
+});

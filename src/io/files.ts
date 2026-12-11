@@ -102,8 +102,33 @@ export function exportHtml(app: App, session: Session | null): void {
 
 const MAX_PX = 4096;
 
+/**
+ * Objekte eines Auswahl-Exports: die Auswahl selbst, dazu der Inhalt gewählter Frames
+ * (dieselbe Regel wie beim Verschieben eines Frames: vollständig darin enthalten,
+ * außer Linien und gesperrten Objekten) und Linien, deren beide Enden in der
+ * so erweiterten Menge liegen.
+ */
+export function exportSelectionIds(app: App): Set<string> {
+  const ids = new Set<string>();
+  const sel = app.selected();
+  for (const o of sel) ids.add(o.id);
+  for (const f of sel) {
+    if (f.type !== 'frame') continue;
+    for (const o of app.board.all()) {
+      if (ids.has(o.id) || o.locked || o.type === 'line') continue;
+      const b = objBounds(o, id => app.board.get(id));
+      if (b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h) ids.add(o.id);
+    }
+  }
+  for (const o of app.board.all()) {
+    if (o.type === 'line' && !ids.has(o.id) && o.from.id && o.to.id && ids.has(o.from.id) && ids.has(o.to.id)) ids.add(o.id);
+  }
+  return ids;
+}
+
 export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
-  const objs = scope === 'selection' && app.state.selection.size ? app.selected() : app.board.all();
+  const only = selectionFor(app, scope);
+  const objs = only ? app.board.all().filter(o => only.has(o.id)) : app.board.all();
   const b = union(objs.map(o => objBounds(o, id => app.board.get(id))));
   if (!b) return null;
   const pad = 32;
@@ -112,9 +137,13 @@ export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
   return { x: b.x - pad, y: b.y - pad - top, w: b.w + pad * 2, h: b.h + pad * 2 + top };
 }
 
-function renderArea(app: App, area: Rect, scale: number, background: boolean): HTMLCanvasElement {
+function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null): HTMLCanvasElement {
   const s = Math.min(scale, MAX_PX / area.w, MAX_PX / area.h);
-  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null);
+  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null, onlyIds);
+}
+
+function selectionFor(app: App, scope: 'all' | 'selection'): Set<string> | null {
+  return scope === 'selection' && app.state.selection.size ? exportSelectionIds(app) : null;
 }
 
 function toBlob(c: HTMLCanvasElement, type: string, q?: number): Promise<Blob> {
@@ -124,7 +153,7 @@ function toBlob(c: HTMLCanvasElement, type: string, q?: number): Promise<Blob> {
 export async function exportImage(app: App, format: 'png' | 'jpeg', scope: 'all' | 'selection', scale = 2, transparent = false): Promise<boolean> {
   const area = exportArea(app, scope);
   if (!area) return false;
-  const canvas = renderArea(app, area, scale, format === 'jpeg' || !transparent);
+  const canvas = renderArea(app, area, scale, format === 'jpeg' || !transparent, selectionFor(app, scope));
   const blob = await toBlob(canvas, `image/${format}`, 0.92);
   download(blob, `${safeName(boardName(app))}.${format === 'jpeg' ? 'jpg' : 'png'}`);
   return true;
@@ -141,9 +170,10 @@ export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames')
     if (a) areas.push(a);
   }
   if (!areas.length) return 0;
+  const onlyIds = scope === 'frames' ? null : selectionFor(app, scope === 'selection' ? 'selection' : 'all');
   const pages: PdfPage[] = [];
   for (const area of areas) {
-    const canvas = renderArea(app, area, 2, true);
+    const canvas = renderArea(app, area, 2, true, onlyIds);
     const jpeg = new Uint8Array(await (await toBlob(canvas, 'image/jpeg', 0.9)).arrayBuffer());
     // Querformat A4 (842 × 595 pt) oder Hochformat je nach Ausschnitt
     const landscape = canvas.width >= canvas.height;

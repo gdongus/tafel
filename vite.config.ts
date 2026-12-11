@@ -5,6 +5,20 @@ import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { decode, encode } from './src/boot/base122.ts';
 
+/**
+ * Content-Security-Policy nur im Build (der Dev-Server braucht 'self' und HMR): Bilder nur aus der Datei selbst
+ * (data:/blob:), Netz nur zum Vermittlungsdienst (ws:/wss:). 'unsafe-eval' braucht PixiJS (Shader-Synchronisierung);
+ * der Polyfill pixi.js/unsafe-eval kostet rund 4 kB.
+ */
+function csp(): Plugin {
+  const policy = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; connect-src ws: wss:; base-uri 'none'; form-action 'none'";
+  return {
+    name: 'tafel-csp',
+    apply: 'build',
+    transformIndexHtml: html => html.replace('<meta name="color-scheme" content="light dark">', m => `${m}\n<meta http-equiv="Content-Security-Policy" content="${policy}">`),
+  };
+}
+
 /** Setzt src/styles/theme.css lesbar und unminifiziert in den <style id="theme">-Block. */
 function themeBlock(): Plugin {
   return {
@@ -183,7 +197,7 @@ function compressApp(): Plugin {
 // Vite dient nur als Packer: alles landet in einer einzigen dist/index.html.
 export default defineConfig({
   base: './',
-  plugins: [pixiWebglOnly(), themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice(), compressApp()],
+  plugins: [pixiWebglOnly(), csp(), themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice(), compressApp()],
   build: {
     target: 'es2022',
     cssCodeSplit: false,

@@ -48,7 +48,8 @@ function anchorOf(ctx: Ctx, sel: string): HTMLElement | { x: number; y: number }
   return ctx.root.querySelector<HTMLElement>(sel) ?? { x: innerWidth / 2, y: 80 };
 }
 
-async function copyText(text: string): Promise<void> {
+/** Kopiert Text; Rückgabe, ob es geklappt hat (die Aufrufer verlassen sich darauf). */
+async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -56,10 +57,20 @@ async function copyText(text: string): Promise<void> {
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand('copy');
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
     ta.remove();
+    if (!ok) {
+      toast('Kopieren nicht möglich');
+      return false;
+    }
   }
   toast('Kopiert');
+  return true;
 }
 
 function seg(options: Array<[string, string]>, value: string, onChange: (v: string) => void): HTMLElement {
@@ -405,8 +416,8 @@ export function openShare(ctx: Ctx, anchor?: HTMLElement): void {
     collab.setLive(!collab.live);
     updatePeers();
   };
-  el.querySelector<HTMLButtonElement>('[data-copy]')!.onclick = () => {
-    void copyText(local ? roomCode(session) : link);
+  el.querySelector<HTMLButtonElement>('[data-copy]')!.onclick = async () => {
+    if (!(await copyText(local ? roomCode(session) : link))) return;
     if (!collab.live) {
       collab.setLive(true);
       toast('Live-Zusammenarbeit ist an');

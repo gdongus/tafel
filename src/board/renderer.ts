@@ -637,6 +637,11 @@ export class Renderer {
   }
 
   private drawImage(n: Node, o: ImageObj): void {
+    // Nur eigene Bilder laden (Data-URL aus dem Einfügen oder Blob der Seite selbst).
+    if (!o.src.startsWith('data:image/') && !o.src.startsWith('blob:')) {
+      n.c.addChild(new Graphics().rect(0, 0, o.w, o.h).fill(this.theme.rgba('--surface-hover')));
+      return;
+    }
     let tex = this.images.get(o.id);
     if (!tex || (tex as Texture & { _src?: number })._src !== o.src.length) {
       const img = new Image();
@@ -719,8 +724,8 @@ export class Renderer {
     return this.nodes.size;
   }
 
-  /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). */
-  exportCanvas(area: Rect, scale: number, background: string | null): HTMLCanvasElement {
+  /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). `onlyIds` begrenzt auf diese Objekte (Auswahl-Export). */
+  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null): HTMLCanvasElement {
     const prev = { ...this.cam };
     const prevGrid = this.grid.visible;
     this.grid.visible = false;
@@ -730,7 +735,7 @@ export class Renderer {
     const saveHidden = new Set(this.hidden);
     this.hidden.clear();
     for (const n of this.nodes.values()) {
-      n.c.visible = intersects(n.bounds, area);
+      n.c.visible = intersects(n.bounds, area) && (!onlyIds || onlyIds.has(n.id));
       if (n.counterScale) n.counterScale.scale.set(1 / scale);
       if (n.text) {
         n.text.visible = true;
