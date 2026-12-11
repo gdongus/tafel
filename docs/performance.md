@@ -57,7 +57,7 @@ Profil (Runde 3): Den größten Anteil hat in dieser Umgebung das Zurücklesen d
 - **Textauflösung passend zum Zoom**, nach dem Zoomen schrittweise nachgeschärft (höchstens 24 Texte pro Bild); neue Texte werden gestaffelt erstmals gerastert (höchstens 32 pro Bild).
 - **Schneller Weg beim Verschieben:** Ändert sich nur die Position, wird nichts neu gezeichnet; Linien werden über einen Rückwärtsindex nur dann neu berechnet, wenn ihre Endpunkte sich bewegen.
 - **Geteilte Ressourcen:** Notizen gleicher Größe und Farbe teilen sich eine Geometrie, gleiche Schriftstile ein Stilobjekt; Schatten sind eine 9-Slice-Textur.
-- **Kantenglättung (MSAA) nur auf Displays unter 2× Pixeldichte**; auf Retina-Displays sind Kanten ohne sie fein genug, das spart Füllrate.
+- **Kantenglättung (MSAA) ist immer an.** Anfangs war sie auf Displays ab 2× Pixeldichte abgeschaltet, um Füllrate zu sparen; Safari auf dem iPhone ließ dann dünne Konturen weg (2026-12-11). `?aa=0` schaltet sie für Vergleichsmessungen ab.
 - **Modelländerungen höchstens einmal pro Bild** beim Ziehen und Zeichnen; Cursor-Updates an andere höchstens 25-mal pro Sekunde.
 - **Letzte Ansicht pro Board** wird beim Öffnen wiederhergestellt.
 

@@ -85,24 +85,97 @@ export function edgePoint(r: Rect, tx: number, ty: number, ellipse = false): { x
 
 const GAP = 6;
 
-/** Löst die Endpunkte einer Linie auf (gebundene Endpunkte folgen ihrem Objekt). */
+export interface Anchor {
+  ax: number;
+  ay: number;
+}
+
+const round4 = (v: number) => Math.round(v * 10000) / 10000;
+
+function toAnchor(o: Rect, p: { x: number; y: number }): Anchor {
+  return { ax: round4(o.w ? clamp((p.x - o.x) / o.w, 0, 1) : 0.5), ay: round4(o.h ? clamp((p.y - o.y) / o.h, 0, 1) : 0.5) };
+}
+
+const isEllipse = (o: Obj) => o.type === 'shape' && o.kind === 'ellipse';
+
+/** Seitenmitte des Objekts, die zum Punkt `toward` zeigt. */
+export function sideAnchor(o: Rect, toward: { x: number; y: number }): Anchor {
+  const c = center(o);
+  const dx = (toward.x - c.x) / (o.w || 1), dy = (toward.y - c.y) / (o.h || 1);
+  if (Math.abs(dx) >= Math.abs(dy)) return { ax: dx >= 0 ? 1 : 0, ay: 0.5 };
+  return { ax: 0.5, ay: dy >= 0 ? 1 : 0 };
+}
+
+/** Punkt am Rand, wenn `p` höchstens `tol` vom Rand entfernt ist; nahe einer Seitenmitte rastet er dort ein. */
+export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): Anchor | null {
+  let q: { x: number; y: number };
+  if (isEllipse(o)) q = edgePoint(o, p.x, p.y, true);
+  else {
+    const x1 = o.x + o.w, y1 = o.y + o.h;
+    if (p.x > o.x && p.x < x1 && p.y > o.y && p.y < y1) {
+      const d = [p.x - o.x, x1 - p.x, p.y - o.y, y1 - p.y];
+      const m = Math.min(...d);
+      q = m === d[0] ? { x: o.x, y: p.y } : m === d[1] ? { x: x1, y: p.y } : m === d[2] ? { x: p.x, y: o.y } : { x: p.x, y: y1 };
+    } else q = { x: clamp(p.x, o.x, x1), y: clamp(p.y, o.y, y1) };
+  }
+  if (Math.hypot(p.x - q.x, p.y - q.y) > tol) return null;
+  const c = center(o);
+  for (const m of [{ x: c.x, y: o.y }, { x: o.x + o.w, y: c.y }, { x: c.x, y: o.y + o.h }, { x: o.x, y: c.y }]) {
+    if (Math.hypot(q.x - m.x, q.y - m.y) <= tol) return toAnchor(o, m);
+  }
+  return toAnchor(o, q);
+}
+
+/** Anker für einen Endpunkt: genau am Rand, wenn dort losgelassen, sonst die Seitenmitte zum Gegenüber. */
+export function anchorFor(o: Obj, p: { x: number; y: number }, toward: { x: number; y: number }, tol: number): Anchor {
+  return edgeAnchor(o, p, tol) ?? sideAnchor(o, toward);
+}
+
+const anchorPoint = (o: Rect, e: Anchor) => ({ x: o.x + e.ax * o.w, y: o.y + e.ay * o.h });
+
+/** Löst die Endpunkte einer Linie auf. Gebundene Endpunkte mit Anker bleiben an ihrem Punkt des Objekts;
+ *  ältere ohne Anker zeigen zum Gegenüber. */
 export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
   const target = (e: Endpoint) => {
     const o = e.id ? get(e.id) : undefined;
-    return o ? center(o) : { x: e.x, y: e.y };
+    if (!o) return { x: e.x, y: e.y };
+    return e.ax !== undefined && e.ay !== undefined ? anchorPoint(o, e as Anchor) : center(o);
   };
   const a = target(line.from), b = target(line.to);
   const attach = (e: Endpoint, toward: { x: number; y: number }) => {
     const o = e.id ? get(e.id) : undefined;
     if (!o) return { x: e.x, y: e.y, side: null as null | 'h' | 'v' };
+    if (e.ax !== undefined && e.ay !== undefined) {
+      const p = anchorPoint(o, e as Anchor);
+      const nx = e.ax - 0.5, ny = e.ay - 0.5;
+      if (Math.abs(nx) >= Math.abs(ny)) return { x: p.x + Math.sign(nx) * GAP, y: p.y, side: 'h' as const };
+      return { x: p.x, y: p.y + Math.sign(ny) * GAP, side: 'v' as const };
+    }
     const r = { x: o.x - GAP, y: o.y - GAP, w: o.w + GAP * 2, h: o.h + GAP * 2 };
-    const ellipse = o.type === 'shape' && o.kind === 'ellipse';
-    const p = edgePoint(r, toward.x, toward.y, ellipse);
+    const p = edgePoint(r, toward.x, toward.y, isEllipse(o));
     const c = center(r);
     const side: 'h' | 'v' = Math.abs(p.x - c.x) / r.w > Math.abs(p.y - c.y) / r.h ? 'h' : 'v';
     return { ...p, side };
   };
   return { a: attach(line.from, b), b: attach(line.to, a) };
+}
+
+/** Feste Anker für gebundene Endpunkte ohne Anker, genau dort, wo die Linie gerade andockt (Aussehen bleibt). */
+export function pinEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup): Pick<Line, 'from' | 'to'> | null {
+  const missing = (e: Endpoint) => !!e.id && e.ax === undefined && !!get(e.id);
+  if (!missing(line.from) && !missing(line.to)) return null;
+  const target = (e: Endpoint) => {
+    const o = e.id ? get(e.id) : undefined;
+    if (!o) return { x: e.x, y: e.y };
+    return e.ax !== undefined && e.ay !== undefined ? anchorPoint(o, e as Anchor) : center(o);
+  };
+  const a = target(line.from), b = target(line.to);
+  const pin = (e: Endpoint, toward: { x: number; y: number }): Endpoint => {
+    if (!missing(e)) return e;
+    const o = get(e.id!)!;
+    return { ...e, ...toAnchor(o, edgePoint(o, toward.x, toward.y, isEllipse(o))) };
+  };
+  return { from: pin(line.from, b), to: pin(line.to, a) };
 }
 
 /** Polylinie bzw. Kurven-Stützpunkte einer Linie. Kurven: [p0, c1, c2, p1]. */

@@ -81,10 +81,9 @@ export class Renderer {
 
   static async create(host: HTMLElement, board: Board, theme: Theme): Promise<Renderer> {
     const app = new Application();
-    // Kantenglättung (MSAA) kostet viel Füllrate. Auf hochauflösenden Displays (≥ 2×) sind Kanten
-    // ohnehin fein genug; dort sparen wir sie. ?aa=0|1 erzwingt für Messungen.
-    const aaParam = new URLSearchParams(location.search).get('aa');
-    const antialias = aaParam !== null ? aaParam === '1' : (window.devicePixelRatio || 1) < 2;
+    // Kantenglättung (MSAA) bleibt immer an: Ohne sie lässt Safari auf dem iPhone dünne Konturen
+    // je nach Lage im Pixelraster ganz weg (Rechtecke mit nur zwei Seiten). ?aa=0 schaltet sie für Messungen ab.
+    const antialias = new URLSearchParams(location.search).get('aa') !== '0';
     await app.init({
       resizeTo: host,
       antialias,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitRect, linePoints, pointInPolygon, routePoints, screenToWorld, shapePolygon, simplify, snapRect, worldToScreen, zoomAt } from '../../src/model/geom';
+import { edgeAnchor, fitRect, linePoints, pinEnds, pointInPolygon, routePoints, screenToWorld, shapePolygon, sideAnchor, simplify, snapRect, worldToScreen, zoomAt } from '../../src/model/geom';
 import type { Obj } from '../../src/model/types';
 
 describe('Camera_When_zooming', () => {
@@ -70,5 +70,40 @@ describe('Geometry_helpers', () => {
 
   it('then_simplify_keeps_the_endpoints_and_drops_collinear_points', () => {
     expect(simplify([0, 0, 1, 0.01, 2, 0, 3, 0], 0.5)).toEqual([0, 0, 3, 0]);
+  });
+});
+
+describe('Line_When_its_ends_have_fixed_anchors', () => {
+  const note = (id: string, x: number, y: number): Obj => ({ id, type: 'note', x, y, w: 100, h: 100, z: 1, color: 'yellow', text: '', fontSize: 0, align: 'center' });
+  const objs: Record<string, Obj> = { a: note('a', 0, 0), b: note('b', 300, 0) };
+  const get = (id: string) => objs[id];
+
+  it('then_an_end_stays_at_its_point_when_the_other_object_moves', () => {
+    const line = { from: { id: 'a', x: 0, y: 0, ax: 1, ay: 0.5 }, to: { id: 'b', x: 0, y: 0, ax: 0, ay: 0.5 }, style: 'straight' as const };
+    const before = linePoints(line, get);
+    const moved: Record<string, Obj> = { ...objs, b: note('b', 300, 400) };
+    const after = linePoints(line, id => moved[id]);
+    expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(after[2]).toBeCloseTo(294);
+    expect(after[3]).toBeCloseTo(450);
+  });
+
+  it('then_the_side_facing_the_other_end_is_chosen', () => {
+    expect(sideAnchor(objs.a, { x: 500, y: 60 })).toEqual({ ax: 1, ay: 0.5 });
+    expect(sideAnchor(objs.a, { x: 40, y: -300 })).toEqual({ ax: 0.5, ay: 0 });
+  });
+
+  it('then_a_point_near_the_edge_becomes_the_exact_anchor_and_snaps_to_the_middle', () => {
+    expect(edgeAnchor(objs.a, { x: 98, y: 20 }, 6)).toEqual({ ax: 1, ay: 0.2 });
+    expect(edgeAnchor(objs.a, { x: 103, y: 47 }, 6)).toEqual({ ax: 1, ay: 0.5 });
+    expect(edgeAnchor(objs.a, { x: 50, y: 50 }, 6)).toBeNull();
+  });
+
+  it('then_pinning_an_older_line_keeps_its_look', () => {
+    const old = { from: { id: 'a', x: 0, y: 0 }, to: { id: 'b', x: 0, y: 0 }, style: 'straight' as const };
+    const pinned = pinEnds(old, get)!;
+    expect(pinned.from).toMatchObject({ ax: 1, ay: 0.5 });
+    expect(pinned.to).toMatchObject({ ax: 0, ay: 0.5 });
+    expect(linePoints({ ...old, ...pinned }, get)).toEqual(linePoints(old, get));
   });
 });

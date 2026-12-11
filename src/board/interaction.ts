@@ -1,8 +1,12 @@
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { center, clamp, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
+import { anchorFor, center, clamp, normRect, pinEnds, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
+
+/** Abstand zum Rand (Bildschirm-px), ab dem ein Linienende genau dort statt an der Seitenmitte andockt. */
+const EDGE_TOL = 12;
+const DOT_ANCHORS = [{ ax: 0.5, ay: 0 }, { ax: 1, ay: 0.5 }, { ax: 0.5, ay: 1 }, { ax: 0, ay: 0.5 }];
 import { hitObj, hitRect, hitTest } from './hit';
 
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w';
@@ -14,7 +18,7 @@ type Drag =
   | { kind: 'resize'; handle: Handle; box: Rect; orig: Map<string, Obj>; keepAspect: boolean }
   | { kind: 'create'; start: { x: number; y: number }; cur: { x: number; y: number } }
   | { kind: 'line'; from: Endpoint; cur: { x: number; y: number }; target: Obj | null; moved: boolean }
-  | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null }
+  | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null; cur?: { x: number; y: number } }
   | { kind: 'pen'; points: number[] }
   | { kind: 'erase'; removed: Set<string> }
   | { kind: 'pinch'; d0: number; cam: Cam; mid: { x: number; y: number } };
@@ -176,7 +180,7 @@ export class Interaction {
     const dot = this.dotAt(s);
     if (dot) {
       const o = app.board.get(dot.id)!;
-      this.drag = { kind: 'line', from: { id: o.id, x: w.x, y: w.y }, cur: w, target: null, moved: false };
+      this.drag = { kind: 'line', from: { id: o.id, x: w.x, y: w.y, ...DOT_ANCHORS[dot.side] }, cur: w, target: null, moved: false };
       return;
     }
     // 2. Griffe der Auswahl
@@ -194,6 +198,7 @@ export class Interaction {
       const box = app.selectionBounds()!;
       app.board.undo.stopCapturing();
       const orig = new Map(sel.map(o => [o.id, o]));
+      this.pinLines(orig);
       const keepAspect = e.shiftKey || sel.some(o => o.type === 'note' || o.type === 'image' || o.type === 'stamp') || sel.length > 1;
       this.drag = { kind: 'resize', handle, box, orig, keepAspect };
       return;
@@ -247,6 +252,7 @@ export class Interaction {
       .map(o => objBounds(o, id => app.board.get(id)))
       .filter(b => b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y);
     app.board.undo.stopCapturing();
+    this.pinLines(orig);
     this.drag = { kind: 'move', start: w, orig, moved: false, others, box };
   }
 
@@ -324,8 +330,9 @@ export class Interaction {
         const line = app.board.get(d.id) as Line | undefined;
         if (!line) return;
         const other = d.end === 'from' ? line.to.id : line.from.id;
+        d.cur = w;
         d.target = this.connectTarget(w, other);
-        const ep: Endpoint = d.target ? { id: d.target.id, x: w.x, y: w.y } : { x: w.x, y: w.y };
+        const ep: Endpoint = d.target ? this.bind(d.target, w, this.endPoint(d.end === 'from' ? line.to : line.from)) : { x: w.x, y: w.y };
         this.schedule(() => app.board.update(d.id, { [d.end]: ep } as Partial<Line>));
         app.renderer.requestRender();
         return;
@@ -520,8 +527,12 @@ export class Interaction {
 
   private finishLine(d: Extract<Drag, { kind: 'line' }>): void {
     const app = this.app;
-    let to: Endpoint = d.target ? { id: d.target.id, x: d.cur.x, y: d.cur.y } : { x: d.cur.x, y: d.cur.y };
     let from = d.from;
+    const fromObj = from.id ? app.board.get(from.id) : undefined;
+    // Ohne festen Startanker zielt das Ende auf den Startpunkt der Geste, sonst auf den Anker.
+    const fromPoint = fromObj && from.ax === undefined ? { x: from.x, y: from.y } : this.endPoint(from);
+    let to: Endpoint = d.target ? this.bind(d.target, d.cur, fromPoint) : { x: d.cur.x, y: d.cur.y };
+    if (fromObj && from.ax === undefined) from = this.bind(fromObj, { x: from.x, y: from.y }, this.endPoint(to));
     if (!d.moved) {
       if (app.state.tool !== 'line') return;
       // Klick ohne Ziehen: Linie in Standardlänge
@@ -717,6 +728,38 @@ export class Interaction {
     return null;
   }
 
+  /** Gebundener Endpunkt mit festem Anker: am Rand, wenn dort losgelassen, sonst an der Seitenmitte zum Gegenüber. */
+  private bind(o: Obj, p: { x: number; y: number }, toward: { x: number; y: number }): Endpoint {
+    return { id: o.id, x: p.x, y: p.y, ...anchorFor(o, p, toward, EDGE_TOL / this.z) };
+  }
+
+  /** Weltpunkt eines Endpunkts: Anker, sonst Mitte des Objekts, sonst der freie Punkt. */
+  private endPoint(e: Endpoint): { x: number; y: number } {
+    const o = e.id ? this.app.board.get(e.id) : undefined;
+    if (!o) return { x: e.x, y: e.y };
+    if (e.ax !== undefined && e.ay !== undefined) return { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h };
+    return center(o);
+  }
+
+  private otherEnd(d: Extract<Drag, { kind: 'endpoint' }>): { x: number; y: number } | null {
+    const line = this.app.board.get(d.id) as Line | undefined;
+    return line ? this.endPoint(d.end === 'from' ? line.to : line.from) : null;
+  }
+
+  /** Ältere Linien ohne Anker an den bewegten Objekten bekommen feste Anker, bevor sich etwas bewegt. */
+  private pinLines(moving: Map<string, Obj>): void {
+    const app = this.app;
+    const get = (id: string) => app.board.get(id);
+    app.board.transact(() => {
+      for (const o of app.board.all()) {
+        if (o.type !== 'line' || moving.has(o.id)) continue;
+        if (!(o.from.id && moving.has(o.from.id)) && !(o.to.id && moving.has(o.to.id))) continue;
+        const pinned = pinEnds(o, get);
+        if (pinned) app.board.update(o.id, pinned as Partial<Line>);
+      }
+    });
+  }
+
   /** Objekt, an das eine Linie andocken kann (nicht Linien, Stift, Kommentare). */
   private connectTarget(w: { x: number; y: number }, exclude?: string): Obj | null {
     const skip = new Set<string>();
@@ -820,11 +863,20 @@ export class Interaction {
       else g.rect(r.x, r.y, r.w, r.h).stroke({ width: 2, color: app.theme.color('--ink-dark') });
     }
     if (d.kind === 'line' || d.kind === 'endpoint') {
-      if (d.target) outline(d.target, accent, 2);
+      if (d.target) {
+        outline(d.target, accent, 2);
+        // Künftiger Ankerpunkt als Punkt am Rand
+        const cur = d.cur;
+        const toward = d.kind === 'line' ? this.endPoint(d.from) : this.otherEnd(d);
+        if (cur && toward) {
+          const p = this.endPoint(this.bind(d.target, cur, toward));
+          const q = toS(p.x, p.y);
+          g.circle(q.x, q.y, 5).fill(surface).stroke({ width: 2, color: accent });
+        }
+      }
     }
     if (d.kind === 'line' && d.moved) {
-      const fromObj = d.from.id ? app.board.get(d.from.id) : undefined;
-      const a = fromObj ? center(fromObj) : d.from;
+      const a = this.endPoint(d.from);
       const pa = toS(a.x, a.y), pb = toS(d.cur.x, d.cur.y);
       g.moveTo(pa.x, pa.y).lineTo(pb.x, pb.y).stroke({ width: 2, color: accent, cap: 'round' });
       g.circle(pb.x, pb.y, 4).fill(accent);

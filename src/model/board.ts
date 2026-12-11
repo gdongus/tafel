@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
-import type { NewObj, Obj } from './types';
+import { pinEnds } from './geom';
+import type { Line, NewObj, Obj } from './types';
 
 /** Herkunft lokaler Änderungen: nur sie landen im eigenen Rückgängig-Verlauf. */
 export const LOCAL = Symbol('local');
@@ -118,6 +119,8 @@ export class Board {
   }
 
   create(o: NewObj, origin: unknown = LOCAL): string {
+    // Neue Linien bekommen feste Anker dort, wo sie gerade andocken.
+    if (o.type === 'line') o = { ...o, ...pinEnds(o as Line, id => this.get(id)) };
     const id = newId();
     const z = o.z ?? this.maxZ() + 1;
     this.transact(() => {

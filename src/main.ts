@@ -14,7 +14,7 @@ import { Collab, loadSignaling } from './collab/collab';
 import { applyEmbedded, persist, readEmbedded } from './collab/persist';
 import { formatHash, loadUser, newSession, parseHash, rememberBoard, type Session } from './collab/session';
 import { Board } from './model/board';
-import { viewRect } from './model/geom';
+import { linePoints, viewRect } from './model/geom';
 import { registerActions } from './ui/actions';
 import { buildChrome } from './ui/chrome';
 import { ContextBar } from './ui/contextbar';
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
   if (fromFile) toast('Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert');
 
   // Zugriff für Tests und Leistungsmessungen
-  (window as unknown as { tafel: unknown }).tafel = { app, board, renderer, collab, ctx };
+  (window as unknown as { tafel: unknown }).tafel = { app, board, renderer, collab, ctx, linePoints: (id: string) => { const l = board.get(id); return l?.type === 'line' ? linePoints(l, i => board.get(i)) : null; } };
 }
 
 main().catch(e => {

@@ -21,6 +21,14 @@ export function objects(page: Page): Promise<Obj[]> {
   return page.evaluate(() => (window as unknown as { tafel: { board: { all(): Obj[] } } }).tafel.board.all());
 }
 
+/** Aufgelöste Punkte einer Linie (Start, ggf. Stützpunkte, Ende) in Weltkoordinaten. */
+export function lineEnds(page: Page, id: string): Promise<{ a: { x: number; y: number }; b: { x: number; y: number } }> {
+  return page.evaluate(lid => {
+    const p = (window as unknown as { tafel: { linePoints(id: string): number[] } }).tafel.linePoints(lid);
+    return { a: { x: p[0], y: p[1] }, b: { x: p[p.length - 2], y: p[p.length - 1] } };
+  }, id);
+}
+
 export async function byType(page: Page, type: string): Promise<Obj[]> {
   return (await objects(page)).filter(o => o.type === type);
 }

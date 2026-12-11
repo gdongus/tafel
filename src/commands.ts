@@ -48,8 +48,10 @@ export function deleteSelection(app: App): void {
 }
 
 function freeEnd(app: App, l: Line, end: 'from' | 'to') {
-  const o = app.board.get(l[end].id!);
-  return o ? { x: o.x + o.w / 2, y: o.y + o.h / 2 } : { x: l[end].x, y: l[end].y };
+  const e = l[end];
+  const o = app.board.get(e.id!);
+  if (!o) return { x: e.x, y: e.y };
+  return e.ax !== undefined && e.ay !== undefined ? { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h } : { x: o.x + o.w / 2, y: o.y + o.h / 2 };
 }
 
 /** Kopiert Objekte als neue Objekte (versetzt); Linien zwischen kopierten Objekten bleiben verbunden. */

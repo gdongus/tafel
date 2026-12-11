@@ -69,6 +69,9 @@ export interface Endpoint {
   /** Freier Punkt in Weltkoordinaten (oder letzter bekannter Punkt). */
   x: number;
   y: number;
+  /** Fester Anker am gebundenen Objekt, relativ zu seiner Box (0…1); fehlt bei älteren Linien. */
+  ax?: number;
+  ay?: number;
 }
 
 export interface Line extends Base {

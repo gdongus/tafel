@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { byType, center, createNote, drag, mod, objects, open, toScreen } from './helpers';
+import { byType, center, createNote, drag, lineEnds, mod, objects, open, toScreen, type Obj } from './helpers';
 
 test.describe('Board_When_working_with_notes', () => {
   test('then_double_click_creates_a_note_and_typing_fills_it', async ({ page }) => {
@@ -116,6 +116,20 @@ test.describe('Board_When_working_with_notes', () => {
   });
 });
 
+test.describe('Board_When_shown_on_a_high_density_display', () => {
+  test.use({ deviceScaleFactor: 3 });
+
+  // Regression: ohne Kantenglättung zeichnete Safari auf dem iPhone Rechtecke nur mit zwei Seiten.
+  test('then_edges_are_antialiased', async ({ page }) => {
+    await open(page);
+    const aa = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { renderer: { app: { renderer: { gl: WebGL2RenderingContext } } } } }).tafel;
+      return t.renderer.app.renderer.gl.getContextAttributes()?.antialias;
+    });
+    expect(aa).toBe(true);
+  });
+});
+
 test.describe('Board_When_reopening', () => {
   test('then_the_last_view_of_the_board_is_restored', async ({ page }) => {
     const hash = '#b=camtest1&k=abcdefghijkl';
@@ -161,6 +175,58 @@ test.describe('Board_When_drawing_shapes_lines_and_frames', () => {
     await drag(page, cb, { x: cb.x, y: cb.y + 150 });
     const after = (await byType(page, 'line'))[0];
     expect((after.to as { id?: string }).id).toBe(b.id);
+  });
+
+  test('then_a_line_keeps_its_anchor_points_when_a_shape_moves', async ({ page }) => {
+    await open(page);
+    for (const x of [350, 850]) {
+      await page.keyboard.press('r');
+      await page.mouse.click(x, 400);
+      await page.keyboard.press('Escape');
+    }
+    const [a, b] = (await byType(page, 'shape')).sort((p, q) => p.x - q.x);
+    await page.keyboard.press('l');
+    await drag(page, await center(page, a), await center(page, b));
+    const [line] = await byType(page, 'line');
+    const before = await lineEnds(page, line.id);
+    await page.keyboard.press('v');
+    const cb = await center(page, b);
+    await page.mouse.click(cb.x, cb.y);
+    await drag(page, cb, { x: cb.x, y: cb.y + 150 });
+    const moved = (await byType(page, 'shape')).find(o => o.id === b.id)!;
+    const dy = moved.y - b.y;
+    expect(dy).toBeGreaterThan(50);
+    const after = await lineEnds(page, line.id);
+    // Ende an der stehenden Form bleibt, wo es war
+    expect(after.a.x).toBeCloseTo(before.a.x, 1);
+    expect(after.a.y).toBeCloseTo(before.a.y, 1);
+    // Ende an der bewegten Form wandert mit ihr, am selben Punkt der Form
+    expect(after.b.x).toBeCloseTo(before.b.x, 1);
+    expect(after.b.y).toBeCloseTo(before.b.y + dy, 1);
+  });
+
+  test('then_an_older_line_without_anchors_keeps_its_look_when_a_shape_moves', async ({ page }) => {
+    await open(page);
+    const ids = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: object): string; update(id: string, p: object): void } } }).tafel;
+      const shape = { type: 'shape', kind: 'rect', w: 200, h: 120, fill: 'white', stroke: 'dark', strokeWidth: 2, text: '', fontSize: 16 };
+      const a = t.board.create({ ...shape, x: 0, y: 0 });
+      const b = t.board.create({ ...shape, x: 500, y: 0 });
+      const l = t.board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: a, x: 0, y: 0 }, to: { id: b, x: 0, y: 0 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 });
+      // Stand vor den festen Ankern: Endpunkte ohne ax/ay
+      t.board.update(l, { from: { id: a, x: 0, y: 0 }, to: { id: b, x: 0, y: 0 } });
+      return { a, b, l };
+    });
+    const line = (await byType(page, 'line'))[0] as Obj & { from: { ax?: number } };
+    expect(line.from.ax).toBeUndefined();
+    const before = await lineEnds(page, ids.l);
+    const b = (await objects(page)).find(o => o.id === ids.b)!;
+    const cb = await center(page, b);
+    await page.mouse.click(cb.x, cb.y);
+    await drag(page, cb, { x: cb.x, y: cb.y + 150 });
+    const after = await lineEnds(page, ids.l);
+    expect(after.a.x).toBeCloseTo(before.a.x, 1);
+    expect(after.a.y).toBeCloseTo(before.a.y, 1);
   });
 
   test('then_the_pen_creates_a_smoothed_stroke', async ({ page }) => {
