@@ -169,6 +169,8 @@ test.describe('Board_When_reading_the_licenses', () => {
     const text = await page.locator('.dialog.licenses pre').innerText();
     for (const lib of ['pixi.js', 'yjs', 'y-webrtc', 'y-indexeddb', 'lib0']) expect(text).toContain(lib);
     expect(text).toContain('Permission is hereby granted');
+    // tafel selbst steht unter MIT
+    expect(text).toContain('Copyright (c) 2026 tafel-Autoren');
   });
 });
 

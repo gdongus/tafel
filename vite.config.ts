@@ -82,6 +82,8 @@ function licenseNotice(): Plugin {
         const groups = new Map<string, { names: string[]; copyrights: Set<string>; text: string }>();
         const all = new Set<string>();
         const extras: Array<{ name: string; license: string; notice: string }> = [];
+        // tafel selbst zuerst (MIT, LICENSE im Projektordner), danach die Bibliotheken.
+        all.add(realpathSync('.'));
         for (const dir of dirs) {
           const name = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string }).name;
           if (PREBUILT[name]) {
@@ -119,7 +121,7 @@ function licenseNotice(): Plugin {
         const parts = [...groups.entries()].map(([key, g]) =>
           [`${key.split('|')[0]}: ${g.names.sort().join(', ')}`, ...[...g.copyrights].sort(), '', g.text].join('\n'));
         // "--" darf in einem HTML-Kommentar nicht vorkommen.
-        const body = ['tafel – Lizenzen der eingebundenen Bibliotheken', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
+        const body = ['tafel steht unter der MIT-Lizenz (Copyright (c) 2026 tafel-Autoren, Text unten bei MIT).\nDarunter die Lizenzen der eingebundenen Bibliotheken.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
         return html.replace(/^<!DOCTYPE html>/i, m => `${m}\n<!--LICENSES\n${body}\n-->`);
       },
     },
