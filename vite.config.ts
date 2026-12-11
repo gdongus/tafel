@@ -103,7 +103,7 @@ function licenseNotice(): Plugin {
           const raw = file ? readFileSync(join(dir, file), 'utf8').replace(/\r\n/g, '\n') : '';
           // Lizenztext ab "Permission …" (MIT, ISC) bzw. "Redistribution …" (BSD); davor steht der Copyright-Hinweis.
           const start = raw.search(/^(Permission is hereby|Permission to use|Redistribution and use)/m);
-          const text = start < 0 ? `Lizenz: ${pkg.license ?? '?'}` : raw.slice(start).trim();
+          const text = start < 0 ? `License: ${pkg.license ?? '?'}` : raw.slice(start).trim();
           const notice = (start < 0 ? raw : raw.slice(0, start)).split('\n').map(l => l.trim())
             .filter(l => l && !/^\(?(the )?(mit|isc|bsd)\b[^a-z]*licen[cs]e\)?(\s*\(\w+\))?$/i.test(l)).join(' ');
           const key = (pkg.license ?? '?') + '|' + text.replace(/\s+/g, ' ');
@@ -121,7 +121,7 @@ function licenseNotice(): Plugin {
         const parts = [...groups.entries()].map(([key, g]) =>
           [`${key.split('|')[0]}: ${g.names.sort().join(', ')}`, ...[...g.copyrights].sort(), '', g.text].join('\n'));
         // "--" darf in einem HTML-Kommentar nicht vorkommen.
-        const body = ['tafel steht unter der MIT-Lizenz (Copyright (c) 2026 tafel-Autoren, Text unten bei MIT).\nDarunter die Lizenzen der eingebundenen Bibliotheken.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
+        const body = ['tafel is licensed under the MIT License (Copyright (c) 2026 tafel-Autoren; full text below under MIT).\nThe licenses of the bundled libraries follow.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
         return html.replace(/^<!DOCTYPE html>/i, m => `${m}\n<!--LICENSES\n${body}\n-->`);
       },
     },

@@ -54,7 +54,7 @@ test.describe('Export_When_saving_the_board', () => {
     expect(block.length).toBeLessThan(11000);
     // auch die in simple-peer fertig eingebündelten Bibliotheken, und jede mit Lizenztext
     for (const name of ['simple-peer', 'buffer', 'readable-stream', 'events (Browserify)', 'err-code']) expect(block).toContain(name);
-    expect(block).not.toContain('Lizenz: ');
+    expect(block).not.toContain('License: ');
     // Datei in einem frischen Browser öffnen: das Board ist enthalten
     const ctx = await browser.newContext();
     const p2 = await ctx.newPage();
