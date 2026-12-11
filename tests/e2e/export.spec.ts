@@ -45,6 +45,9 @@ test.describe('Export_When_saving_the_board', () => {
     copyFileSync((await dl.path())!, path);
     const html = readFileSync(path, 'utf8');
     expect(html).toContain('id="tafel-state"');
+    // Lizenzhinweise der Bibliotheken reisen mit (MIT/BSD/ISC verlangen sie in jeder Kopie)
+    expect(html.indexOf('<!--LICENSES')).toBeLessThan(100);
+    expect(html).toContain('pixi.js');
     // Datei in einem frischen Browser öffnen: das Board ist enthalten
     const ctx = await browser.newContext();
     const p2 = await ctx.newPage();

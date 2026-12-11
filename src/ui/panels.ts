@@ -147,6 +147,12 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   }
   el.append(themeRow);
   el.append(actionItem(ctx, 'help.shortcuts'), actionItem(ctx, 'help.palette', 'Alle Befehle'));
+  const lic = item('Lizenzen', '');
+  lic.onclick = () => {
+    closePopover();
+    openLicenses(ctx);
+  };
+  el.append(lic);
   openPopover(ctx.root, el, anchor, { side: 'bottom' });
 }
 
@@ -270,6 +276,17 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
 }
 
 // ---------- Tastenkürzel ----------
+
+/** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar an den Anfang der Seite gesetzt). */
+export function openLicenses(ctx: Ctx): void {
+  let text = 'Lizenzhinweise sind nur in der gebauten Datei enthalten.';
+  for (const n of document.childNodes) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
+  const el = html(`<div class="dialog licenses" role="dialog" aria-label="Lizenzen"><header><h2>Lizenzen</h2>
+    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
+  el.querySelector('pre')!.textContent = text;
+  const close = openDialog(ctx.root, el);
+  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
+}
 
 export function openShortcuts(ctx: Ctx): void {
   const el = html(`<div class="dialog" role="dialog" aria-label="Tastenkürzel"><header><h2>Tastenkürzel</h2>

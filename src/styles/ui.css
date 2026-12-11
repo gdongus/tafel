@@ -281,6 +281,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 .minimap canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
 
 .mobile-only { display: none !important; }
+.dialog.licenses .body pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; font: var(--text-xs)/1.5 var(--font-mono); margin: 0; }
 .menu-item .icon-gap { width: 16px; flex: none; }
 /* Touch: Tastenkürzel in Menüs helfen nicht. */
 @media (pointer: coarse) { .menu-item kbd:not(.dim) { display: none; } }

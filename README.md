@@ -45,3 +45,7 @@ pnpm test
 - Leistung und Messverfahren: [`docs/performance.md`](docs/performance.md)
 - Abgleich mit Miro (Bedienung, Befunde, offene Punkte): [`docs/miro-abgleich.md`](docs/miro-abgleich.md)
 - Design-Vorlage: [`design/vorlage.html`](design/vorlage.html)
+
+## Lizenzen von Drittbibliotheken
+
+Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Lizenztexte stehen beim Bauen als Kommentar am Anfang von `dist/index.html`, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Schriften sind Systemschriften, die Symbole sind eigene Zeichnungen.
