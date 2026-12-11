@@ -5,6 +5,9 @@ import type { Line, NewObj, Obj } from './types';
 /** Herkunft lokaler Änderungen: nur sie landen im eigenen Rückgängig-Verlauf. */
 export const LOCAL = Symbol('local');
 
+/** Herkunft automatischer Nachträge (feste Anker für ältere Linien): nicht rückgängig zu machen. */
+const PIN = Symbol('pin');
+
 export type ChangeListener = (changed: Set<string>, removed: Set<string>) => void;
 
 let idCounter = 0;
@@ -27,6 +30,8 @@ export class Board {
   private sorted: Obj[] | null = null;
   private readonly listeners = new Set<ChangeListener>();
   private readonly metaListeners = new Set<() => void>();
+  private readonly unpinned = new Set<string>();
+  private pinScheduled = false;
 
   constructor(doc: Y.Doc = new Y.Doc()) {
     this.doc = doc;
@@ -36,6 +41,30 @@ export class Board {
     this.undo = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]), captureTimeout: 500 });
     this.objects.observeDeep(events => this.onDeep(events));
     this.meta.observe(() => this.metaListeners.forEach(l => l()));
+    for (const id of this.cache.keys()) this.checkPin(id);
+  }
+
+  /** Ältere Linien (ohne feste Anker) bekommen Anker dort, wo sie gerade andocken; so sehen sie gleich aus. */
+  private checkPin(id: string): void {
+    const o = this.cache.get(id);
+    if (o?.type !== 'line') return;
+    if ((!o.from.id || o.from.ax !== undefined) && (!o.to.id || o.to.ax !== undefined)) return;
+    this.unpinned.add(id);
+    if (this.pinScheduled) return;
+    this.pinScheduled = true;
+    queueMicrotask(() => {
+      this.pinScheduled = false;
+      const ids = [...this.unpinned];
+      this.unpinned.clear();
+      this.transact(() => {
+        for (const lid of ids) {
+          const line = this.cache.get(lid);
+          if (line?.type !== 'line') continue;
+          const pinned = pinEnds(line, i => this.cache.get(i));
+          if (pinned) this.update(lid, pinned as Partial<Line>, PIN);
+        }
+      }, PIN);
+    });
   }
 
   private onDeep(events: Array<Y.YEvent<Y.AbstractType<unknown>>>): void {
@@ -68,6 +97,7 @@ export class Board {
       }
     }
     this.sorted = null;
+    for (const id of changed) this.checkPin(id);
     if (changed.size || removed.size) this.listeners.forEach(l => l(changed, removed));
   }
 

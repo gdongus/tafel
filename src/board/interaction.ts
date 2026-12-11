@@ -1,7 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { anchorFor, center, clamp, normRect, pinEnds, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
+import { anchorFor, center, clamp, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 
 /** Abstand zum Rand (Bildschirm-px), ab dem ein Linienende genau dort statt an der Seitenmitte andockt. */
@@ -198,7 +198,6 @@ export class Interaction {
       const box = app.selectionBounds()!;
       app.board.undo.stopCapturing();
       const orig = new Map(sel.map(o => [o.id, o]));
-      this.pinLines(orig);
       const keepAspect = e.shiftKey || sel.some(o => o.type === 'note' || o.type === 'image' || o.type === 'stamp') || sel.length > 1;
       this.drag = { kind: 'resize', handle, box, orig, keepAspect };
       return;
@@ -252,7 +251,6 @@ export class Interaction {
       .map(o => objBounds(o, id => app.board.get(id)))
       .filter(b => b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y);
     app.board.undo.stopCapturing();
-    this.pinLines(orig);
     this.drag = { kind: 'move', start: w, orig, moved: false, others, box };
   }
 
@@ -744,20 +742,6 @@ export class Interaction {
   private otherEnd(d: Extract<Drag, { kind: 'endpoint' }>): { x: number; y: number } | null {
     const line = this.app.board.get(d.id) as Line | undefined;
     return line ? this.endPoint(d.end === 'from' ? line.to : line.from) : null;
-  }
-
-  /** Ältere Linien ohne Anker an den bewegten Objekten bekommen feste Anker, bevor sich etwas bewegt. */
-  private pinLines(moving: Map<string, Obj>): void {
-    const app = this.app;
-    const get = (id: string) => app.board.get(id);
-    app.board.transact(() => {
-      for (const o of app.board.all()) {
-        if (o.type !== 'line' || moving.has(o.id)) continue;
-        if (!(o.from.id && moving.has(o.from.id)) && !(o.to.id && moving.has(o.to.id))) continue;
-        const pinned = pinEnds(o, get);
-        if (pinned) app.board.update(o.id, pinned as Partial<Line>);
-      }
-    });
   }
 
   /** Objekt, an das eine Linie andocken kann (nicht Linien, Stift, Kommentare). */

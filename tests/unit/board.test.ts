@@ -73,3 +73,25 @@ describe('Board_When_editing', () => {
     expect(b.getMeta('name')).toBe('Retro');
   });
 });
+
+describe('Board_When_an_older_line_without_anchors_arrives', () => {
+  it('then_it_gets_fixed_anchors_where_it_attaches_without_an_undo_step', async () => {
+    // Älterer Stand: Linie mit gebundenen Enden ohne ax/ay, direkt im Dokument (wie aus einer alten Datei)
+    const old = new Board();
+    const a = old.create(note(0, 0));
+    const c = old.create(note(400, 0));
+    old.doc.transact(() => {
+      const m = new Y.Map<unknown>();
+      for (const [k, v] of Object.entries({ type: 'line', x: 0, y: 0, w: 0, h: 0, z: 9, from: { id: a, x: 0, y: 0 }, to: { id: c, x: 0, y: 0 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 })) m.set(k, v);
+      old.objects.set('l', m);
+    }, 'remote');
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(old.doc));
+    const b = new Board(doc);
+    await Promise.resolve();
+    const line = b.get('l');
+    expect(line?.type === 'line' && line.from).toMatchObject({ id: a, ax: 1, ay: 0.5 });
+    expect(line?.type === 'line' && line.to).toMatchObject({ id: c, ax: 0, ay: 0.5 });
+    expect(b.undo.canUndo()).toBe(false);
+  });
+});

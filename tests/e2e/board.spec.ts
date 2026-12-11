@@ -205,25 +205,32 @@ test.describe('Board_When_drawing_shapes_lines_and_frames', () => {
     expect(after.b.y).toBeCloseTo(before.b.y + dy, 1);
   });
 
-  test('then_an_older_line_without_anchors_keeps_its_look_when_a_shape_moves', async ({ page }) => {
+  test('then_an_older_line_without_anchors_keeps_its_look_and_its_anchors', async ({ page }) => {
     await open(page);
     const ids = await page.evaluate(() => {
-      const t = (window as unknown as { tafel: { board: { create(o: object): string; update(id: string, p: object): void } } }).tafel;
+      type T = { board: { create(o: object): string; update(id: string, p: object): void }; linePoints(id: string): number[] };
+      const t = (window as unknown as { tafel: T }).tafel;
       const shape = { type: 'shape', kind: 'rect', w: 200, h: 120, fill: 'white', stroke: 'dark', strokeWidth: 2, text: '', fontSize: 16 };
       const a = t.board.create({ ...shape, x: 0, y: 0 });
-      const b = t.board.create({ ...shape, x: 500, y: 0 });
+      const b = t.board.create({ ...shape, x: 500, y: 80 });
       const l = t.board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: a, x: 0, y: 0 }, to: { id: b, x: 0, y: 0 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 });
-      // Stand vor den festen Ankern: Endpunkte ohne ax/ay
+      // Stand vor den festen Ankern: Endpunkte ohne ax/ay, wie aus einer älteren Datei
       t.board.update(l, { from: { id: a, x: 0, y: 0 }, to: { id: b, x: 0, y: 0 } });
-      return { a, b, l };
+      return { a, b, l, floating: t.linePoints(l) };
     });
-    const line = (await byType(page, 'line'))[0] as Obj & { from: { ax?: number } };
-    expect(line.from.ax).toBeUndefined();
+    // Die Linie bekommt Anker dort, wo sie andockt: Sie sieht aus wie vorher
+    await expect.poll(async () => ((await byType(page, 'line'))[0] as Obj & { from: { ax?: number } }).from.ax).toBeDefined();
     const before = await lineEnds(page, ids.l);
+    expect(before.a.x).toBeCloseTo(ids.floating[0], 1);
+    expect(before.a.y).toBeCloseTo(ids.floating[1], 1);
+    expect(before.b.x).toBeCloseTo(ids.floating[ids.floating.length - 2], 1);
+    expect(before.b.y).toBeCloseTo(ids.floating[ids.floating.length - 1], 1);
+    // Verschieben per Pfeiltaste: das Ende an der stehenden Form bleibt
     const b = (await objects(page)).find(o => o.id === ids.b)!;
     const cb = await center(page, b);
     await page.mouse.click(cb.x, cb.y);
-    await drag(page, cb, { x: cb.x, y: cb.y + 150 });
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowDown');
+    await expect.poll(async () => (await objects(page)).find(o => o.id === ids.b)!.y).toBe(b.y + 50);
     const after = await lineEnds(page, ids.l);
     expect(after.a.x).toBeCloseTo(before.a.x, 1);
     expect(after.a.y).toBeCloseTo(before.a.y, 1);

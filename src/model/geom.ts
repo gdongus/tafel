@@ -173,7 +173,14 @@ export function pinEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup): Pick<Line
   const pin = (e: Endpoint, toward: { x: number; y: number }): Endpoint => {
     if (!missing(e)) return e;
     const o = get(e.id!)!;
-    return { ...e, ...toAnchor(o, edgePoint(o, toward.x, toward.y, isEllipse(o))) };
+    // Genau der bisherige Andockpunkt (auf dem um GAP erweiterten Rand), zurück auf den Rand des Objekts gesetzt.
+    const r = { x: o.x - GAP, y: o.y - GAP, w: o.w + GAP * 2, h: o.h + GAP * 2 };
+    const p = edgePoint(r, toward.x, toward.y, isEllipse(o));
+    const c = center(r);
+    const onEdge = Math.abs(p.x - c.x) / r.w > Math.abs(p.y - c.y) / r.h
+      ? { x: p.x > c.x ? o.x + o.w : o.x, y: p.y }
+      : { x: p.x, y: p.y > c.y ? o.y + o.h : o.y };
+    return { ...e, ...toAnchor(o, onEdge) };
   };
   return { from: pin(line.from, b), to: pin(line.to, a) };
 }
