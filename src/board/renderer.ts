@@ -714,6 +714,17 @@ export class Renderer {
     return this.nodes.get(id)?.bounds;
   }
 
+  /** Frames sind Hintergrund. Linien und Stiftzüge haben keine geschlossene Fläche. */
+  guideObstacles(): Rect[] {
+    const boxes: Rect[] = [];
+    for (const n of this.nodes.values()) {
+      if (!n.c.visible || n.type === 'frame' || n.type === 'line' || n.type === 'pen') continue;
+      const obj = this.board.get(n.id);
+      if (obj) boxes.push(n.type === 'comment' ? n.bounds : obj);
+    }
+    return boxes;
+  }
+
   visibleCount(): number {
     let n = 0;
     for (const node of this.nodes.values()) if (node.c.visible) n++;

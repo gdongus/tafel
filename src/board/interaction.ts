@@ -1,7 +1,8 @@
+import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
+import { anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -38,7 +39,8 @@ export class Interaction {
   private drag: Drag | null = null;
   private hover: Obj | null = null;
   private hoverDot: { id: string; side: number } | null = null;
-  private guides: SnapResult['guides'] = { v: [], h: [] };
+  private readonly guides = new Guides();
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private space = false;
   private momentum = 0;
   private longPress = 0;
@@ -373,9 +375,12 @@ export class Interaction {
         if (snap) {
           dx += snap.dx;
           dy += snap.dy;
-          this.guides = snap.guides;
-        } else this.guides = { v: [], h: [] };
-        this.schedule(() => this.applyMove(d, dx, dy));
+        }
+        this.schedule(() => {
+          this.applyMove(d, dx, dy);
+          this.guides.update(performance.now(), snap?.guides);
+          app.renderer.requestRender();
+        });
         return;
       }
       case 'marquee': {
@@ -505,7 +510,7 @@ export class Interaction {
     const w = this.world(e);
     this.drag = null;
     app.interacting = false;
-    this.guides = { v: [], h: [] };
+    this.guides.update(performance.now());
     this.el.classList.remove('is-dragging');
     try {
     switch (d.kind) {
@@ -571,7 +576,8 @@ export class Interaction {
     this.flush();
     if (this.drag?.kind === 'move') app_unlift(this.app, this.drag);
     this.drag = null;
-    this.guides = { v: [], h: [] };
+    this.guides.update(performance.now());
+    this.app.renderer.requestRender();
     this.endDragAction();
   }
 
@@ -959,16 +965,21 @@ export class Interaction {
       }
     }
 
-    // Hilfslinien
-    const guide = app.theme.color('--guide');
-    for (const v of this.guides.v) {
-      const a = toS(v.x, v.y0 - 12 / cam.z), b = toS(v.x, v.y1 + 12 / cam.z);
-      g.moveTo(Math.round(a.x) + 0.5, a.y).lineTo(Math.round(b.x) + 0.5, b.y).stroke({ width: 1, color: guide });
-    }
-    for (const h of this.guides.h) {
-      const a = toS(h.x0 - 12 / cam.z, h.y), b = toS(h.x1 + 12 / cam.z, h.y);
-      g.moveTo(a.x, Math.round(a.y) + 0.5).lineTo(b.x, Math.round(b.y) + 0.5).stroke({ width: 1, color: guide });
-    }
+    // Beim Ausblenden die aktuellen Objektpositionen berücksichtigen.
+    let obstacles: Rect[] | undefined;
+    const animating = this.guides.draw(performance.now(), this.reducedMotion.matches, (line, alpha) => {
+      obstacles ??= app.renderer.guideObstacles();
+      const { vertical, at } = line;
+      const axis = Math.floor(at * cam.z + (vertical ? cam.x : cam.y)) + 0.5;
+      const offset = vertical ? cam.y : cam.x;
+      for (const [start, end] of gaps(line, obstacles, 4 / cam.z)) {
+        const a = start * cam.z + offset, b = end * cam.z + offset;
+        if (vertical) g.moveTo(axis, a).lineTo(axis, b);
+        else g.moveTo(a, axis).lineTo(b, axis);
+        g.stroke({ width: 1, color: app.theme.color('--guide'), alpha });
+      }
+    });
+    if (animating) app.renderer.requestRender();
 
     const d = this.drag;
     if (!d) return;
