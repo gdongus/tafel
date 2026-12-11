@@ -147,6 +147,12 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   }
   el.append(themeRow);
   el.append(actionItem(ctx, 'help.shortcuts'), actionItem(ctx, 'help.palette', 'Alle Befehle'));
+  const priv = item('Datenschutz', '');
+  priv.onclick = () => {
+    closePopover();
+    openPrivacy(ctx);
+  };
+  el.append(priv);
   const lic = item('Lizenzen', '');
   lic.onclick = () => {
     closePopover();
@@ -275,6 +281,36 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
   input.focus();
 }
 
+// ---------- Datenschutz ----------
+
+export function openPrivacy(ctx: Ctx): void {
+  const sig = esc(ctx.collab.signalingUrls.join(', '));
+  const el = html(`<div class="dialog privacy" role="dialog" aria-label="Datenschutz"><header><h2>Datenschutz</h2>
+    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
+    <p>tafel speichert Boards nur in deinem Browser und in Dateien, die du selbst exportierst. Es gibt kein Konto, keine Cookies und keine Auswertung.</p>
+    <p>Live-Zusammenarbeit ist für jedes Board aus, bis du sie einschaltest. Dann verbindet sich dein Browser mit dem Vermittlungsdienst (${sig}), der den Verbindungsaufbau vermittelt, mit den STUN-Servern stun.l.google.com (Google) und global.stun.twilio.com (Twilio, beide USA), die deine öffentliche IP-Adresse ermitteln, und direkt mit den anderen Teilnehmern. Alle sehen dabei deine IP-Adresse; die Inhalte sind Ende-zu-Ende verschlüsselt. Name und Farbe, die du unter „Teilen“ wählst, sehen die anderen Teilnehmer.</p>
+    <p>Der Webserver, von dem du tafel lädst (zum Beispiel GitHub Pages), sieht deine IP-Adresse.</p>
+    </div></div>`);
+  const close = openDialog(ctx.root, el);
+  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
+}
+
+/** Dialog beim ersten Öffnen eines fremden Links: erst fragen, dann verbinden. */
+export function openSharedBoard(ctx: Ctx): void {
+  const el = html(`<div class="dialog privacy" role="dialog" aria-label="Geteiltes Board"><header><h2>Geteiltes Board</h2>
+    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
+    <p>Dieses Board wurde mit dir geteilt. Zum gemeinsamen Arbeiten verbindet sich dein Browser mit einem Vermittlungsdienst; dabei sehen dieser, die STUN-Server von Google und Twilio und die anderen Teilnehmer deine IP-Adresse.</p>
+    <div class="actions"><button type="button" class="btn-secondary" data-local>Nur lokal</button><button type="button" class="btn-primary" data-go>Live verbinden</button></div>
+    </div></div>`);
+  const close = openDialog(ctx.root, el);
+  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
+  el.querySelector<HTMLButtonElement>('[data-local]')!.onclick = close;
+  el.querySelector<HTMLButtonElement>('[data-go]')!.onclick = () => {
+    ctx.collab.setLive(true);
+    close();
+  };
+}
+
 // ---------- Tastenkürzel ----------
 
 /** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar an den Anfang der Seite gesetzt). */
@@ -332,9 +368,10 @@ export function openShare(ctx: Ctx, anchor?: HTMLElement): void {
     <p>${local
       ? 'Diese Datei ist lokal geöffnet. Schicke die Datei und den Raum-Code: Wer beides hat, arbeitet live mit.'
       : 'Wer den Link hat, kann live mitarbeiten. Die Verbindung läuft direkt zwischen den Browsern und ist Ende-zu-Ende verschlüsselt.'}</p>
+    <p class="small" data-privacy>Beim Live-Teilen sehen der Vermittlungsdienst, die STUN-Server von Google und Twilio und die anderen Teilnehmer deine IP-Adresse. Inhalte bleiben Ende-zu-Ende verschlüsselt.</p>
     <div class="row"><input class="field" readonly value="${esc(local ? roomCode(session) : link)}" aria-label="${local ? 'Raum-Code' : 'Link'}">
       <button type="button" class="btn-primary" data-copy>${icon('link', 'sm')}Kopieren</button></div>
-    <div class="peers-line hint">${icon('wifi', 'sm')}<span></span></div>
+    <div class="peers-line hint">${icon('wifi', 'sm')}<span></span><button type="button" class="btn-secondary" data-live>Live schalten</button></div>
     <div class="sep"></div>
     <label class="label-sm">Dein Name</label>
     <div class="row"><input class="field" data-name maxlength="32" value="${esc(user.name)}" aria-label="Dein Name"></div>
@@ -353,15 +390,29 @@ export function openShare(ctx: Ctx, anchor?: HTMLElement): void {
       </div>
     </details>
   </div>`);
-  el.querySelector<HTMLButtonElement>('[data-copy]')!.onclick = () => copyText(local ? roomCode(session) : link);
   const peersLine = el.querySelector<HTMLElement>('.peers-line span')!;
+  const liveBtn = el.querySelector<HTMLButtonElement>('[data-live]')!;
   const updatePeers = () => {
     const n = collab.peers().length;
     const st = collab.status();
-    peersLine.textContent = n > 0 ? `${n} ${n === 1 ? 'Person' : 'Personen'} verbunden` : st === 'connecting' ? 'Warte auf andere …' : 'Offline – Änderungen werden gespeichert und später abgeglichen';
+    peersLine.textContent = n > 0 ? `${n} ${n === 1 ? 'Person' : 'Personen'} verbunden` : !collab.live && !collab.manual.size ? 'Live aus – nur in diesem Browser' : st === 'connecting' ? 'Warte auf andere …' : 'Offline – Änderungen werden gespeichert und später abgeglichen';
+    liveBtn.textContent = collab.live ? 'Live beenden' : 'Live schalten';
+    liveBtn.className = collab.live ? 'btn-ghost' : 'btn-secondary';
   };
   updatePeers();
   const off = collab.onChange(updatePeers);
+  liveBtn.onclick = () => {
+    collab.setLive(!collab.live);
+    updatePeers();
+  };
+  el.querySelector<HTMLButtonElement>('[data-copy]')!.onclick = () => {
+    void copyText(local ? roomCode(session) : link);
+    if (!collab.live) {
+      collab.setLive(true);
+      toast('Live-Zusammenarbeit ist an');
+      updatePeers();
+    }
+  };
 
   const name = el.querySelector<HTMLInputElement>('[data-name]')!;
   name.addEventListener('input', () => {

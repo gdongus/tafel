@@ -47,6 +47,10 @@ pnpm test
 - Design-Vorlage: [`design/vorlage.html`](design/vorlage.html)
 - Regeln für Agenten und delegierte Worker: [`AGENTS.md`](AGENTS.md), [`scripts/worker/README.md`](scripts/worker/README.md)
 
+## Datenschutz
+
+Boards liegen nur im Browser (IndexedDB) und in Dateien, die man selbst exportiert. Live-Zusammenarbeit ist pro Board aus, bis man sie im Teilen-Fenster einschaltet (oder beim Öffnen eines fremden Links zustimmt); erst dann verbindet sich der Browser mit dem Vermittlungsdienst und den STUN-Servern, die dabei die IP-Adresse sehen. Tabs desselben Browsers synchronisieren sich ohne Server. Die App zeigt das unter Menü → Datenschutz. Eine vollständige Datenschutzerklärung mit Verantwortlichem fehlt noch.
+
 ## Lizenzen von Drittbibliotheken
 
 Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Copyright-Hinweise und Lizenztexte stehen beim Bauen als kompakter Block (jeder Lizenztext nur einmal, rund 10 kB) als Kommentar am Anfang von `dist/index.html`, einschließlich der Bibliotheken, die `simple-peer` fertig eingebündelt mitbringt, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Schriften sind Systemschriften, die Symbole sind eigene Zeichnungen.

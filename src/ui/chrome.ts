@@ -424,7 +424,7 @@ function buildBottomLeft(ctx: Ctx): void {
   const sync = () => {
     const n = collab.peers().length;
     const st = collab.status();
-    const t = n > 0 ? `${n + 1} online` : collab.signalingConnected() ? 'Live bereit' : st === 'offline' ? 'Offline' : 'Nur lokal';
+    const t = n > 0 ? `${n + 1} online` : collab.signalingConnected() ? 'Live bereit' : !collab.live ? 'Lokal' : st === 'offline' ? 'Offline' : 'Nur lokal';
     if (t === last) return;
     last = t;
     txt.textContent = t;

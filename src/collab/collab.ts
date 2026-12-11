@@ -37,6 +37,17 @@ export function saveSignaling(list: string[]): void {
   localStorage.setItem(SIGNALING_KEY, JSON.stringify(list));
 }
 
+const liveKey = (boardId: string) => `tafel.live.${boardId}`;
+
+/** Ob Live-Zusammenarbeit für dieses Board eingeschaltet (und gespeichert) ist. */
+export function isLive(boardId: string): boolean {
+  try {
+    return localStorage.getItem(liveKey(boardId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Live-Zusammenarbeit ohne eigenen Server:
  * - y-webrtc verbindet Browser direkt (Peer-to-Peer); der Signaling-Dienst vermittelt nur den
@@ -52,7 +63,10 @@ export class Collab {
   private cursorTimer = 0;
   private pendingCursor: { x: number; y: number } | null | undefined;
 
-  constructor(readonly doc: Y.Doc, readonly session: Session, user: User, private signaling = loadSignaling()) {
+  live: boolean;
+
+  constructor(readonly doc: Y.Doc, readonly session: Session, user: User, private signaling = loadSignaling(), live = false) {
+    this.live = live;
     this.awareness = new Awareness(doc);
     this.awareness.setLocalState({ name: user.name, color: user.color, cursor: null, selection: [], viewport: null, editing: null });
     this.awareness.on('change', () => this.emit());
@@ -63,7 +77,7 @@ export class Collab {
     if (this.provider) return;
     try {
       this.provider = new WebrtcProvider(`tafel-${this.session.boardId}`, this.doc, {
-        signaling: this.signaling,
+        signaling: this.live ? this.signaling : [],
         password: this.session.key,
         awareness: this.awareness,
         maxConns: 24,
@@ -89,6 +103,19 @@ export class Collab {
     this.connect();
   }
 
+  /** Live-Zusammenarbeit für dieses Board ein- oder ausschalten (gemerkt im Browser). */
+  setLive(on: boolean): void {
+    this.live = on;
+    try {
+      if (on) localStorage.setItem(liveKey(this.session.boardId), '1');
+      else localStorage.removeItem(liveKey(this.session.boardId));
+    } catch {
+      /* privates Fenster: gilt nur für diese Sitzung */
+    }
+    this.disconnect();
+    this.connect();
+  }
+
   get signalingUrls(): string[] {
     return this.signaling;
   }
@@ -105,6 +132,7 @@ export class Collab {
   status(): Status {
     const peers = this.peers().length;
     if (peers > 0) return 'connected';
+    if (!this.live && !this.manual.size) return 'offline';
     const signalingUp = this.provider?.signalingConns.some(c => c.connected) ?? false;
     if (signalingUp || this.manual.size) return 'connecting';
     return this.provider ? 'connecting' : 'offline';

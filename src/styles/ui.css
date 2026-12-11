@@ -282,6 +282,8 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 
 .mobile-only { display: none !important; }
 .dialog.licenses .body pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; font: var(--text-xs)/1.5 var(--font-mono); margin: 0; }
+.dialog.privacy .body { display: grid; gap: 12px; }
+.dialog.privacy p { margin: 0; color: var(--text-muted); }
 .menu-item .icon-gap { width: 16px; flex: none; }
 /* Touch: Tastenkürzel in Menüs helfen nicht. */
 @media (pointer: coarse) { .menu-item kbd:not(.dim) { display: none; } }
@@ -315,6 +317,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 .code-box textarea { min-height: 64px; }
 .share .field[readonly] { font: 500 var(--text-sm)/1 var(--font-mono); color: var(--text-muted); }
 .peers-line { align-items: center; }
+.peers-line span { flex: 1; }
 
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-md); background: var(--surface-hover); flex-wrap: wrap; }
 .seg button { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: transparent; font-weight: 600; color: var(--text-muted); transition: background var(--dur-fast), color var(--dur-fast); }

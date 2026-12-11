@@ -10,9 +10,9 @@ import { Editor } from './board/editor';
 import { Interaction } from './board/interaction';
 import { Renderer } from './board/renderer';
 import { Theme } from './board/theme';
-import { Collab, loadSignaling } from './collab/collab';
+import { Collab, isLive, loadSignaling } from './collab/collab';
 import { applyEmbedded, persist, readEmbedded } from './collab/persist';
-import { formatHash, loadUser, newSession, parseHash, rememberBoard, type Session } from './collab/session';
+import { formatHash, loadUser, newSession, parseHash, recentBoards, rememberBoard, type Session } from './collab/session';
 import { Board } from './model/board';
 import { linePoints, viewRect } from './model/geom';
 import { registerActions } from './ui/actions';
@@ -22,7 +22,7 @@ import type { Ctx } from './ui/ctx';
 import { initToasts, initTooltips, toast } from './ui/dom';
 import { initKeyboard } from './ui/keyboard';
 import { initOverlays } from './ui/overlays';
-import { openCanvasMenu, openCommentPopover } from './ui/panels';
+import { openCanvasMenu, openCommentPopover, openSharedBoard } from './ui/panels';
 import { initThemeMode, onThemeChange } from './ui/themeMode';
 import { generateDemo } from './perf';
 
@@ -37,8 +37,11 @@ async function main(): Promise<void> {
 
   const embedded = readEmbedded();
   let session: Session | null = parseHash(location.hash);
+  const hashSession = session;
   const fromFile = !session && embedded?.session ? embedded.session : null;
   if (!session) session = fromFile ?? newSession();
+  // Fremder Link auf ein hier unbekanntes Board? Vor rememberBoard() feststellen.
+  const askShared = !!hashSession && !fromFile && sigParam === null && !ephemeral && !isLive(session.boardId) && !recentBoards().some(r => r.boardId === session.boardId);
   history.replaceState(null, '', location.pathname + location.search + formatHash(session));
 
   const doc = new Y.Doc();
@@ -71,7 +74,7 @@ async function main(): Promise<void> {
   new Interaction(app, boardEl);
   new Editor(app, layer);
 
-  const collab = new Collab(doc, session, user, signaling);
+  const collab = new Collab(doc, session, user, signaling, sigParam !== null || isLive(session.boardId));
   const ctx: Ctx = {
     app, collab, session, user, root, layer,
     actions: new Map(),
@@ -152,6 +155,7 @@ async function main(): Promise<void> {
   renderer.renderNow();
 
   if (!ephemeral || sigParam !== null) collab.connect();
+  if (askShared) openSharedBoard(ctx);
   if (fromFile) toast('Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert');
 
   // Zugriff für Tests und Leistungsmessungen
