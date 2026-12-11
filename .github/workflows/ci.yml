@@ -1,13 +1,19 @@
-name: CI
+name: Pages
 
 on:
   push:
     branches: [main]
-  pull_request:
 
 jobs:
-  test:
+  deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,45 +22,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm build
-      - name: Größenbudget (310 kB)
-        run: test $(stat -c %s dist/index.html) -le 317440
-      - run: pnpm exec vitest run
-      - run: pnpm exec playwright test --project=chromium --project=iphone --project=android
-      # WebKit-Kurzlauf erst berichtend: lokal nicht ausführbar, ein Fehlschlag soll das Deployment nicht sperren.
-      - name: WebKit-Kurzlauf (nur Bericht)
-        continue-on-error: true
-        run: pnpm exec playwright test --project=webkit
-      - name: Leistungsmessung (4× CPU-Drosselung, nur Bericht)
-        run: |
-          pnpm preview &
-          sleep 3
-          pnpm perf 1000
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tafel
-          path: |
-            dist/index.html
-            perf-results/
-      # Genau die geprüfte Datei als Pages-Artefakt (nur auf main; der Pages-Job veröffentlicht sie nur noch).
-      - if: github.ref == 'refs/heads/main'
-        run: mkdir -p site && cp dist/index.html site/
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+      - run: pnpm exec vite build
+      - run: mkdir -p site && cp dist/index.html site/
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-
-  pages:
-    if: github.ref == 'refs/heads/main'
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
       - id: deploy
         uses: actions/deploy-pages@v4

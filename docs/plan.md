@@ -77,7 +77,7 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 **Flüssigkeit**
 - Verschieben und Zoomen mit 1.000 Objekten hält im Playwright-Leistungstest im Mittel 60 fps (Frame-Zeit ≤ 16,7 ms, 95. Perzentil ≤ 25 ms) auf der Referenzmaschine (siehe unten).
 - Eine Eingabe (Ziehen, Tippen) ist im nächsten Frame sichtbar.
-- Die gebaute `index.html` startet ohne Netzwerkzugriff. Größenbudget: höchstens 310 kB (317440 Byte) für die gebaute `dist/index.html`, in der CI geprüft (PixiJS ist deutlich größer als Konva; nur benötigte Teile importieren).
+- Die gebaute `index.html` startet ohne Netzwerkzugriff. Größenbudget: höchstens 310 kB (317440 Byte) für die gebaute `dist/index.html`, lokal geprüft (PixiJS ist deutlich größer als Konva; nur benötigte Teile importieren).
 
 **Gestaltung**
 - Ändere ich eine Variable in `theme.css` (z. B. `--note-yellow` oder `--font-ui`), dann ändern sich nach dem Build Bedienelemente **und** Objekte auf der Fläche entsprechend.
@@ -88,7 +88,7 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 - **Zielgeräte:** Rechner, die bis zu 7 Jahre alt sind (Entscheidung 2026-12-10), mit aktuellem Browser. Referenzprofil: Notebook von etwa 2019, Intel Core i5 der 8. Generation, integrierte Intel-UHD-620-Grafik, 8 GB RAM, Windows 10/11, aktueller Chrome.
 - **Referenzmessung:** auf dem MacBook des Projektinhabers mit 4× gedrosselter CPU als Annäherung an das Referenzprofil; dort gilt das harte 60-fps-Kriterium. Gemessen wird in Slice 1 und danach bei jedem Slice, der das Zeichnen ändert, von Hand mit dem Playwright-Leistungstest. Die Drosselung simuliert keine schwache Grafik; ist ein echtes Gerät nach Referenzprofil verfügbar, wird zusätzlich dort gemessen und der Faktor danach kalibriert. Modell, Browser-Version, Drosselung und Ergebnis werden in `docs/performance.md` protokolliert.
 - **Leistungstechniken von Anfang an:** nur sichtbare Objekte zeichnen, gleichartige Objekte in wenigen Zeichenaufrufen bündeln, Texte als Texturen zwischenspeichern und nur bei Änderung neu erzeugen, beim Verschieben/Zoomen nur die Kamera-Matrix ändern, Änderungen pro Frame bündeln.
-- **CI (jeder Push):** derselbe Test mit 4× gedrosselter CPU (Chrome DevTools Protocol) und großzügigen Grenzwerten. Er erkennt Verschlechterungen gegenüber dem letzten Stand, beweist aber keine 60 fps.
+- **Lokal (von Hand gemessen):** derselbe Test mit 4× gedrosselter CPU (Chrome DevTools Protocol) und großzügigen Grenzwerten. Er erkennt Verschlechterungen gegenüber dem letzten Stand, beweist aber keine 60 fps.
 
 **Zusammenarbeit**
 - Zwei Browser im selben Raum sehen Änderungen des anderen in unter 500 ms (lokales Netz).
@@ -129,7 +129,7 @@ Zuerst ein **Durchstich**, der alle Schichten einmal echt verbindet, danach **Sl
 Ablauf pro Slice:
 1. Abnahmekriterien schreiben, Tests zuerst.
 2. Bauen, bis alle Tests grün sind; Push auf `main`.
-3. CI baut die `index.html` und veröffentlicht sie auf GitHub Pages.
+3. Die Pages-Bereitstellung (`.github/workflows/ci.yml`, Name `Pages`, nur Push auf `main`) baut die `index.html` mit `pnpm exec vite build` und veröffentlicht sie auf GitHub Pages.
 4. Der Projektinhaber prüft anhand einer kurzen Prüfliste im Browser.
 5. Feedback fließt in den nächsten Slice oder einen kleinen Korrektur-Slice.
 
@@ -165,6 +165,6 @@ Abweichungen vom Plan:
 - Die Werkzeugleiste hat mehr als 8 Werkzeuge (Miro-nah, auf Wunsch des Projektinhabers); seltene Varianten liegen in Ausklappmenüs.
 - Einige Farben stehen noch fest im TypeScript (Farben der Anwesenden, Cursor-Kontur) statt im Theme.
 - Die Leistung ist nur in einer Container-Umgebung ohne Grafikkarte gemessen ([`performance.md`](performance.md)); die Messung auf dem MacBook mit 4× Drosselung steht aus.
-- GitHub Pages ist noch nicht eingeschaltet; die CI (`.github/workflows/ci.yml`) ist vorbereitet.
+- Für automatische Veröffentlichungen muss unter Settings → Pages als Quelle GitHub Actions ausgewählt sein.
 
-Geklärt aus den offenen Fragen: Die `index.html` ist rund 294 kB groß (Budget 310 kB = 317440 Byte, in der CI geprüft). Zwischen Tabs desselben Browsers synchronisiert tafel ohne Signaling-Server (BroadcastChannel); über das Netz ist WebRTC mit den öffentlichen y-webrtc-Servern noch nicht getestet.
+Geklärt aus den offenen Fragen: Die `index.html` ist rund 294 kB groß (Budget 310 kB = 317440 Byte, lokal geprüft). Zwischen Tabs desselben Browsers synchronisiert tafel ohne Signaling-Server (BroadcastChannel); über das Netz ist WebRTC mit den öffentlichen y-webrtc-Servern noch nicht getestet.

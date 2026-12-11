@@ -3,8 +3,8 @@
 ## Projekt
 - tafel: Whiteboard als eine einzige HTML-Datei. TypeScript, PixiJS 8, Yjs (y-webrtc, y-indexeddb), Vite 8 mit
   vite-plugin-singlefile, kein UI-Framework. Einstieg und Dokumente: `README.md`.
-- Bauen und prüfen: `pnpm build` (Budget 310 kB = 317440 Byte für `dist/index.html`, geprüft in
-  `.github/workflows/ci.yml`), `pnpm exec tsc --noEmit`, `pnpm exec vitest run`,
+- Bauen und prüfen (lokal): `pnpm build` (Budget 310 kB = 317440 Byte für `dist/index.html`, geprüft in
+  `tests/e2e/export.spec.ts`), `pnpm exec tsc --noEmit`, `pnpm exec vitest run`,
   `pnpm exec playwright test --reporter=line` (Projekte `chromium`, `iphone`, `android` und der WebKit-Kurzlauf
   `webkit`; das Projekt `webkit` braucht ein installiertes WebKit (`pnpm exec playwright install webkit`), ohne
   WebKit statt dessen die drei anderen Projekte ausführen), `pnpm test` (alles; ohne installiertes WebKit
