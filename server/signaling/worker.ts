@@ -3,11 +3,26 @@
 // Der gesamte Zustand liegt in einem globalen Durable Object in Westeuropa
 // (locationHint 'weur'); WebSocket-Hibernation hält die Kosten im Gratis-Tarif klein.
 
-import { SignalingHub } from './hub';
+import { admitConnection, newBucket, SignalingHub, takeToken } from './hub';
+import type { Bucket } from './hub';
 
 interface AttachmentState {
   id: string;
   topics: string[];
+  ip: string | null;
+  bucket: Bucket;
+}
+
+function isValidBucket(bucket: unknown): bucket is Bucket {
+  if (typeof bucket !== 'object' || bucket === null) return false;
+  const candidate = bucket as { tokens?: unknown; at?: unknown };
+  return (
+    typeof candidate.tokens === 'number' &&
+    Number.isFinite(candidate.tokens) &&
+    candidate.tokens >= 0 &&
+    typeof candidate.at === 'number' &&
+    Number.isFinite(candidate.at)
+  );
 }
 
 function isWebSocketUpgrade(request: CfRequest): boolean {
@@ -51,30 +66,81 @@ export class SignalingRoom {
     );
   }
 
-  async fetch(): Promise<Response> {
+  async fetch(request: CfRequest): Promise<Response> {
+    const ip = request.headers.get('CF-Connecting-IP');
+    const existingIps = this.ctx.getWebSockets().map(ws => {
+      try {
+        return ws.deserializeAttachment<AttachmentState | null>()?.ip ?? null;
+      } catch {
+        return null;
+      }
+    });
+    const admission = admitConnection(existingIps, ip);
+    if (admission === 'too-many-from-ip') {
+      return new Response('Too Many Connections', { status: 429 });
+    }
+    if (admission === 'too-many-total') {
+      return new Response('Service Unavailable', { status: 503 });
+    }
     const pair = new WebSocketPair();
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
     const id = crypto.randomUUID();
-    server.serializeAttachment({ id, topics: [] } satisfies AttachmentState);
+    server.serializeAttachment({
+      id,
+      topics: [],
+      ip,
+      bucket: newBucket(Date.now()),
+    } satisfies AttachmentState);
     this.ensureState().addConnection(id);
     this.sockets.set(id, server);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
   async webSocketMessage(ws: CfWebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (typeof message !== 'string') return;
     const hub = this.ensureState();
     let attachment = ws.deserializeAttachment<AttachmentState | null>();
     if (!attachment || typeof attachment.id !== 'string') {
-      attachment = { id: crypto.randomUUID(), topics: [] };
+      attachment = {
+        id: crypto.randomUUID(),
+        topics: [],
+        ip: null,
+        bucket: newBucket(Date.now()),
+      };
       ws.serializeAttachment(attachment);
       hub.addConnection(attachment.id);
+    }
+    if (typeof attachment.ip !== 'string') {
+      attachment.ip = null;
+    }
+    if (!isValidBucket(attachment.bucket)) {
+      attachment.bucket = newBucket(Date.now());
+    }
+    const taken = takeToken(attachment.bucket, Date.now());
+    if (!taken.allowed) {
+      this.forget(ws);
+      try {
+        ws.close(1008, 'rate limit');
+      } catch {
+        // Socket ist bereits geschlossen.
+      }
+      return;
+    }
+    attachment.bucket = taken.bucket;
+    if (typeof message !== 'string') {
+      // Binärnachrichten werden wie bisher ignoriert, aber der neue Bucket wird gespeichert.
+      ws.serializeAttachment(attachment);
+      return;
     }
     this.sockets.set(attachment.id, ws);
     const outgoing = hub.handleMessage(attachment.id, message);
     // Themen am Socket persistieren, damit sie die Hibernation überleben.
-    ws.serializeAttachment({ id: attachment.id, topics: hub.topicsOf(attachment.id) });
+    ws.serializeAttachment({
+      id: attachment.id,
+      topics: hub.topicsOf(attachment.id),
+      ip: attachment.ip,
+      bucket: attachment.bucket,
+    });
     for (const { to, message: outgoingMessage } of outgoing) {
       const target = this.sockets.get(to);
       if (!target) continue;

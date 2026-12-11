@@ -5,6 +5,68 @@
 export const MAX_MESSAGE_BYTES = 64 * 1024;
 export const MAX_TOPICS_PER_CONNECTION = 32;
 export const MAX_TOPIC_LENGTH = 200;
+/** Höchstens so viele Nachrichten am Stück pro Verbindung (Beitritt zu einem vollen Raum mit 24 Gegenstellen braucht gut 200). */
+export const RATE_BURST = 400;
+/** Nachfüllrate des Buckets in Nachrichten pro Sekunde. */
+export const RATE_PER_SECOND = 20;
+/** Höchstzahl gleichzeitiger Verbindungen im Durable Object. */
+export const MAX_CONNECTIONS = 2000;
+/** Höchstzahl gleichzeitiger Verbindungen pro IP-Adresse (Büros hinter einem NAT). */
+export const MAX_CONNECTIONS_PER_IP = 32;
+
+export interface Bucket {
+  tokens: number;
+  /** Zeitpunkt der letzten Berechnung in ms (Date.now()). */
+  at: number;
+}
+
+/** Voller Bucket für eine neue Verbindung. */
+export function newBucket(now: number): Bucket {
+  return { tokens: RATE_BURST, at: now };
+}
+
+/**
+ * Token-Bucket: füllt seit `bucket.at` mit RATE_PER_SECOND nach (höchstens RATE_BURST),
+ * zieht bei mindestens einem Token eines ab. Liefert, ob die Nachricht erlaubt ist,
+ * und den neuen Bucket (unveränderlich: das Argument nicht mutieren).
+ * Rückwärts laufende Zeit (now < at) füllt nicht nach.
+ */
+export function takeToken(bucket: Bucket, now: number): { allowed: boolean; bucket: Bucket } {
+  let tokens = bucket.tokens;
+  let at = bucket.at;
+  if (now > at) {
+    tokens = Math.min(RATE_BURST, tokens + ((now - at) / 1000) * RATE_PER_SECOND);
+    at = now;
+  }
+  if (tokens >= 1) {
+    return { allowed: true, bucket: { tokens: tokens - 1, at } };
+  }
+  return { allowed: false, bucket: { tokens, at } };
+}
+
+export type Admission = 'ok' | 'too-many-total' | 'too-many-from-ip';
+
+/**
+ * Ob eine neue Verbindung angenommen wird. `existingIps` enthält für jede bestehende
+ * Verbindung deren IP (oder null, wenn unbekannt). Zuerst Gesamtgrenze
+ * (existingIps.length >= MAX_CONNECTIONS → 'too-many-total'), dann IP-Grenze
+ * (ip !== null und Anzahl gleicher IPs >= MAX_CONNECTIONS_PER_IP → 'too-many-from-ip').
+ * ip === null zählt nur gegen die Gesamtgrenze.
+ */
+export function admitConnection(
+  existingIps: readonly (string | null)[],
+  ip: string | null,
+): Admission {
+  if (existingIps.length >= MAX_CONNECTIONS) return 'too-many-total';
+  if (ip !== null) {
+    let sameIp = 0;
+    for (const existingIp of existingIps) {
+      if (existingIp === ip) sameIp++;
+    }
+    if (sameIp >= MAX_CONNECTIONS_PER_IP) return 'too-many-from-ip';
+  }
+  return 'ok';
+}
 
 export interface OutboundMessage {
   /** Verbindungs-id des Empfängers. */

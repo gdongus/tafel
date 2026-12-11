@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { SignalingHub } from '../../server/signaling/hub';
+import {
+  admitConnection,
+  MAX_CONNECTIONS,
+  MAX_CONNECTIONS_PER_IP,
+  newBucket,
+  RATE_BURST,
+  RATE_PER_SECOND,
+  SignalingHub,
+  takeToken,
+} from '../../server/signaling/hub';
 
 function json(value: unknown): string {
   return JSON.stringify(value);
@@ -184,5 +193,126 @@ describe('SignalingHub_When_restoring_state_after_hibernation', () => {
 
     expect(out.map(o => o.to).sort()).toEqual(['a', 'b']);
     expect(out[0].message).toMatchObject({ clients: 2 });
+  });
+});
+
+describe('SignalingRateLimit_When_a_connection_sends_messages', () => {
+  function drainedBucket(now: number) {
+    let bucket = newBucket(now);
+    for (let i = 0; i < RATE_BURST; i++) {
+      bucket = takeToken(bucket, now).bucket;
+    }
+    return bucket;
+  }
+
+  it('then_a_burst_up_to_the_limit_is_allowed', () => {
+    const now = 10000;
+    let bucket = newBucket(now);
+
+    for (let i = 0; i < RATE_BURST; i++) {
+      const result = takeToken(bucket, now);
+      expect(result.allowed).toBe(true);
+      bucket = result.bucket;
+    }
+
+    expect(bucket.tokens).toBe(0);
+  });
+
+  it('then_the_message_after_the_burst_is_rejected', () => {
+    const now = 10000;
+    const bucket = drainedBucket(now);
+
+    const result = takeToken(bucket, now);
+
+    expect(result.allowed).toBe(false);
+  });
+
+  it('then_tokens_refill_at_the_configured_rate', () => {
+    const now = 10000;
+    let bucket = drainedBucket(now);
+
+    for (let i = 0; i < RATE_PER_SECOND; i++) {
+      const result = takeToken(bucket, now + 1000);
+      expect(result.allowed).toBe(true);
+      bucket = result.bucket;
+    }
+
+    expect(takeToken(bucket, now + 1000).allowed).toBe(false);
+  });
+
+  it('then_a_long_pause_refills_no_more_than_the_burst', () => {
+    const now = 10000;
+    let bucket = drainedBucket(now);
+    const later = now + 3600000;
+
+    for (let i = 0; i < RATE_BURST; i++) {
+      const result = takeToken(bucket, later);
+      expect(result.allowed).toBe(true);
+      bucket = result.bucket;
+    }
+
+    expect(takeToken(bucket, later).allowed).toBe(false);
+  });
+
+  it('then_time_running_backwards_does_not_refill', () => {
+    const now = 10000;
+    const bucket = drainedBucket(now);
+
+    const result = takeToken(bucket, now - 1000);
+
+    expect(result.allowed).toBe(false);
+    expect(result.bucket.tokens).toBe(0);
+    expect(takeToken(result.bucket, now).allowed).toBe(false);
+  });
+
+  it('then_the_given_bucket_is_not_mutated', () => {
+    const now = 10000;
+    const bucket = newBucket(now);
+    const snapshot = { ...bucket };
+
+    const result = takeToken(bucket, now + 1000);
+
+    expect(bucket).toEqual(snapshot);
+    expect(result.bucket).not.toBe(bucket);
+  });
+});
+
+describe('SignalingAdmission_When_a_connection_arrives', () => {
+  it('then_it_is_admitted_below_the_limits', () => {
+    expect(admitConnection([], '192.0.2.1')).toBe('ok');
+    expect(admitConnection(['192.0.2.1'], '192.0.2.2')).toBe('ok');
+    expect(admitConnection([null], null)).toBe('ok');
+  });
+
+  it('then_one_more_than_the_per_ip_limit_is_rejected', () => {
+    const existingIps = Array.from({ length: MAX_CONNECTIONS_PER_IP }, () => '192.0.2.1');
+
+    expect(admitConnection(existingIps, '192.0.2.1')).toBe('too-many-from-ip');
+  });
+
+  it('then_other_ips_are_still_admitted_when_one_ip_is_full', () => {
+    const existingIps = Array.from({ length: MAX_CONNECTIONS_PER_IP }, () => '192.0.2.1');
+
+    expect(admitConnection(existingIps, '192.0.2.2')).toBe('ok');
+  });
+
+  it('then_one_more_than_the_total_limit_is_rejected', () => {
+    const existingIps = Array.from({ length: MAX_CONNECTIONS }, () => '192.0.2.1');
+
+    expect(admitConnection(existingIps, '192.0.2.2')).toBe('too-many-total');
+  });
+
+  it('then_the_total_limit_is_checked_before_the_ip_limit', () => {
+    const existingIps = Array.from({ length: MAX_CONNECTIONS }, () => '192.0.2.1');
+
+    expect(admitConnection(existingIps, '192.0.2.1')).toBe('too-many-total');
+  });
+
+  it('then_an_unknown_ip_counts_only_against_the_total', () => {
+    const manyUnknown = Array.from({ length: MAX_CONNECTIONS_PER_IP }, () => null);
+    const fullTotal = Array.from({ length: MAX_CONNECTIONS }, () => null);
+
+    expect(admitConnection(manyUnknown, null)).toBe('ok');
+    expect(admitConnection(fullTotal, null)).toBe('too-many-total');
   });
 });

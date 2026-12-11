@@ -17,7 +17,8 @@ ersetzt den öffentlichen Dienst `wss://y-webrtc-eu.fly.dev`.
   Raumkennungen und — wie bei jedem Webserver — die IP-Adressen der
   Verbindenden.
 - Er **speichert nichts**: keine Nachrichten, keine Protokolle mit
-  Inhalten oder IP-Adressen. Die Themen einer Verbindung liegen nur im
+  Inhalten oder IP-Adressen. Die Themen einer Verbindung und ihre
+  IP-Adresse (für die Begrenzung pro IP-Adresse) liegen nur im
   Arbeitsspeicher des einen Durable Objects und sind nach dem
   Schließen der Verbindung weg.
 - Alles läuft in einem einzigen Durable Object mit Standort-Hinweis Westeuropa
@@ -43,8 +44,23 @@ bei Durable Objects kommen WebSocket-Nachrichten hinzu). Für normale
 tafel-Nutzung reicht das erfahrungsgemäß; bei Überschreitung lehnt
 Cloudflare neue Anfragen ab, statt dass Kosten entstehen.
 
-Zusätzlich gelten die harten Grenzen in `hub.ts`: höchstens 64 KiB
-pro Nachricht, 32 Themen pro Verbindung, Themen höchstens 200 Zeichen.
+Zusätzlich gelten die harten Grenzen in `hub.ts`:
+
+- höchstens 64 KiB pro Nachricht,
+- höchstens 32 Themen pro Verbindung,
+- Themen höchstens 200 Zeichen,
+- höchstens 400 Nachrichten am Stück und 20 pro Sekunde pro
+  Verbindung — darüber wird die Verbindung mit Code 1008 getrennt,
+- höchstens 32 Verbindungen pro IP-Adresse (sonst 429) und
+- 2000 Verbindungen insgesamt (sonst 503).
+
+Die IP-Adresse einer Verbindung liegt für die Begrenzung pro IP nur
+so lange am Socket, wie die Verbindung besteht; gespeichert oder
+protokolliert wird sie nicht.
+Die Grenzen bremsen Missbrauch von einzelnen Verbindungen und
+Adressen; gegen einen verteilten Angriff aus vielen Adressen
+schützen sie nicht, dann greift nur das Tageskontingent von
+Cloudflare.
 
 ## Einrichten (ohne Cloudflare-Erfahrung)
 
