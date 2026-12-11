@@ -3,7 +3,7 @@ import { newId } from './model/board';
 import { objBounds, union } from './model/geom';
 import type { Line, NewObj, Note, Obj, Rect } from './model/types';
 
-export const NOTE_SIZE = 176;
+export const NOTE_SIZE = 128;
 
 let frameCount = 0;
 

@@ -1,4 +1,5 @@
 import type { App } from '../app';
+import { NOTE_SIZE } from '../commands';
 import type { NewObj, NoteColor } from '../model/types';
 
 export interface Template {
@@ -28,7 +29,7 @@ export const TEMPLATES: Template[] = [
     name: 'Retrospektive',
     description: 'Gut gelaufen, verbessern, Maßnahmen',
     build: (x, y) => [
-      heading(x, y - 90, 'Retrospektive'),
+      heading(x, y - 190, 'Retrospektive'),
       ...columns(x, y, [
         ['Gut gelaufen', 'green', ['Was hat uns geholfen?']],
         ['Verbessern', 'pink', ['Was hat gebremst?']],
@@ -41,7 +42,7 @@ export const TEMPLATES: Template[] = [
     name: 'Kanban',
     description: 'Offen, in Arbeit, erledigt',
     build: (x, y) => [
-      heading(x, y - 90, 'Kanban-Board'),
+      heading(x, y - 190, 'Kanban-Board'),
       ...columns(x, y, [
         ['Offen', 'yellow', ['Aufgabe 1', 'Aufgabe 2', 'Aufgabe 3']],
         ['In Arbeit', 'orange', ['Aufgabe 4']],
@@ -71,7 +72,7 @@ export const TEMPLATES: Template[] = [
     name: 'SWOT-Analyse',
     description: 'Stärken, Schwächen, Chancen, Risiken',
     build: (x, y) => [
-      heading(x, y - 90, 'SWOT-Analyse'),
+      heading(x, y - 190, 'SWOT-Analyse'),
       frame(x, y, 520, 420, 'Stärken'),
       frame(x + 560, y, 520, 420, 'Schwächen'),
       frame(x, y + 460, 520, 420, 'Chancen'),
@@ -94,10 +95,15 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
-/** Fügt eine Vorlage in der Bildschirmmitte ein und verbindet Ablauf-Schritte. */
+/** Fügt eine Vorlage in der Bildschirmmitte ein (auf die Notizgröße skaliert) und verbindet Ablauf-Schritte. */
 export function insertTemplate(app: App, t: Template): string[] {
   const c = app.viewCenter();
-  const objs = t.build(0, 0);
+  // Die Vorlagen sind für 176er-Notizen entworfen; alles im selben Verhältnis auf die aktuelle Notizgröße bringen.
+  const k = NOTE_SIZE / 176;
+  const objs = t.build(0, 0).map(o => ({
+    ...o, x: Math.round(o.x * k), y: Math.round(o.y * k), w: Math.round(o.w * k), h: Math.round(o.h * k),
+    ...('fontSize' in o && o.fontSize ? { fontSize: Math.max(14, Math.round(o.fontSize * k)) } : {}),
+  }) as NewObj);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const o of objs) {
     x0 = Math.min(x0, o.x); y0 = Math.min(y0, o.y);

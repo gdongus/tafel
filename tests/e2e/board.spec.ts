@@ -317,6 +317,31 @@ test.describe('Board_When_drawing_shapes_lines_and_frames', () => {
   });
 });
 
+test.describe('Board_When_placing_notes_and_templates', () => {
+  test('then_notes_are_128_units_and_template_notes_stay_inside_their_frames', async ({ page }) => {
+    await open(page);
+    await createNote(page, 400, 300, 'Einzeln');
+    const [single] = await byType(page, 'note');
+    expect([single.w, single.h]).toEqual([128, 128]);
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => {
+        const t = (window as unknown as { tafel: { board: { all(): Array<{ id: string }>; remove(ids: string[]): void } } }).tafel;
+        t.board.remove(t.board.all().map(o => o.id));
+      });
+      await expect(page.locator('.empty-hint .templates button').nth(i)).toBeVisible();
+      await page.locator('.empty-hint .templates button').nth(i).click();
+      const objs = await objects(page);
+      const frames = objs.filter(o => o.type === 'frame');
+      const notes = objs.filter(o => o.type === 'note');
+      expect(notes.length).toBeGreaterThan(0);
+      for (const n of notes) {
+        expect([n.w, n.h]).toEqual([128, 128]);
+        if (frames.length) expect(frames.some(f => n.x >= f.x && n.y >= f.y && n.x + n.w <= f.x + f.w && n.y + n.h <= f.y + f.h)).toBe(true);
+      }
+    }
+  });
+});
+
 test.describe('Board_When_using_helpers', () => {
   test('then_a_template_from_the_empty_board_inserts_frames_and_notes', async ({ page }) => {
     await open(page);

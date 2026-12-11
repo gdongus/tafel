@@ -176,3 +176,24 @@ test.describe('Mobile_When_using_touch_gestures_like_Miro', () => {
     await expect.poll(() => page.evaluate(() => !!(window as unknown as { tafel: { app: { editingId: string | null } } }).tafel.app.editingId)).toBe(true);
   });
 });
+
+test.describe('Mobile_When_inserting_a_template', () => {
+  test('then_the_heading_does_not_cover_the_frame_titles', async ({ page }) => {
+    await open(page);
+    // Retrospektive, Kanban und SWOT haben eine Überschrift über den Rahmen
+    for (const i of [0, 1, 3]) {
+      await page.evaluate(() => {
+        const t = (window as unknown as { tafel: { board: { all(): Array<{ id: string }>; remove(ids: string[]): void } } }).tafel;
+        t.board.remove(t.board.all().map(o => o.id));
+      });
+      await page.locator('.empty-hint .templates button').nth(i).click();
+      const objs = await byType(page, 'text');
+      const frames = await byType(page, 'frame');
+      const z = await page.evaluate(() => (window as unknown as { tafel: { app: { cam: { z: number } } } }).tafel.app.cam.z);
+      const heading = objs[0];
+      const frameTop = Math.min(...frames.map(f => f.y));
+      // Rahmentitel stehen 22 px (Bildschirm) über dem Rahmen; die Überschrift muss darüber enden.
+      expect((frameTop - (heading.y + heading.h)) * z).toBeGreaterThanOrEqual(24);
+    }
+  });
+});
