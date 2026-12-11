@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { readObj } from '../model/board';
 
 /** Harte Grenzen für importierte Board-Dateien (Datei öffnen, nicht für den Programmstart). */
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -87,7 +88,9 @@ export function validateUpdate(bytes: Uint8Array, size?: number): void {
   try {
     const map = doc.getMap('objects');
     if (map.size > MAX_OBJECTS) fail('Zu viele Objekte');
-    map.forEach((m, id) => validateObject(m instanceof Y.Map ? { id, ...m.toJSON() } : null));
+    // readObj führt die neuen Strukturen (`t`, `v:*`, `e:*`) in die Alt-Form über;
+    // ein Kommentar muss trotzdem sein `entries`-Array haben und wird wie bisher geprüft.
+    map.forEach((m, id) => validateObject(m instanceof Y.Map ? readObj(id, m) : null));
   } finally {
     doc.destroy();
   }

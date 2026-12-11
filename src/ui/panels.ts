@@ -796,7 +796,7 @@ export function openCommentPopover(ctx: Ctx, id: string): void {
     const text = ta.value.trim();
     const c = app.board.get(id) as CommentObj | undefined;
     if (!text || !c) return;
-    app.board.update(id, { entries: [...c.entries, { author: ctx.user.name, color: ctx.user.color, text, time: Date.now() }] } as Partial<CommentObj>);
+    app.board.addEntry(id, { author: ctx.user.name, color: ctx.user.color, text, time: Date.now() });
     ta.value = '';
     ta.style.height = '';
   };

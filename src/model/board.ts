@@ -1,6 +1,9 @@
 import * as Y from 'yjs';
 import { pinEnds } from './geom';
-import type { Line, NewObj, Obj } from './types';
+import type { CommentEntry, Line, NewObj, Obj } from './types';
+
+/** Objekttypen mit Textfeld (`text` zusätzlich als `Y.Text` unter `t`). */
+const TEXT_TYPES = new Set(['note', 'text', 'shape']);
 
 /** Herkunft lokaler Änderungen: nur sie landen im eigenen Rückgängig-Verlauf. */
 export const LOCAL = Symbol('local');
@@ -32,12 +35,17 @@ export class Board {
   private readonly metaListeners = new Set<() => void>();
   private readonly unpinned = new Set<string>();
   private pinScheduled = false;
+  private readonly textTypes = new Map<string, Y.Text>();
 
   constructor(doc: Y.Doc = new Y.Doc()) {
     this.doc = doc;
     this.objects = doc.getMap('objects');
     this.meta = doc.getMap('meta');
-    this.objects.forEach((m, id) => this.cache.set(id, readObj(id, m)));
+    this.objects.forEach((m, id) => {
+      this.cache.set(id, readObj(id, m));
+      const t = m.get('t');
+      if (t instanceof Y.Text) this.textTypes.set(id, t);
+    });
     this.undo = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]), captureTimeout: 500 });
     this.objects.observeDeep(events => this.onDeep(events));
     this.meta.observe(() => this.metaListeners.forEach(l => l()));
@@ -67,6 +75,23 @@ export class Board {
     });
   }
 
+  /** Zwei Seiten haben ein Altobjekt gleichzeitig erstmals mit `Y.Text` versehen und die Map
+   * nur einen behalten: die eigenen Eingaben aus dem verlorenen Text (Stand vorher aus dem
+   * Cache gesichert, weil der ersetzte Text geleert wird) gegen `t0` zurückschreiben. */
+  private scheduleTextRepair(id: string, lostText: string): void {
+    queueMicrotask(() => {
+      const m = this.objects.get(id);
+      const cur = m?.get('t');
+      const base = m?.get('t0');
+      if (!m || !(cur instanceof Y.Text) || typeof base !== 'string') return;
+      const merged = mergeText(base, lostText, cur.toString());
+      this.transact(() => {
+        m.delete('t0');
+        if (merged !== cur.toString()) writeText(m, merged);
+      });
+    });
+  }
+
   private onDeep(events: Array<Y.YEvent<Y.AbstractType<unknown>>>): void {
     const changed = new Set<string>();
     const removed = new Set<string>();
@@ -89,11 +114,21 @@ export class Board {
     }
     for (const id of changed) {
       const m = this.objects.get(id);
-      if (m) this.cache.set(id, readObj(id, m));
-      else {
+      if (m) {
+        const t = m.get('t');
+        const prev = this.textTypes.get(id);
+        if (t instanceof Y.Text && prev && prev !== t) {
+          const before = this.cache.get(id);
+          if (before && 'text' in before) this.scheduleTextRepair(id, before.text);
+        }
+        this.cache.set(id, readObj(id, m));
+        if (t instanceof Y.Text) this.textTypes.set(id, t);
+        else this.textTypes.delete(id);
+      } else {
         changed.delete(id);
         removed.add(id);
         this.cache.delete(id);
+        this.textTypes.delete(id);
       }
     }
     this.sorted = null;
@@ -155,7 +190,26 @@ export class Board {
     const z = o.z ?? this.maxZ() + 1;
     this.transact(() => {
       const m = new Y.Map<unknown>();
-      for (const [k, v] of Object.entries({ ...o, z })) if (v !== undefined) m.set(k, v);
+      for (const [k, v] of Object.entries({ ...o, z })) {
+        if (v === undefined || k === 't' || k === 't0') continue;
+        m.set(k, v);
+      }
+      // Textfelder zusätzlich als Y.Text; das String-Feld bleibt als Spiegel für ältere Clients.
+      const text = (o as { text?: unknown }).text;
+      if (TEXT_TYPES.has(o.type) && typeof text === 'string') {
+        const t = new Y.Text();
+        if (text) t.insert(0, text);
+        m.set('t', t);
+      }
+      const votes = (o as { votes?: unknown }).votes;
+      if (Array.isArray(votes)) {
+        m.delete('votes');
+        for (const voter of new Set(votes as string[])) m.set(`v:${voter}`, 1);
+      }
+      if (o.type === 'comment') {
+        m.set('entries', []);
+        for (const e of o.entries ?? []) m.set(`e:${newId()}`, { ...e });
+      }
       this.objects.set(id, m);
     }, origin);
     return id;
@@ -166,11 +220,64 @@ export class Board {
     if (!m) return;
     this.transact(() => {
       for (const [k, v] of Object.entries(patch)) {
-        if (k === 'id' || k === 'type') continue;
+        if (k === 'id' || k === 'type' || k === 't' || k === 't0') continue;
+        // Text nie als ganzen Wert ersetzen: sonst überschreiben gleichzeitige Änderungen
+        // einander. Stattdessen nur den eigenen Unterschied in den Y.Text schreiben.
+        if (k === 'text' && TEXT_TYPES.has(m.get('type') as string)) {
+          writeText(m, typeof v === 'string' ? v : '');
+          continue;
+        }
         if (v === undefined) m.delete(k);
         else if (!sameValue(m.get(k), v)) m.set(k, v);
       }
     }, origin);
+  }
+
+  /** Stimme einer Person umschalten: schreibt nur ihren Schlüssel `v:<id>`, nie das ganze Array. */
+  toggleVote(id: string, voter: string): void {
+    const m = this.objects.get(id);
+    if (!m) return;
+    this.transact(() => {
+      const legacy = m.get('votes');
+      const legacyArr = Array.isArray(legacy) ? (legacy as string[]) : [];
+      const inLegacy = legacyArr.includes(voter);
+      if (m.has(`v:${voter}`) || inLegacy) {
+        m.delete(`v:${voter}`);
+        if (inLegacy) {
+          const rest = legacyArr.filter(v => v !== voter);
+          if (rest.length) m.set('votes', rest);
+          else m.delete('votes');
+        }
+      } else m.set(`v:${voter}`, 1);
+    });
+  }
+
+  /** Neuen Kommentar-Eintrag unter eigenem Schlüssel `e:<id>` ablegen. */
+  addEntry(id: string, entry: CommentEntry): void {
+    const m = this.objects.get(id);
+    if (!m) return;
+    this.transact(() => m.set(`e:${newId()}`, { ...entry }));
+  }
+
+  /** Einzelnen Eintrag löschen: seinen Schlüssel oder seinen Platz im Alt-Array. */
+  removeEntry(id: string, entry: CommentEntry): void {
+    const m = this.objects.get(id);
+    if (!m) return;
+    this.transact(() => {
+      const keyOf = (e: unknown) => JSON.stringify(e);
+      let key: string | undefined;
+      m.forEach((v, k) => {
+        if (!key && k.startsWith('e:') && keyOf(v) === keyOf(entry)) key = k;
+      });
+      if (key) m.delete(key);
+      else {
+        const legacy = m.get('entries');
+        if (Array.isArray(legacy)) {
+          const at = (legacy as CommentEntry[]).findIndex(e => keyOf(e) === keyOf(entry));
+          if (at >= 0) m.set('entries', (legacy as CommentEntry[]).filter((_, i) => i !== at));
+        }
+      }
+    });
   }
 
   remove(ids: Iterable<string>, origin: unknown = LOCAL): void {
@@ -193,11 +300,89 @@ function layer(o: Obj): number {
   return o.type === 'frame' ? 0 : 1;
 }
 
-function readObj(id: string, m: Y.Map<unknown>): Obj {
-  const o = m.toJSON() as Obj;
+export function readObj(id: string, m: Y.Map<unknown>): Obj {
+  const o = m.toJSON() as Obj & Record<string, unknown>;
   o.id = id;
+  // Hilfsschlüssel (`t`, `v:*`, `e:*`) in die Alt-Form überführen. Ohne sie ist nichts zu tun:
+  // kein Sortieren, kein Kopieren – die meisten Objekte sind weiterhin Altform.
+  let votes: string[] | undefined;
+  let entries: CommentEntry[] | undefined;
+  for (const k of Object.keys(o)) {
+    if (k === 't') {
+      // Die JSON-Form eines Y.Text ist sein Text; er ersetzt den gespiegelten String.
+      if (TEXT_TYPES.has(o.type as string) && typeof o.t === 'string') (o as { text?: unknown }).text = o.t;
+      delete o.t;
+    } else if (k === 't0') delete o[k];
+    else if (k.startsWith('v:')) {
+      votes ??= Array.isArray(o.votes) ? [...(o.votes as string[])] : [];
+      if (!votes.includes(k.slice(2))) votes.push(k.slice(2));
+      delete o[k];
+    } else if (k.startsWith('e:')) {
+      entries ??= Array.isArray(o.entries) ? [...(o.entries as CommentEntry[])] : [];
+      entries.push(o[k] as CommentEntry);
+      delete o[k];
+    }
+  }
+  if (votes) o.votes = votes;
+  if (entries) {
+    // Sortieren nur, wenn es neue Einträge gibt; gleiche Zeiten behalten ihre Reihenfolge.
+    entries.sort((x, y) => x.time - y.time);
+    o.entries = entries;
+  }
   return o;
 }
+
+/** Änderungsbereich zwischen zwei Texten: gemeinsamer Anfang/Ende, ersetzt wird nur die Mitte. */
+function diffRange(a: string, b: string): { p: number; del: number; ins: string } {
+  let p = 0;
+  while (p < Math.min(a.length, b.length) && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+  let s = 0;
+  while (s < a.length - p && s < b.length - p && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
+  return { p, del: a.length - p - s, ins: b.slice(p, b.length - s) };
+}
+
+/**
+ * Drei-Wege-Abgleich: eigene Eingaben (gegen `base`) auf den fremden Stand anwenden.
+ * Änderungen an verschiedenen Stellen bleiben beide erhalten; bei Überlappung gewinnt die
+ * eigene Ersetzung an dieser Stelle.
+ */
+export function mergeText(base: string, local: string, remote: string): string {
+  if (local === base) return remote;
+  if (remote === base || local === remote) return local;
+  const l = diffRange(base, local);
+  const r = diffRange(base, remote);
+  if (l.p + l.del <= r.p) return remote.slice(0, l.p) + l.ins + remote.slice(l.p + l.del);
+  if (r.p + r.del <= l.p) {
+    const pos = l.p + (r.ins.length - r.del);
+    return remote.slice(0, pos) + l.ins + remote.slice(pos + l.del);
+  }
+  const pos = Math.max(0, l.p + (r.p < l.p ? r.ins.length - r.del : 0));
+  return remote.slice(0, pos) + l.ins + remote.slice(pos + l.del);
+}
+
+/** Schreibt Text in den `Y.Text` (legt ihn bei Altobjekten an) und spiegelt ihn ins String-Feld. */
+function writeText(m: Y.Map<unknown>, newText: string): void {
+  const existing = m.get('t');
+  let t: Y.Text;
+  if (existing instanceof Y.Text) t = existing;
+  else {
+    const raw = m.get('text');
+    const cur = typeof raw === 'string' ? raw : '';
+    if (cur === newText && m.has('text')) return;
+    t = new Y.Text();
+    m.set('t', t);
+    m.set('t0', cur);
+    if (cur) t.insert(0, cur);
+  }
+  const cur = t.toString();
+  if (cur !== newText) {
+    const d = diffRange(cur, newText);
+    if (d.del) t.delete(d.p, d.del);
+    if (d.ins) t.insert(d.p, d.ins);
+  }
+  if (m.get('text') !== newText) m.set('text', newText);
+}
+
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;

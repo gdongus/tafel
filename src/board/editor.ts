@@ -1,4 +1,5 @@
 import type { App } from '../app';
+import { mergeText } from '../model/board';
 import { shapeTextBox, worldToScreen } from '../model/geom';
 import type { Frame, Note, Shape, TextObj } from '../model/types';
 import { layoutText } from './text';
@@ -15,6 +16,11 @@ export class Editor {
   private id: string | null = null;
   private timer = 0;
   private unsub: Array<() => void> = [];
+  /** Zuletzt mit dem Board synchronisierter Text; fremde Änderungen werden dagegen verrechnet. */
+  private base = '';
+  private composing = false;
+  /** Eigener Schreibvorgang läuft: die dadurch ausgelöste Änderungsmeldung nicht als fremd behandeln. */
+  private writing = false;
 
   constructor(private readonly app: App, host: HTMLElement) {
     this.el = document.createElement('div');
@@ -23,7 +29,14 @@ export class Editor {
     this.el.setAttribute('role', 'textbox');
     this.el.setAttribute('aria-multiline', 'true');
     host.appendChild(this.el);
-    this.el.addEventListener('input', () => this.onInput());
+    this.el.addEventListener('input', e => this.onInput(e as InputEvent));
+    this.el.addEventListener('compositionstart', () => {
+      this.composing = true;
+    });
+    this.el.addEventListener('compositionend', () => {
+      this.composing = false;
+      if (this.id) this.flush();
+    });
     this.el.addEventListener('blur', () => this.stop());
     this.el.addEventListener('keydown', e => {
       e.stopPropagation();
@@ -64,6 +77,8 @@ export class Editor {
     this.id = id;
     this.app.editingId = id;
     const text = o.type === 'frame' ? o.title : 'text' in o ? (o as Note).text : '';
+    this.base = text;
+    this.composing = false;
     this.el.textContent = text;
     try {
       this.el.contentEditable = 'plaintext-only';
@@ -79,7 +94,12 @@ export class Editor {
     this.unsub.push(this.app.board.onChange(ch => {
       if (!this.id) return;
       if (!this.app.board.has(this.id)) this.stop();
-      else if (ch.has(this.id)) this.position();
+      else if (ch.has(this.id)) {
+        // Fremde Textänderung: eigene Eingaben zuerst verrechnen, dann den zusammengeführten
+        // Text übernehmen. Während einer IME-Komposition nichts übernehmen, danach nachholen.
+        if (this.writing || this.composing) this.position();
+        else this.flush();
+      }
     }));
     this.el.focus({ preventScroll: true });
     const range = document.createRange();
@@ -96,23 +116,89 @@ export class Editor {
     return (this.el.innerText ?? '').replace(/\n$/, '');
   }
 
-  private onInput(): void {
+  private onInput(e?: InputEvent): void {
     this.position();
     clearTimeout(this.timer);
+    // Während einer IME-Komposition weder schreiben noch einen fremden Stand übernehmen.
+    if (this.composing || e?.isComposing) return;
     this.timer = window.setTimeout(() => this.commit(), 120);
   }
 
-  private commit(): void {
+  /** Textposition des Cursors im Eingabefeld (Zeichen vor der Einfügemarke). */
+  private caretOffset(): number {
+    const sel = getSelection();
+    if (!sel?.anchorNode || !this.el.contains(sel.anchorNode)) return this.value().length;
+    const range = document.createRange();
+    range.selectNodeContents(this.el);
+    range.setEnd(sel.anchorNode, sel.anchorOffset);
+    return range.toString().length;
+  }
+
+  private setCaret(offset: number): void {
+    const sel = getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    const node = this.el.firstChild;
+    range.setStart(node ?? this.el, node ? Math.min(offset, node.textContent?.length ?? 0) : 0);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  /**
+   * Eingabefeld und Board zusammenführen: eigene Eingaben gegen `base` mit dem aktuellen
+   * (ggf. fremden) Stand verrechnen, schreiben und den zusammengeführten Text ins Feld
+   * übernehmen – außer es ist gerade eine IME-Komposition läuft.
+   */
+  private flush(): void {
     const id = this.id;
-    if (!id) return;
+    if (!id || this.writing) return;
     const o = this.app.board.get(id);
     if (!o) return;
-    const v = this.value();
-    if (o.type === 'frame') this.app.board.update(id, { title: v } as Partial<Frame>);
-    else if (o.type === 'text') {
-      const lay = layoutText(v || ' ', o.w, 100000, o.fontSize, this.app.theme.font('--font-ui'), o.bold ? 700 : 400);
-      this.app.board.update(id, { text: v, h: Math.max(lay.height, o.fontSize * 1.3) } as Partial<TextObj>);
-    } else if (o.type === 'note' || o.type === 'shape') this.app.board.update(id, { text: v } as Partial<Note>);
+    const local = this.value();
+    if (o.type === 'frame') {
+      if (local !== o.title) this.app.board.update(id, { title: local } as Partial<Frame>);
+      this.base = local;
+      this.position();
+      return;
+    }
+    if (!('text' in o)) {
+      this.position();
+      return;
+    }
+    const cur = (o as Note).text ?? '';
+    if (cur === this.base && local === cur) {
+      this.position();
+      return;
+    }
+    const merged = cur === this.base ? local : mergeText(this.base, local, cur);
+    if (merged !== cur) {
+      const patch: Partial<Note> = { text: merged };
+      if (o.type === 'text') {
+        const lay = layoutText(merged || ' ', o.w, 100000, o.fontSize, this.app.theme.font('--font-ui'), o.bold ? 700 : 400);
+        (patch as Partial<TextObj>).h = Math.max(lay.height, o.fontSize * 1.3);
+      }
+      this.writing = true;
+      try {
+        this.app.board.update(id, patch);
+      } finally {
+        this.writing = false;
+      }
+    }
+    this.base = merged;
+    if (merged !== local && !this.composing) {
+      // Cursor über den Text dahinter wiederfinden (der eigene Anteil ist schon darin verrechnet).
+      const caret = this.caretOffset();
+      this.el.textContent = merged;
+      const suffix = local.slice(caret);
+      const at = suffix ? merged.indexOf(suffix) : merged.length;
+      this.setCaret(at >= 0 ? at : Math.min(caret, merged.length));
+    }
+    this.position();
+  }
+
+  private commit(): void {
+    this.flush();
   }
 
   stop(): void {
@@ -120,6 +206,7 @@ export class Editor {
     if (!id) return;
     clearTimeout(this.timer);
     this.commit();
+    this.composing = false;
     this.id = null;
     this.app.editingId = null;
     this.unsub.forEach(u => u());
@@ -197,3 +284,4 @@ export class Editor {
     });
   }
 }
+

@@ -235,12 +235,7 @@ function stripId<T extends { id?: string }>(e: T, id?: string): T {
 export function toggleVote(app: App, voter: string): void {
   const notes = app.selected().filter((o): o is Note => o.type === 'note');
   app.board.transact(() => {
-    for (const n of notes) {
-      const votes = new Set(n.votes ?? []);
-      if (votes.has(voter)) votes.delete(voter);
-      else votes.add(voter);
-      app.board.update(n.id, { votes: votes.size ? [...votes] : undefined } as Partial<Note>);
-    }
+    for (const n of notes) app.board.toggleVote(n.id, voter);
   });
 }
 
