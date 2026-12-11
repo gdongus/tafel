@@ -16,23 +16,39 @@
   Miro-Material im Produkt.
 
 ## Delegation
-- Stehende Freigabe, an einen **Worker auf einem günstigen Modell** zu delegieren (Nutzer, 2026-12-11, aus cardo
-  übernommen; Details: `scripts/worker/README.md`):
-  - Standard: **Muse Code**, `muse-ember-1.1` mit Aufwand `max`, über `scripts/worker/run-muse.sh <agent> <brief> <out>`.
-  - Rückfall nach zwei Fehlschlägen, am Kontingent-Limit oder ohne Muse-Anmeldung: Claude Code CLI auf OpenCode Go,
-    `deepseek-v4.1-flash` mit Aufwand `max`, über `scripts/worker/run.sh <agent> <brief> <out>`.
-  - Nach zwei Fehlschlägen auch dort: ein Claude-Subagent des Hauptagenten (Agent-Tool, `model: haiku`,
-    `effort: high`, zweiter Versuch mit `max` nach einem geprüften Fehlschlag) mit demselben Brief und derselben Prüfung.
-- Worker-Agenten: `research` (Untersuchung über mehrere Dateien, nur lesen), `build` (ein vollständig beschriebener
-  Umsetzungsschritt mit Tests), `check` (volle Testläufe und Fehleranalyse, nur berichten). Kleine Einzelprüfungen
-  (`tsc`, ein einzelner Test) macht der Hauptagent selbst, wenn das Briefing teurer wäre.
-- Der Hauptagent behält Entwurf, Abnahmekriterien, Briefs, Urteile über Befunde, Review, schwieriges Debugging,
-  Commits und Pushes. Er schreibt einen vollständigen Brief (Ziel, Dateien, Muster, Tests, Prüfungen, Abbruchbedingung),
-  prüft danach den ganzen Diff (Verhalten außerhalb des Umfangs, abgeschwächte Tests) und die gemeldeten Belege und
-  behebt Befunde mit Regressionstest. Einen delegierten Schritt macht er nur selbst, wenn Worker und Haiku-Rückfall
-  am selben Brief scheitern, und sagt das.
-- Worker committen und pushen nie, entscheiden weder Umfang noch Architektur und delegieren nicht weiter.
-- Nie zwei Worker parallel, die denselben Build oder dieselben Playwright-Ports nutzen.
+
+Diese Regeln gelten für Codex und Claude Code als Hauptagenten. Für die folgenden Aufgaben hat der Nutzer
+die Delegation an Worker freigegeben. Entscheidend ist, ob der Auftrag einschließlich Briefing und Review
+weniger Arbeit für den Hauptagenten bedeutet als die direkte Umsetzung.
+
+| Aufgabe | Zuständig |
+|---|---|
+| Planung, Architektur, Abnahmekriterien, schwieriges Debugging, Bewertung von Befunden, Abschlussreview und Git | Hauptagent |
+| Kleine Änderungen und gezielte Codefragen | Hauptagent direkt |
+| Builds, Typprüfung, Unit- und Browser-Tests sowie Leistungsmessungen, auch vollständige Läufe | Hauptagent direkt in der lokalen Shell |
+| Umfangreiche Recherche über mehrere Dateien | Ember mit `research` |
+| Klar abgegrenzte Implementierung einschließlich Regressionstests oder ein eigenständiges größeres Testpaket | Ember mit `build` |
+
+- Das Ausführen der Tests gehört zur lokalen Prüfung. Für einen reinen Testlauf keinen Worker starten.
+  `check` ist für eine ausdrücklich beauftragte, eigenständige Analyse umfangreicher Testergebnisse verfügbar.
+- Nur der Hauptagent delegiert. Worker bleiben beim zugewiesenen Auftrag, delegieren nicht weiter und
+  committen oder pushen nie. Die Tabelle gilt für die Aufteilung durch den Hauptagenten.
+- Pro Auftrag Ziel, betroffene Dateien, Muster, Abnahmekriterien, Prüfungen und Abbruchbedingung benennen.
+  Unabhängige Aufträge dürfen parallel laufen, sofern sie keine Dateien, Build-Ausgaben oder Test-Ports teilen.
+- Der Hauptagent prüft den vollständigen Diff, insbesondere auf Änderungen außerhalb des Auftrags und
+  abgeschwächte Tests, und verifiziert die Ergebnisse. Kleine Korrekturen erledigt er direkt.
+
+### Worker auswählen
+
+1. Standard ist Muse Code mit `muse-ember-1.1` und Aufwand `max` über
+   `scripts/worker/run-muse.sh <agent> <brief> <out>`.
+2. Ohne Muse-Anmeldung, bei erreichtem Kontingent oder nach zwei Fehlschlägen am selben Auftrag folgt
+   Claude Code CLI auf OpenCode Go mit `deepseek-v4.1-flash` und Aufwand `max` über
+   `scripts/worker/run.sh <agent> <brief> <out>`.
+3. Ist auch dieser Weg nicht verfügbar oder zweimal gescheitert, verwendet Claude Code, sofern verfügbar,
+   einen Haiku-Subagenten mit Aufwand `high`, nach einem geprüften Fehlschlag mit `max`.
+4. Fehlt ein Rückfallweg, überspringt ihn der Hauptagent. Wenn kein Worker den Auftrag abschließt,
+   übernimmt der Hauptagent selbst und nennt den Grund. Details stehen in `scripts/worker/README.md`.
 
 ## Git
 - Arbeit direkt auf `main`, kleine Conventional Commits, Dateien einzeln per Pfad stagen; kein Force-Push, keine

@@ -1,13 +1,14 @@
 # Delegierte Worker
 
-Der Hauptagent (Claude) gibt Recherche, Umsetzungsschritte und schwere Prüfungen an einen Worker auf einem günstigeren
-Modell ab (`AGENTS.md`, Delegation). Das Modell ist aus dem Repository cardo übernommen (Nutzer, 2026-12-11).
+Die [gemeinsamen Projektregeln](../../AGENTS.md#delegation) legen fest, wann Codex oder Claude Code
+delegiert. Claude Code importiert sie über [CLAUDE.md](../../CLAUDE.md). Der Hauptagent führt reine
+Testläufe direkt in der lokalen Shell aus. Die folgende Reihenfolge gilt für delegierte Aufträge.
 
 | Reihenfolge | Worker | Modell | Skript | Bericht |
 |---|---|---|---|---|
 | 1 (Standard) | Muse Code (Abo des Nutzers) | `muse-ember-1.1`, Aufwand `max` | `run-muse.sh` | `<out>/report.jsonl`, `<out>/result.txt` |
 | 2 (nach zwei Fehlschlägen, Limit erreicht oder ohne Muse-Anmeldung) | Claude Code CLI auf OpenCode Go (Abo des Nutzers) | `deepseek-v4.1-flash`, Aufwand `max` | `run.sh` | `<out>/report.json` |
-| 3 (nach zwei Fehlschlägen auch dort) | Claude-Subagent (Agent-Tool) | `haiku`, Aufwand `high`, zweiter Versuch `max` | – | Antwort des Subagenten |
+| 3 (bei Ausfall oder zwei Fehlschlägen, sofern verfügbar) | Haiku-Subagent in Claude Code | `haiku`, Aufwand `high`, zweiter Versuch `max` | – | Antwort des Subagenten |
 
 ## Aufruf
 
@@ -16,8 +17,8 @@ scripts/worker/run-muse.sh <agent> <brief-datei> <out-ordner> [modell]
 scripts/worker/run.sh <agent> <brief-datei> <out-ordner> [modell]
 ```
 
-- `agent`: `research` (nur lesen), `build` (ein vollständig beschriebener Schritt mit Tests), `check` (Prüfläufe,
-  nur berichten); Anweisungen in `agents/<agent>.md`, gemeinsame Regeln in `worker-prompt.md`.
+- `agent`: `research` (nur lesen), `build` (ein vollständig beschriebener Schritt mit Tests), `check` (ausdrücklich
+  beauftragte Analyse umfangreicher Testergebnisse, nur berichten); Anweisungen in `agents/<agent>.md`, gemeinsame Regeln in `worker-prompt.md`.
 - `out-ordner`: ein Ordner im Scratchpad, nie im Repository.
 - `TAFEL_WORKER_EFFORT` überschreibt den Aufwand (Standard `max`), `TAFEL_WORKER_STEPS` die Schrittzahl von Muse.
 - Im Hintergrund starten. Die Skripte nicht ändern (und keine Änderung daran ziehen), solange ein Worker läuft: bash
