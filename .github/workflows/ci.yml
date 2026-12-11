@@ -37,6 +37,13 @@ jobs:
           path: |
             dist/index.html
             perf-results/
+      # Genau die geprüfte Datei als Pages-Artefakt (nur auf main; der Pages-Job veröffentlicht sie nur noch).
+      - if: github.ref == 'refs/heads/main'
+        run: mkdir -p site && cp dist/index.html site/
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
 
   pages:
     if: github.ref == 'refs/heads/main'
@@ -49,11 +56,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: tafel
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
       - id: deploy
         uses: actions/deploy-pages@v4
