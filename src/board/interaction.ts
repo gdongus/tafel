@@ -46,6 +46,10 @@ export class Interaction {
   private longPress = 0;
   /** Letzte Eingabe kam per Finger: größere Trefferflächen. */
   private touch = false;
+  /** Letzte Zeigerposition auf der Fläche (Bildschirm-px), für die Nähe zu den Plus-Griffen. */
+  private lastPointer: { x: number; y: number } | null = null;
+  /** Auswahl per Tastatur getroffen: Plus-Griffe zeigen, bis die Maus wieder fährt. */
+  private kbdPlus = false;
   /** Letztes Antippen der leeren Fläche (für Doppeltippen). */
   private lastTap = { t: 0, x: 0, y: 0 };
   /** Auswahl vor dem aktuellen Drücken (für Zwei-Finger-Gesten). */
@@ -65,11 +69,17 @@ export class Interaction {
     el.addEventListener('pointerleave', () => {
       if (!this.drag) this.setHover(null);
       this.app.pointerWorld = null;
+      this.lastPointer = null;
+      this.updatePlusNear(null);
     });
     el.addEventListener('wheel', e => this.wheel(e), { passive: false });
     el.addEventListener('dblclick', e => this.dblclick(e));
     el.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('keydown', e => {
+      if (!this.isTyping(e) && (e.key === 'Tab' || e.key.startsWith('Arrow'))) {
+        this.kbdPlus = true;
+        this.updatePlusNear(this.lastPointer);
+      }
       if (e.code === 'Space' && !this.isTyping(e) && !focusAction(e)) {
         if (!this.space) {
           this.space = true;
@@ -99,7 +109,10 @@ export class Interaction {
       this.updateCursor();
       app.renderer.requestRender();
     });
-    app.state.on('selection', () => app.renderer.requestRender());
+    app.state.on('selection', () => {
+      app.renderer.requestRender();
+      this.updatePlusNear(this.lastPointer);
+    });
     this.updateCursor();
   }
 
@@ -165,6 +178,7 @@ export class Interaction {
     cancelAnimationFrame(this.momentum);
     this.el.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, this.local(e));
+    this.lastPointer = this.pointers.get(e.pointerId)!;
     this.touch = e.pointerType === 'touch';
     setHitSlop(this.touch ? 6 + TOUCH_EXTRA : 6);
     const app = this.app;
@@ -338,8 +352,11 @@ export class Interaction {
     app.pointerWorld = w;
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, s);
     app.onPointer?.(w);
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') this.kbdPlus = false;
+    this.lastPointer = s;
     const d = this.drag;
     if (!d) {
+      this.updatePlusNear(s);
       this.updateHover(s, w);
       return;
     }
@@ -755,6 +772,28 @@ export class Interaction {
 
   // ---------- Hover, Griffe, Cursor ----------
 
+  /**
+   * Plus-Griffe nur zeigen, wenn der Zeiger nahe an der Auswahl ist (Maus),
+   * nach Finger-Bedienung oder nach Tastatur-Auswahl. Die Klasse trägt die Fläche;
+   * die Griffe selbst liegen in der DOM-Ebene darüber.
+   */
+  private updatePlusNear(s: { x: number; y: number } | null): void {
+    const app = this.app;
+    let near = this.touch || this.kbdPlus;
+    if (!near && s && !this.drag && app.state.tool === 'select') {
+      const sel = app.selected();
+      if (sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked) {
+        const b = app.selectionBounds();
+        if (b) {
+          const p0 = worldToScreen(app.cam, b.x, b.y), p1 = worldToScreen(app.cam, b.x + b.w, b.y + b.h);
+          const m = 56;
+          near = s.x >= p0.x - m && s.x <= p1.x + m && s.y >= p0.y - m && s.y <= p1.y + m;
+        }
+      }
+    }
+    this.el.classList.toggle('plus-near', near);
+  }
+
   private updateHover(s: { x: number; y: number }, w: { x: number; y: number }): void {
     const app = this.app;
     if (app.state.tool === 'select') {
@@ -935,33 +974,33 @@ export class Interaction {
     for (const hook of app.overlayHooks) hook(g, cam);
 
     // Hover
-    if (this.hover && !app.state.selection.has(this.hover.id) && !this.drag) outline(this.hover, accent, 1.5, 0.55);
+    if (this.hover && !app.state.selection.has(this.hover.id) && !this.drag) outline(this.hover, accent, 1.25, 0.45);
 
-    // Auswahl
+    // Auswahl: ruhiger, feiner Rahmen; die Trefferflächen der Griffe bleiben unverändert.
     const sel = app.selected();
     const moving = this.drag?.kind === 'move' && this.drag.moved;
-    for (const o of sel) outline(o, accent, sel.length > 1 ? 1 : 1.5, sel.length > 1 ? 0.7 : 1);
+    for (const o of sel) outline(o, accent, sel.length > 1 ? 1 : 1.25, sel.length > 1 ? 0.6 : 1);
     if (sel.length > 1 && !moving) {
       const b = app.selectionBounds();
       if (b) {
         const r = rectS(b);
-        g.rect(r.x - 4, r.y - 4, r.w + 8, r.h + 8).stroke({ width: 1.5, color: accent });
+        g.rect(r.x - 4, r.y - 4, r.w + 8, r.h + 8).stroke({ width: 1.25, color: accent, alpha: 0.85 });
       }
     }
     if (!moving) {
       for (const h of this.handles()) {
-        g.roundRect(h.x - HANDLE_R + 1.5, h.y - HANDLE_R + 1.5, HANDLE_R * 2 - 3, HANDLE_R * 2 - 3, 2.5).fill(surface).stroke({ width: 1.5, color: accent });
+        g.roundRect(h.x - HANDLE_R + 2.5, h.y - HANDLE_R + 2.5, HANDLE_R * 2 - 5, HANDLE_R * 2 - 5, 2).fill(surface).stroke({ width: 1.25, color: accent });
       }
       if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
         const pts = polyOf(sel[0], id => app.board.get(id));
         for (const [x, y] of [[pts[0], pts[1]], [pts[pts.length - 2], pts[pts.length - 1]]]) {
           const p = toS(x, y);
-          g.circle(p.x, p.y, 5.5).fill(surface).stroke({ width: 1.5, color: accent });
+          g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
         }
       }
       for (const d of this.dots()) {
         const active = this.hoverDot && this.hoverDot.side === d.side;
-        g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.5, color: accent });
+        g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.25, color: accent });
       }
     }
 

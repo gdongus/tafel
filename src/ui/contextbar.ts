@@ -104,15 +104,26 @@ export class ContextBar {
     const tl = worldToScreen(app.cam, b.x, b.y);
     const br = worldToScreen(app.cam, b.x + b.w, b.y + b.h);
     const w = this.el.offsetWidth, h = this.el.offsetHeight;
-    let x = (tl.x + br.x) / 2 - w / 2;
-    let y = tl.y - h - 16;
     const sel = app.selected();
-    // Platz für Frame-Titel bzw. den oberen Plus-Griff lassen
-    if (sel.some(o => o.type === 'frame')) y -= 24;
-    else if (sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked) y -= 44;
-    if (y < 68) y = br.y + 16;
-    if (y + h > app.viewH - 60) y = Math.max(68, Math.min(app.viewH - h - 60, tl.y + 8));
-    x = Math.max(70, Math.min(app.viewW - w - 12, x));
+    const plus = sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked;
+    // Oben Platz für Frame-Titel bzw. den Plus-Griff lassen; unten am Plus-Griff vorbei.
+    const above = tl.y - h - 16 - (sel.some(o => o.type === 'frame') ? 24 : plus ? 44 : 0);
+    const below = br.y + (plus ? 56 : 16);
+    const mobile = app.viewW <= 640;
+    const x = mobile ? Math.max(12, (app.viewW - w) / 2) : Math.max(76, Math.min((tl.x + br.x - w) / 2, app.viewW - w - 12));
+    const topSafe = 68, botSafe = app.viewH - (mobile ? 116 : 60);
+    const fits = (y: number) => y >= topSafe && y + h <= botSafe;
+    let y: number;
+    if (fits(above)) y = above;
+    else if (fits(below)) y = below;
+    else {
+      // Kein Platz ohne Überlappung: die Seite mit der geringeren Überdeckung der Auswahl wählen.
+      const clampY = (yy: number) => Math.max(topSafe, Math.min(yy, Math.max(topSafe, botSafe - h)));
+      const oh = Math.max(0, Math.min(x + w, br.x) - Math.max(x, tl.x));
+      const overlap = (yy: number) => oh * Math.max(0, Math.min(yy + h, br.y) - Math.max(yy, tl.y));
+      const ya = clampY(above), yb = clampY(below);
+      y = overlap(ya) <= overlap(yb) ? ya : yb;
+    }
     this.el.style.left = `${Math.round(x)}px`;
     this.el.style.top = `${Math.round(y)}px`;
   }
