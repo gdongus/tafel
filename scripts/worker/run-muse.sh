@@ -50,7 +50,7 @@ start=$(date +%s)
 env -u META_API_KEY "$muse" exec --prompt-file "$out/prompt.md" --workspace "$repo" --model "$model" --reasoning-effort "$effort" \
   --contributor-mode off --disable-approval --disable-sandbox --disable-web-tools --no-foreign-personal-context --trust-workspace \
   -c telemetry.enabled=false -c tui.feedback_enabled=false -c tui.diagnostic_upload_enabled=false \
-  --max-model-steps "$steps" -c "managed_hooks_path=\"$out/hooks.json\"" "${write_flag[@]}" \
+  --max-model-steps "$steps" -c "managed_hooks_path=\"$out/hooks.json\"" ${write_flag[@]+"${write_flag[@]}"} \
   --json > "$out/report.jsonl" 2> "$out/stderr.log"
 status=$?
 seconds=$(( $(date +%s) - start ))

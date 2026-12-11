@@ -53,7 +53,7 @@ Agent instructions ($agent; scratch files go into $out):
 $(cat "$repo/scripts/worker/agents/$agent.md")" \
   --permission-mode acceptEdits \
   --allowedTools Read Grep Glob Edit Write Bash \
-  --disallowedTools "${deny[@]}" "${edit_block[@]}" \
+  --disallowedTools ${deny[@]+"${deny[@]}"} ${edit_block[@]+"${edit_block[@]}"} \
   --add-dir "$out" --output-format json > "$out/report.json" 2> "$out/stderr.log"
 status=$?
 echo "exit=$status model=$model agent=$agent" >> "$out/stderr.log"
