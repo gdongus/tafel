@@ -129,6 +129,8 @@ export function openPopover(
   y = Math.max(8, Math.min(innerHeight - pr.height - 8, y));
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
+  // Wächst der Inhalt nach dem Öffnen (etwa „Erweitert“), bleibt er im Fenster und wird scrollbar.
+  el.style.maxHeight = `${innerHeight - y - 8}px`;
   current = { el, anchor: isEl ? anchor : undefined, onClose: opts.onClose };
   if (isEl) anchor.setAttribute('aria-expanded', 'true');
   const first = el.querySelector<HTMLElement>('input, textarea, [autofocus]');
