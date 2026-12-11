@@ -3,8 +3,8 @@ import type { App } from '../app';
 import { EMBED_ID, fromBase64, toBase64, type Embedded } from '../collab/persist';
 import type { Session } from '../collab/session';
 import { objBounds, union } from '../model/geom';
-import type { Board } from '../model/board';
-import type { Frame, NewObj, Obj, Rect } from '../model/types';
+import { newId, type Board } from '../model/board';
+import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
 import { buildPdf, type PdfPage } from './pdf';
 import { validateObjects, validateUpdate } from './validate';
 
@@ -94,7 +94,32 @@ export function validateImport(data: ImportData, size?: number): void {
  */
 export function applyImported(board: Board, data: ImportData): void {
   if (data.state) Y.applyUpdate(board.doc, fromBase64(data.state), 'import');
-  else if (data.objects) board.transact(() => data.objects!.forEach(o => board.create({ ...o, id: undefined } as unknown as NewObj)));
+  else if (data.objects) {
+    // Objektliste ohne Yjs-Stand: Datei-Kennungen und -Gruppen dürfen weder mit
+    // bestehenden Objekten noch mit einem zweiten Import derselben Datei kollidieren.
+    // Erst nach dem Anlegen aller Objekte stehen die neuen Ziel-IDs fest.
+    // Endpunkte ohne Ziel in der Liste bleiben frei.
+    const idMap = new Map<string, string>();
+    const groupMap = new Map<string, string>();
+    const lines: Array<{ id: string; line: Line }> = [];
+    board.transact(() => {
+      for (const o of data.objects!) {
+        const { id, ...copy } = o;
+        if (copy.group) {
+          if (!groupMap.has(copy.group)) groupMap.set(copy.group, newId());
+          copy.group = groupMap.get(copy.group);
+        }
+        const nid = board.create(copy);
+        if (id) idMap.set(id, nid);
+        if (o.type === 'line') lines.push({ id: nid, line: o });
+      }
+      const remap = (e: Endpoint): Endpoint => {
+        const mapped = e.id ? idMap.get(e.id) : undefined;
+        return mapped ? { ...e, id: mapped } : { x: e.x, y: e.y };
+      };
+      for (const l of lines) board.update(l.id, { from: remap(l.line.from), to: remap(l.line.to) } as Partial<Line>);
+    });
+  }
   if (!board.getMeta('name') && data.name) board.setMeta('name', data.name);
 }
 
