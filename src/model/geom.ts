@@ -1,3 +1,4 @@
+import { equalSpacing } from './equal-spacing';
 import type { Endpoint, Line, LineStyle, Obj, Rect, ShapeKind } from './types';
 
 export interface Cam {
@@ -325,7 +326,10 @@ export interface SnapResult {
   dx: number;
   dy: number;
   /** Hilfslinien in Weltkoordinaten: senkrecht (x, y0, y1) bzw. waagrecht (y, x0, x1). */
-  guides: { v: Array<{ x: number; y0: number; y1: number }>; h: Array<{ y: number; x0: number; x1: number }> };
+  guides: {
+    v: Array<{ x: number; y0: number; y1: number; centered?: boolean; spacing?: boolean }>;
+    h: Array<{ y: number; x0: number; x1: number; centered?: boolean; spacing?: boolean }>;
+  };
 }
 
 /**
@@ -349,12 +353,40 @@ export function snapRect(moving: Rect, others: Rect[], threshold: number): SnapR
       if (Math.abs(d) <= threshold && (!bestY || Math.abs(d) < Math.abs(bestY.d))) bestY = { d, at: b, r };
     }
   }
-  const dx = bestX ? bestX.d : 0;
-  const dy = bestY ? bestY.d : 0;
-  const m = { x: moving.x + dx, y: moving.y + dy, w: moving.w, h: moving.h };
+  const horizontal = equalSpacing(moving, others, threshold, false);
+  const vertical = equalSpacing(moving, others, threshold, true);
+  // Bei mehreren Möglichkeiten gewinnt die kleinste Korrektur.
+  if (horizontal && bestX && Math.abs(horizontal.delta) < Math.abs(bestX.d)) bestX = null;
+  if (vertical && bestY && Math.abs(vertical.delta) < Math.abs(bestY.d)) bestY = null;
+  const dx = bestX?.d ?? horizontal?.delta ?? 0;
+  const dy = bestY?.d ?? vertical?.delta ?? 0;
+  const m = { ...moving, x: moving.x + dx, y: moving.y + dy };
   const guides: SnapResult['guides'] = { v: [], h: [] };
-  if (bestX) guides.v.push({ x: bestX.at, y0: Math.min(m.y, bestX.r.y), y1: Math.max(m.y + m.h, bestX.r.y + bestX.r.h) });
-  if (bestY) guides.h.push({ y: bestY.at, x0: Math.min(m.x, bestY.r.x), x1: Math.max(m.x + m.w, bestY.r.x + bestY.r.w) });
+
+  // Bei gleich großen Objekten treffen Kante und Mitte gleichzeitig.
+  // Die Mitte erhält für die Darstellung Vorrang vor der Kante.
+  const mid = center(m);
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-8;
+  if (bestX) {
+    const { r, at } = bestX;
+    const span = { y0: Math.min(m.y, r.y), y1: Math.max(m.y + m.h, r.y + r.h) };
+    const centered = same(mid.x, center(r).x);
+    if (!centered || !same(at, mid.x)) guides.v.push({ x: at, ...span });
+    if (centered) guides.v.push({ x: mid.x, ...span, centered: true });
+  }
+  if (bestY) {
+    const { r, at } = bestY;
+    const span = { x0: Math.min(m.x, r.x), x1: Math.max(m.x + m.w, r.x + r.w) };
+    const centered = same(mid.y, center(r).y);
+    if (!centered || !same(at, mid.y)) guides.h.push({ y: at, ...span });
+    if (centered) guides.h.push({ y: mid.y, ...span, centered: true });
+  }
+  if (horizontal && same(dx, horizontal.delta)) {
+    guides.h.push({ y: guides.h.find(h => h.centered)?.y ?? horizontal.at, x0: horizontal.before, x1: horizontal.after, spacing: true });
+  }
+  if (vertical && same(dy, vertical.delta)) {
+    guides.v.push({ x: guides.v.find(v => v.centered)?.x ?? vertical.at, y0: vertical.before, y1: vertical.after, spacing: true });
+  }
   return { dx, dy, guides };
 }
 

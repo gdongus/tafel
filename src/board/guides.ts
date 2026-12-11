@@ -6,6 +6,8 @@ interface Guide {
   at: number;
   start: number;
   end: number;
+  centered?: boolean;
+  spacing?: boolean;
 }
 
 interface Fade extends Guide {
@@ -25,10 +27,20 @@ export class Guides {
 
   update(now: number, snap?: SnapResult['guides']): void {
     const next: Guide[] = [];
-    for (const v of snap?.v ?? []) next.push({ vertical: true, at: v.x, start: v.y0, end: v.y1 });
-    for (const h of snap?.h ?? []) next.push({ vertical: false, at: h.y, start: h.x0, end: h.x1 });
+    if (snap) {
+      const centerX = snap.v.some(v => v.centered);
+      const centerY = snap.h.some(h => h.centered);
+      for (const v of snap.v) {
+        if (centerX && !v.centered && !v.spacing) continue;
+        next.push({ vertical: true, at: v.x, start: v.y0, end: v.y1, centered: v.centered, spacing: v.spacing });
+      }
+      for (const h of snap.h) {
+        if (centerY && !h.centered && !h.spacing) continue;
+        next.push({ vertical: false, at: h.y, start: h.x0, end: h.x1, centered: h.centered, spacing: h.spacing });
+      }
+    }
     for (const line of this.lines) {
-      const match = next.findIndex(g => g.vertical === line.vertical && g.at === line.at);
+      const match = next.findIndex(g => g.vertical === line.vertical && g.spacing === line.spacing && (g.spacing || g.at === line.at));
       const active = match >= 0;
       if (active) Object.assign(line, next.splice(match, 1)[0]);
       if (active !== line.active) {

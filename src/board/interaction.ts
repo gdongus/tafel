@@ -968,15 +968,32 @@ export class Interaction {
     // Beim Ausblenden die aktuellen Objektpositionen berücksichtigen.
     let obstacles: Rect[] | undefined;
     const animating = this.guides.draw(performance.now(), this.reducedMotion.matches, (line, alpha) => {
-      obstacles ??= app.renderer.guideObstacles();
       const { vertical, at } = line;
       const axis = Math.floor(at * cam.z + (vertical ? cam.x : cam.y)) + 0.5;
       const offset = vertical ? cam.y : cam.x;
-      for (const [start, end] of gaps(line, obstacles, 4 / cam.z)) {
-        const a = start * cam.z + offset, b = end * cam.z + offset;
+      const stroke = { width: 1, color: app.theme.color('--guide'), alpha };
+      const segment = (a: number, b: number) => {
         if (vertical) g.moveTo(axis, a).lineTo(axis, b);
         else g.moveTo(a, axis).lineTo(b, axis);
-        g.stroke({ width: 1, color: app.theme.color('--guide'), alpha });
+      };
+      if (line.centered) {
+        // Die gemeinsame Achse durch beide Objekte führen.
+        segment(line.start * cam.z + offset - 16, line.end * cam.z + offset + 16);
+        g.stroke(stroke);
+        return;
+      }
+      obstacles ??= app.renderer.guideObstacles();
+      for (const [start, end] of gaps(line, obstacles, 4 / cam.z)) {
+        const a = start * cam.z + offset, b = end * cam.z + offset;
+        segment(a, b);
+        if (line.spacing) {
+          for (const end of [a, b]) {
+            const pos = Math.floor(end) + 0.5;
+            if (vertical) g.moveTo(axis - 4, pos).lineTo(axis + 4, pos);
+            else g.moveTo(pos, axis - 4).lineTo(pos, axis + 4);
+          }
+        }
+        g.stroke(stroke);
       }
     });
     if (animating) app.renderer.requestRender();
