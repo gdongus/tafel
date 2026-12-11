@@ -45,6 +45,7 @@ pnpm test
 - Leistung und Messverfahren: [`docs/performance.md`](docs/performance.md)
 - Abgleich mit Miro (Bedienung, Befunde, offene Punkte): [`docs/miro-abgleich.md`](docs/miro-abgleich.md)
 - Design-Vorlage: [`design/vorlage.html`](design/vorlage.html)
+- Regeln für Agenten und delegierte Worker: [`AGENTS.md`](AGENTS.md), [`scripts/worker/README.md`](scripts/worker/README.md)
 
 ## Lizenzen von Drittbibliotheken
 

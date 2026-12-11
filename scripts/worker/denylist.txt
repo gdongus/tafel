@@ -1,0 +1,30 @@
+# Shell commands the delegated worker may not run (one prefix per line; scripts/worker/run.sh turns each into a
+# --disallowedTools entry "Bash(<prefix>:*)", scripts/worker/muse-deny-hook.py blocks them for Muse). Everything else
+# runs without asking, so this list is a guard rail, not a sandbox: node, python3 and xargs can start any program.
+# Interactive shells and editors
+bash -i
+dash -i
+fish -i
+sh -i
+zsh -i
+emacs
+gdb
+nano
+passwd
+pdb
+screen
+tmux
+vi
+vim
+# Git stays with the main agent
+git add
+git checkout
+git commit
+git merge
+git push
+git rebase
+git reset
+git restore
+git stash
+git switch
+git tag
