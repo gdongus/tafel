@@ -108,12 +108,14 @@ export async function copySelection(app: App, cut = false): Promise<void> {
   const data = serializeSelection(app);
   if (!data) return;
   memoryClip = data;
+  // Beim Ausschneiden sofort löschen, vor dem Warten auf die System-Zwischenablage:
+  // Die Auswahl kann sich in der Zwischenzeit ändern; gelöscht wird die Auswahl von jetzt.
+  if (cut) deleteSelection(app);
   try {
     await navigator.clipboard.writeText(data);
   } catch {
     /* Ohne Berechtigung bleibt die interne Zwischenablage. */
   }
-  if (cut) deleteSelection(app);
 }
 
 /** Fügt tafel-Objekte ein; gibt false zurück, wenn der Text nicht von tafel stammt. */
