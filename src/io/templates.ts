@@ -9,19 +9,26 @@ export interface Template {
   build: (x: number, y: number) => NewObj[];
 }
 
-const note = (x: number, y: number, text: string, color: NoteColor = 'yellow'): NewObj => ({ type: 'note', x, y, w: 176, h: 176, color, text, fontSize: 0, align: 'center' });
-const frame = (x: number, y: number, w: number, h: number, title: string): NewObj => ({ type: 'frame', x, y, w, h, title, fill: 'white' });
-const heading = (x: number, y: number, text: string, size = 28, w = 520): NewObj => ({ type: 'text', x, y, w, h: Math.round(size * 1.3), text, fontSize: size, bold: true, color: 'dark', align: 'left' });
+// Maße in Notizgrößen: N = Notiz, G = Abstand. Spalten fassen 3 × 5 Notizen, SWOT-Felder 3 × 3.
+const N = NOTE_SIZE, G = 16, STEP = N + G;
+const COL_W = 3 * N + 4 * G, COL_H = 5 * N + 6 * G, GAP = 40;
 
-function columns(x: number, y: number, titles: Array<[string, NoteColor, string[]]>, colW = 440): NewObj[] {
+const note = (x: number, y: number, text: string, color: NoteColor = 'yellow'): NewObj => ({ type: 'note', x, y, w: N, h: N, color, text, fontSize: 0, align: 'center' });
+const frame = (x: number, y: number, w: number, h: number, title: string): NewObj => ({ type: 'frame', x, y, w, h, title, fill: 'white' });
+// Überschrift mit Abstand über den Rahmen: Rahmentitel stehen in fester Bildschirmgröße darüber.
+const heading = (x: number, y: number, text: string, size = 28, w = 520): NewObj => ({ type: 'text', x, y: y - 200, w, h: Math.round(size * 1.3), text, fontSize: size, bold: true, color: 'dark', align: 'left' });
+
+function columns(x: number, y: number, titles: Array<[string, NoteColor, string[]]>): NewObj[] {
   const out: NewObj[] = [];
   titles.forEach(([title, color, notes], i) => {
-    const fx = x + i * (colW + 40);
-    out.push(frame(fx, y, colW, 760, title));
-    notes.forEach((t, j) => out.push(note(fx + 32 + (j % 2) * 200, y + 32 + Math.floor(j / 2) * 200, t, color)));
+    const fx = x + i * (COL_W + GAP);
+    out.push(frame(fx, y, COL_W, COL_H, title));
+    notes.forEach((t, j) => out.push(note(fx + G + (j % 3) * STEP, y + G + Math.floor(j / 3) * STEP, t, color)));
   });
   return out;
 }
+
+const SQ = 3 * N + 4 * G;
 
 export const TEMPLATES: Template[] = [
   {
@@ -29,7 +36,7 @@ export const TEMPLATES: Template[] = [
     name: 'Retrospektive',
     description: 'Gut gelaufen, verbessern, Maßnahmen',
     build: (x, y) => [
-      heading(x, y - 190, 'Retrospektive'),
+      heading(x, y, 'Retrospektive'),
       ...columns(x, y, [
         ['Gut gelaufen', 'green', ['Was hat uns geholfen?']],
         ['Verbessern', 'pink', ['Was hat gebremst?']],
@@ -42,7 +49,7 @@ export const TEMPLATES: Template[] = [
     name: 'Kanban',
     description: 'Offen, in Arbeit, erledigt',
     build: (x, y) => [
-      heading(x, y - 190, 'Kanban-Board'),
+      heading(x, y, 'Kanban-Board'),
       ...columns(x, y, [
         ['Offen', 'yellow', ['Aufgabe 1', 'Aufgabe 2', 'Aufgabe 3']],
         ['In Arbeit', 'orange', ['Aufgabe 4']],
@@ -55,14 +62,14 @@ export const TEMPLATES: Template[] = [
     name: 'Brainstorming',
     description: 'Thema in der Mitte, Ideen rundherum',
     build: (x, y) => {
-      const cx = x + 520, cy = y + 300;
+      const cx = x + 400, cy = y + 260;
       const out: NewObj[] = [
-        { type: 'shape', kind: 'ellipse', x: cx - 130, y: cy - 80, w: 260, h: 160, fill: 'violet', stroke: 'violet', strokeWidth: 0, text: 'Unser Thema', fontSize: 24 },
+        { type: 'shape', kind: 'ellipse', x: cx - 110, y: cy - 65, w: 220, h: 130, fill: 'violet', stroke: 'violet', strokeWidth: 0, text: 'Unser Thema', fontSize: 20 },
       ];
       const colors: NoteColor[] = ['yellow', 'orange', 'pink', 'blue', 'teal', 'green'];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
-        out.push(note(cx + Math.cos(a) * 380 - 88, cy + Math.sin(a) * 270 - 88, 'Idee', colors[i]));
+        out.push(note(cx + Math.cos(a) * 300 - N / 2, cy + Math.sin(a) * 210 - N / 2, 'Idee', colors[i]));
       }
       return out;
     },
@@ -72,15 +79,15 @@ export const TEMPLATES: Template[] = [
     name: 'SWOT-Analyse',
     description: 'Stärken, Schwächen, Chancen, Risiken',
     build: (x, y) => [
-      heading(x, y - 190, 'SWOT-Analyse'),
-      frame(x, y, 520, 420, 'Stärken'),
-      frame(x + 560, y, 520, 420, 'Schwächen'),
-      frame(x, y + 460, 520, 420, 'Chancen'),
-      frame(x + 560, y + 460, 520, 420, 'Risiken'),
-      note(x + 32, y + 32, '', 'green'),
-      note(x + 592, y + 32, '', 'pink'),
-      note(x + 32, y + 492, '', 'blue'),
-      note(x + 592, y + 492, '', 'orange'),
+      heading(x, y, 'SWOT-Analyse'),
+      frame(x, y, SQ, SQ, 'Stärken'),
+      frame(x + SQ + GAP, y, SQ, SQ, 'Schwächen'),
+      frame(x, y + SQ + GAP, SQ, SQ, 'Chancen'),
+      frame(x + SQ + GAP, y + SQ + GAP, SQ, SQ, 'Risiken'),
+      note(x + G, y + G, '', 'green'),
+      note(x + SQ + GAP + G, y + G, '', 'pink'),
+      note(x + G, y + SQ + GAP + G, '', 'blue'),
+      note(x + SQ + GAP + G, y + SQ + GAP + G, '', 'orange'),
     ],
   },
   {
@@ -90,20 +97,15 @@ export const TEMPLATES: Template[] = [
     build: (x, y) => {
       const kinds = ['round', 'rect', 'diamond', 'round'] as const;
       const labels = ['Start', 'Schritt', 'Entscheidung', 'Ende'];
-      return kinds.map((kind, i): NewObj => ({ type: 'shape', kind, x: x + i * 280, y: y + (kind === 'diamond' ? -20 : 0), w: 200, h: kind === 'diamond' ? 160 : 120, fill: i === 0 ? 'green' : i === 3 ? 'pink' : 'white', stroke: 'dark', strokeWidth: 2, text: labels[i], fontSize: 18 }));
+      return kinds.map((kind, i): NewObj => ({ type: 'shape', kind, x: x + i * 220, y: y + (kind === 'diamond' ? -16 : 0), w: 160, h: kind === 'diamond' ? 128 : 96, fill: i === 0 ? 'green' : i === 3 ? 'pink' : 'white', stroke: 'dark', strokeWidth: 2, text: labels[i], fontSize: 16 }));
     },
   },
 ];
 
-/** Fügt eine Vorlage in der Bildschirmmitte ein (auf die Notizgröße skaliert) und verbindet Ablauf-Schritte. */
+/** Fügt eine Vorlage in der Bildschirmmitte ein und verbindet Ablauf-Schritte. */
 export function insertTemplate(app: App, t: Template): string[] {
   const c = app.viewCenter();
-  // Die Vorlagen sind für 176er-Notizen entworfen; alles im selben Verhältnis auf die aktuelle Notizgröße bringen.
-  const k = NOTE_SIZE / 176;
-  const objs = t.build(0, 0).map(o => ({
-    ...o, x: Math.round(o.x * k), y: Math.round(o.y * k), w: Math.round(o.w * k), h: Math.round(o.h * k),
-    ...('fontSize' in o && o.fontSize ? { fontSize: Math.max(14, Math.round(o.fontSize * k)) } : {}),
-  }) as NewObj);
+  const objs = t.build(0, 0);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const o of objs) {
     x0 = Math.min(x0, o.x); y0 = Math.min(y0, o.y);

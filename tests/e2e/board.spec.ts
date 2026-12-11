@@ -334,6 +334,8 @@ test.describe('Board_When_placing_notes_and_templates', () => {
       const frames = objs.filter(o => o.type === 'frame');
       const notes = objs.filter(o => o.type === 'note');
       expect(notes.length).toBeGreaterThan(0);
+      // Retrospektive und Kanban: jede Spalte fasst mindestens 3 × 5 Notizen (mit 16er Abstand)
+      if (i < 2) for (const f of frames) expect(Math.floor((f.w - 16) / 144) * Math.floor((f.h - 16) / 144)).toBeGreaterThanOrEqual(15);
       for (const n of notes) {
         expect([n.w, n.h]).toEqual([128, 128]);
         if (frames.length) expect(frames.some(f => n.x >= f.x && n.y >= f.y && n.x + n.w <= f.x + f.w && n.y + n.h <= f.y + f.h)).toBe(true);

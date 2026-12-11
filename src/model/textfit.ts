@@ -31,6 +31,14 @@ export function wrap(text: string, fontSize: number, maxWidth: number, measure: 
 export const LINE_HEIGHT = 1.3;
 
 /**
+ * Obergrenze der automatischen Schriftgröße: etwa ein Fünftel der Textbox (Standardnotiz: 21),
+ * damit kurze Texte nicht die ganze Notiz füllen; große Notizen bekommen weiter große Schrift.
+ */
+export function autoFontMax(boxW: number, boxH: number): number {
+  return Math.max(12, Math.min(96, Math.round(Math.min(boxW, boxH) / 4.5)));
+}
+
+/**
  * Größte Schriftgröße (zwischen min und max), bei der der Text in die Box passt.
  * So bleiben kurze Notizen groß und lange werden automatisch kleiner gesetzt.
  */

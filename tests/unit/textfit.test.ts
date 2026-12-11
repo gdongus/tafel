@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitFontSize, wrap } from '../../src/model/textfit';
+import { autoFontMax, fitFontSize, wrap } from '../../src/model/textfit';
 
 // Feste Zeichenbreite: 0,6 × Schriftgröße pro Zeichen.
 const measure = (t: string, size: number) => t.length * size * 0.6;
@@ -34,5 +34,16 @@ describe('Textfit_When_text_gets_longer', () => {
     expect(size).toBeGreaterThanOrEqual(8);
     const lines = wrap('Donaudampfschifffahrtsgesellschaftskapitän', size, 60, measure);
     expect(lines.length * size * 1.3).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('Textfit_When_a_short_text_sits_in_a_note', () => {
+  it('then_the_automatic_size_stays_moderate_and_grows_with_the_note', () => {
+    // Standardnotiz 128 mit 16 Rand: Textfeld 96
+    const small = fitFontSize('Aufgabe 1', 96, 96, measure, 8, autoFontMax(96, 96));
+    expect(small).toBeLessThanOrEqual(24);
+    expect(small).toBeGreaterThanOrEqual(18);
+    // große Notiz: weiterhin große Schrift
+    expect(autoFontMax(376, 376)).toBeGreaterThanOrEqual(64);
   });
 });

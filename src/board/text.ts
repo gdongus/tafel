@@ -1,4 +1,4 @@
-import { fitFontSize, LINE_HEIGHT, wrap, type Measure } from '../model/textfit';
+import { autoFontMax, fitFontSize, LINE_HEIGHT, wrap, type Measure } from '../model/textfit';
 
 let ctx: CanvasRenderingContext2D | null = null;
 const widthCache = new Map<string, number>();
@@ -34,7 +34,7 @@ export function layoutText(text: string, boxW: number, boxH: number, fontSize: n
   const hit = layoutCache.get(key);
   if (hit) return hit;
   const m = measurer(family, weight);
-  const size = fontSize > 0 ? fontSize : fitFontSize(text, boxW, boxH, m, 8, 64);
+  const size = fontSize > 0 ? fontSize : fitFontSize(text, boxW, boxH, m, 8, autoFontMax(boxW, boxH));
   const lines = text ? wrap(text, size, boxW, m) : [''];
   const lineHeight = Math.round(size * LINE_HEIGHT);
   const res = { lines, fontSize: size, lineHeight, height: lines.length * lineHeight };
