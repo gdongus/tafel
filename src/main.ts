@@ -22,7 +22,9 @@ import type { Ctx } from './ui/ctx';
 import { initToasts, initTooltips, toast } from './ui/dom';
 import { initKeyboard } from './ui/keyboard';
 import { initOverlays } from './ui/overlays';
-import { openCanvasMenu, openCommentPopover, openSharedBoard } from './ui/panels';
+import { openCanvasMenu } from './ui/panels';
+import { openCommentPopover } from './ui/comments';
+import { openSharedBoard } from './ui/share';
 import { initThemeMode, onThemeChange } from './ui/themeMode';
 import { generateDemo } from './perf';
 

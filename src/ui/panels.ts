@@ -1,14 +1,13 @@
-import { loadSignaling, saveSignaling, DEFAULT_SIGNALING } from '../collab/collab';
-import { DELETED_KEY, forgetBoard, formatHash, newSession, parseRoomCode, PEER_COLORS, recentBoards, roomCode, saveUser } from '../collab/session';
-import { exportHtml, exportImage, exportJson, exportPdf } from '../io/files';
+import { formatHash, recentBoards } from '../collab/session';
 import { defaults, NOTE_SIZE } from '../commands';
-import { objBounds, worldToScreen } from '../model/geom';
-import type { CommentObj, Frame, NewObj, Obj } from '../model/types';
-import { closePopover, esc, html, keys, openDialog, openPopover, toast } from './dom';
-import type { Ctx } from './ctx';
+import { objBounds } from '../model/geom';
+import type { Frame, NewObj, Obj } from '../model/types';
+import { anchorOf, closePopover, esc, html, keys, openDialog, openPopover, toast } from './dom';
+import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
 import { templatesMenu } from './chrome';
-import { themeMode } from './themeMode';
+import { themeMode, type ThemeMode } from './themeMode';
+import { openDeleteBoard, openLicenses } from './files-ui';
 
 // ---------- Hilfen ----------
 
@@ -18,7 +17,7 @@ function item(label: string, ic: string, kbd?: string, cls = ''): HTMLButtonElem
   );
 }
 
-function actionItem(ctx: Ctx, id: string, label?: string): HTMLButtonElement {
+function actionItem(ctx: Ctx, id: ActionId, label?: string): HTMLButtonElement {
   const a = ctx.actions.get(id)!;
   const b = item(label ?? a.label, a.icon ?? '', a.kbd);
   if (a.enabled && !a.enabled()) b.disabled = true;
@@ -27,63 +26,6 @@ function actionItem(ctx: Ctx, id: string, label?: string): HTMLButtonElement {
     ctx.run(id);
   };
   return b;
-}
-
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase();
-}
-
-function ago(t: number): string {
-  const s = Math.round((Date.now() - t) / 1000);
-  if (s < 45) return 'gerade eben';
-  const m = Math.round(s / 60);
-  if (m < 60) return `vor ${m} Min.`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `vor ${h} Std.`;
-  return new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
-}
-
-function anchorOf(ctx: Ctx, sel: string): HTMLElement | { x: number; y: number } {
-  return ctx.root.querySelector<HTMLElement>(sel) ?? { x: innerWidth / 2, y: 80 };
-}
-
-/** Kopiert Text; Rückgabe, ob es geklappt hat (die Aufrufer verlassen sich darauf). */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {
-      ok = false;
-    }
-    ta.remove();
-    if (!ok) {
-      toast('Kopieren nicht möglich');
-      return false;
-    }
-  }
-  toast('Kopiert');
-  return true;
-}
-
-function seg(options: Array<[string, string]>, value: string, onChange: (v: string) => void): HTMLElement {
-  const el = html(`<div class="seg" role="radiogroup"></div>`);
-  for (const [v, label] of options) {
-    const b = html<HTMLButtonElement>(`<button type="button" role="radio" aria-checked="${v === value}">${esc(label)}</button>`);
-    b.onclick = () => {
-      el.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b)));
-      onChange(v);
-    };
-    el.appendChild(b);
-  }
-  return el;
 }
 
 // ---------- Kontextmenü (Rechtsklick, langes Drücken) ----------
@@ -152,7 +94,7 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   el.append(templ);
   el.append(html('<div class="sep"></div>'));
   const themeRow = html(`<div class="menu-item theme-row" role="group" aria-label="Design"><span class="grow">Design</span></div>`);
-  const modes: Array<[string, string, string]> = [['system', 'monitor', 'Wie System'], ['light', 'sun', 'Hell'], ['dark', 'moon', 'Dunkel']];
+  const modes: Array<[ThemeMode, string, string]> = [['system', 'monitor', 'Wie System'], ['light', 'sun', 'Hell'], ['dark', 'moon', 'Dunkel']];
   for (const [m, ic, label] of modes) {
     const b = html<HTMLButtonElement>(`<button type="button" class="btn-icon sm" aria-pressed="${themeMode() === m}" data-tip="${label}">${icon(ic, 'sm')}</button>`);
     b.onclick = () => {
@@ -176,51 +118,6 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   };
   el.append(lic);
   openPopover(ctx.root, el, anchor, { side: 'bottom' });
-}
-
-// ---------- Von diesem Gerät löschen ----------
-
-/** Bestätigt und löscht das Board aus diesem Browser; danach öffnet ein neues leeres Board im selben Tab. */
-export function openDeleteBoard(ctx: Ctx): void {
-  const { session } = ctx;
-  const name = ctx.app.board.getMeta<string>('name') || 'Unbenanntes Board';
-  const el = html(`<div class="dialog privacy" role="dialog" aria-label="Board löschen"><header><h2>Board von diesem Gerät löschen?</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
-    <p>Löscht das Board „${esc(name)}“ mit Verlauf und Einstellungen aus diesem Browser. Exportierte Dateien und die Kopien anderer Personen bleiben erhalten.</p>
-    <div class="actions"><button type="button" class="btn-secondary" data-cancel>Abbrechen</button><button type="button" class="btn-primary" data-delete>Löschen</button></div>
-    </div></div>`);
-  const close = openDialog(ctx.root, el);
-  const cancel = el.querySelector<HTMLButtonElement>('[data-cancel]')!;
-  const del = el.querySelector<HTMLButtonElement>('[data-delete]')!;
-  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
-  cancel.onclick = close;
-  cancel.focus();
-  del.onclick = async () => {
-    del.disabled = true;
-    cancel.disabled = true;
-    try {
-      if (ctx.collab.live) ctx.collab.setLive(false);
-      await ctx.deletePersisted();
-      try {
-        localStorage.removeItem(`tafel.live.${session.boardId}`);
-        localStorage.removeItem(`tafel.cam.${session.boardId}`);
-      } catch {
-        /* Einstellungen sind freiwillig */
-      }
-      forgetBoard(session.boardId);
-      try {
-        sessionStorage.setItem(DELETED_KEY, '1');
-      } catch {
-        /* Merker ist freiwillig */
-      }
-      close();
-      location.hash = formatHash(newSession());
-    } catch {
-      toast('Board konnte nicht gelöscht werden');
-      del.disabled = false;
-      cancel.disabled = false;
-    }
-  };
 }
 
 // ---------- Befehlspalette ----------
@@ -366,57 +263,7 @@ export function openPrivacy(ctx: Ctx): void {
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
 }
 
-/** Dialog beim ersten Öffnen eines fremden Links: erst fragen, dann verbinden. */
-export function openSharedBoard(ctx: Ctx): void {
-  const el = html(`<div class="dialog privacy" role="dialog" aria-label="Geteiltes Board"><header><h2>Geteiltes Board</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
-    <p>Dieses Board wurde mit dir geteilt. Zum gemeinsamen Arbeiten verbindet sich dein Browser mit einem Vermittlungsdienst; dabei sehen dieser, die STUN-Server von Google und Twilio und die anderen Teilnehmer deine IP-Adresse.</p>
-    <div class="actions"><button type="button" class="btn-secondary" data-local>Nur lokal</button><button type="button" class="btn-primary" data-go>Live verbinden</button></div>
-    </div></div>`);
-  const close = openDialog(ctx.root, el);
-  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
-  el.querySelector<HTMLButtonElement>('[data-local]')!.onclick = close;
-  el.querySelector<HTMLButtonElement>('[data-go]')!.onclick = () => {
-    ctx.collab.setLive(true);
-    close();
-  };
-}
-
-/** Rückfrage beim Öffnen einer Datei aus einem anderen Board. Escape oder Klick daneben bricht ab. */
-export function openForeignBoard(ctx: Ctx): Promise<'own' | 'insert' | null> {
-  return new Promise(resolve => {
-    const shared = ctx.collab.live && ctx.collab.peers().length > 0;
-    const el = html(`<div class="dialog privacy" role="dialog" aria-label="Datei öffnen"><header><h2>Datei öffnen</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
-    <p>Die Datei enthält ein anderes Board.</p>
-    ${shared ? '<p>Der Inhalt wird auch an die verbundenen Personen übertragen.</p>' : ''}
-    <div class="actions"><button type="button" class="btn-secondary" data-insert>In dieses Board einfügen</button><button type="button" class="btn-primary" data-own>Als eigenes Board öffnen</button></div>
-    </div></div>`);
-    const close = openDialog(ctx.root, el, () => resolve(null));
-    const pick = (v: 'own' | 'insert') => {
-      resolve(v);
-      close();
-    };
-    el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
-    el.querySelector<HTMLButtonElement>('[data-insert]')!.onclick = () => pick('insert');
-    const own = el.querySelector<HTMLButtonElement>('[data-own]')!;
-    own.onclick = () => pick('own');
-    own.focus();
-  });
-}
-
 // ---------- Tastenkürzel ----------
-
-/** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar in den <head> gesetzt). */
-export function openLicenses(ctx: Ctx): void {
-  let text = 'Lizenzhinweise sind nur in der gebauten Datei enthalten.';
-  for (const n of [...document.childNodes, ...document.head.childNodes]) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
-  const el = html(`<div class="dialog licenses" role="dialog" aria-label="Lizenzen"><header><h2>Lizenzen</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
-  el.querySelector('pre')!.textContent = text;
-  const close = openDialog(ctx.root, el);
-  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
-}
 
 export function openShortcuts(ctx: Ctx): void {
   const el = html(`<div class="dialog" role="dialog" aria-label="Tastenkürzel"><header><h2>Tastenkürzel</h2>
@@ -450,222 +297,6 @@ export function openShortcuts(ctx: Ctx): void {
 
 function isMacLabel(s: string): string {
   return s;
-}
-
-// ---------- Teilen ----------
-
-export function openShare(ctx: Ctx, anchor?: HTMLElement): void {
-  const { collab, session, user } = ctx;
-  const local = location.protocol === 'file:';
-  const link = location.href.split('#')[0] + formatHash(session);
-  const el = html(`<div class="popover panel share" role="dialog" aria-label="Teilen">
-    <h3>Board teilen</h3>
-    <p>${local
-      ? 'Diese Datei ist lokal geöffnet. Schicke die Datei und den Raum-Code: Wer beides hat, arbeitet live mit.'
-      : 'Wer den Link hat, kann live mitarbeiten. Die Verbindung läuft direkt zwischen den Browsern und ist Ende-zu-Ende verschlüsselt.'}</p>
-    <p class="small" data-privacy>Beim Live-Teilen sehen der Vermittlungsdienst, die STUN-Server von Google und Twilio und die anderen Teilnehmer deine IP-Adresse. Inhalte bleiben Ende-zu-Ende verschlüsselt.</p>
-    <div class="row"><input class="field" readonly value="${esc(local ? roomCode(session) : link)}" aria-label="${local ? 'Raum-Code' : 'Link'}">
-      <button type="button" class="btn-primary" data-copy>${icon('link', 'sm')}Kopieren</button></div>
-    <div class="peers-line hint">${icon('wifi', 'sm')}<span></span><button type="button" class="btn-secondary" data-live>Live schalten</button></div>
-    <div class="sep"></div>
-    <label class="label-sm">Dein Name</label>
-    <div class="row"><input class="field" data-name maxlength="32" value="${esc(user.name)}" aria-label="Dein Name"></div>
-    <div class="color-row" role="radiogroup" aria-label="Deine Farbe"></div>
-    <details><summary>Erweitert</summary>
-      <div class="adv">
-        <label class="label-sm">Anderem Raum beitreten</label>
-        <div class="row"><input class="field" data-join placeholder="Link oder Raum-Code"><button type="button" class="btn-secondary" data-join-go>Beitreten</button></div>
-        <label class="label-sm">Ohne Vermittlungsdienst verbinden</label>
-        <p class="small">Einladung erzeugen, per Chat schicken, Antwort zurück einfügen.</p>
-        <div class="row"><button type="button" class="btn-secondary" data-offer>Einladung erstellen</button><button type="button" class="btn-secondary" data-accept>Einladung annehmen</button></div>
-        <div class="manual"></div>
-        <label class="label-sm">Vermittlungsdienste (Signaling)</label>
-        <textarea class="field" data-sig rows="2" spellcheck="false"></textarea>
-        <div class="row"><button type="button" class="btn-secondary" data-sig-save>Übernehmen</button><button type="button" class="btn-ghost" data-sig-reset>Standard</button></div>
-      </div>
-    </details>
-  </div>`);
-  const peersLine = el.querySelector<HTMLElement>('.peers-line span')!;
-  const liveBtn = el.querySelector<HTMLButtonElement>('[data-live]')!;
-  const updatePeers = () => {
-    const n = collab.peers().length;
-    const st = collab.status();
-    peersLine.textContent = n > 0 ? `${n} ${n === 1 ? 'Person' : 'Personen'} verbunden` : !collab.live && !collab.manual.size ? 'Live aus – nur in diesem Browser' : st === 'unreachable' ? 'Vermittlung nicht erreichbar' : st === 'connecting' ? 'Warte auf andere …' : 'Offline – Änderungen werden gespeichert und später abgeglichen';
-    liveBtn.textContent = collab.live ? 'Live beenden' : 'Live schalten';
-    liveBtn.className = collab.live ? 'btn-ghost' : 'btn-secondary';
-  };
-  updatePeers();
-  const off = collab.onChange(updatePeers);
-  liveBtn.onclick = () => {
-    collab.setLive(!collab.live);
-    updatePeers();
-  };
-  el.querySelector<HTMLButtonElement>('[data-copy]')!.onclick = async () => {
-    if (!(await copyText(local ? roomCode(session) : link))) return;
-    if (!collab.live) {
-      collab.setLive(true);
-      toast('Live-Zusammenarbeit ist an');
-      updatePeers();
-    }
-  };
-
-  const name = el.querySelector<HTMLInputElement>('[data-name]')!;
-  name.addEventListener('input', () => {
-    user.name = name.value.trim() || user.name;
-    saveUser(user);
-    collab.setUser(user);
-    ctx.app.me.name = user.name;
-  });
-  const colors = el.querySelector<HTMLElement>('.color-row')!;
-  for (const c of PEER_COLORS) {
-    const b = html<HTMLButtonElement>(`<button type="button" class="swatch" role="radio" aria-pressed="${c === user.color}" aria-label="Farbe ${c}"><i style="--c:${c}"></i></button>`);
-    b.onclick = () => {
-      user.color = c;
-      saveUser(user);
-      collab.setUser(user);
-      ctx.app.me.color = c;
-      colors.querySelectorAll('.swatch').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    };
-    colors.append(b);
-  }
-
-  const join = el.querySelector<HTMLInputElement>('[data-join]')!;
-  el.querySelector<HTMLButtonElement>('[data-join-go]')!.onclick = () => {
-    const s = parseRoomCode(join.value);
-    if (!s) return toast('Link oder Code nicht erkannt');
-    location.hash = formatHash(s);
-  };
-
-  const manual = el.querySelector<HTMLElement>('.manual')!;
-  const codeBox = (label: string, value: string) => {
-    const box = html(`<div class="code-box"><label class="label-sm">${esc(label)}</label><textarea class="field" readonly rows="3"></textarea>
-      <button type="button" class="btn-secondary">${icon('copy', 'sm')}Kopieren</button></div>`);
-    box.querySelector('textarea')!.value = value;
-    box.querySelector('button')!.onclick = () => copyText(value);
-    return box;
-  };
-  const inputBox = (label: string, btn: string, go: (v: string) => Promise<void>) => {
-    const box = html(`<div class="code-box"><label class="label-sm">${esc(label)}</label><textarea class="field" rows="3" spellcheck="false"></textarea>
-      <button type="button" class="btn-primary">${esc(btn)}</button></div>`);
-    const ta = box.querySelector('textarea')!;
-    box.querySelector('button')!.onclick = async () => {
-      try {
-        await go(ta.value.trim());
-      } catch (e) {
-        toast(`Das hat nicht geklappt: ${(e as Error).message}`);
-      }
-    };
-    return box;
-  };
-  el.querySelector<HTMLButtonElement>('[data-offer]')!.onclick = async () => {
-    manual.innerHTML = '<p class="small">Erzeuge Einladung …</p>';
-    const peer = collab.createManual();
-    peer.onOpen = () => toast('Direkt verbunden');
-    const offer = await peer.createOffer();
-    manual.innerHTML = '';
-    manual.append(codeBox('1. Einladung schicken', offer), inputBox('2. Antwort einfügen', 'Verbinden', async v => {
-      await peer.acceptAnswer(v);
-      manual.innerHTML = '<p class="small">Verbinde …</p>';
-    }));
-  };
-  el.querySelector<HTMLButtonElement>('[data-accept]')!.onclick = () => {
-    manual.innerHTML = '';
-    const peer = collab.createManual();
-    peer.onOpen = () => toast('Direkt verbunden');
-    manual.append(inputBox('1. Einladung einfügen', 'Antwort erzeugen', async v => {
-      const answer = await peer.acceptOffer(v);
-      manual.innerHTML = '';
-      manual.append(codeBox('2. Antwort zurückschicken', answer));
-    }));
-  };
-
-  const sig = el.querySelector<HTMLTextAreaElement>('[data-sig]')!;
-  sig.value = loadSignaling().join('\n');
-  el.querySelector<HTMLButtonElement>('[data-sig-save]')!.onclick = () => {
-    const list = sig.value.split(/\s+/).filter(s => /^wss?:\/\//.test(s));
-    saveSignaling(list);
-    collab.reconnect(list);
-    toast(list.length ? 'Vermittlungsdienste übernommen' : 'Ohne Vermittlungsdienst – nur direkte Verbindungen');
-  };
-  el.querySelector<HTMLButtonElement>('[data-sig-reset]')!.onclick = () => {
-    sig.value = DEFAULT_SIGNALING.join('\n');
-  };
-
-  openPopover(ctx.root, el, anchor ?? anchorOf(ctx, '[data-share]'), { side: 'bottom', align: 'end', onClose: () => void off() });
-  name.blur();
-}
-
-// ---------- Export ----------
-
-export function openExport(ctx: Ctx): void {
-  const { app } = ctx;
-  const hasSel = app.state.selection.size > 0;
-  const frames = app.board.all().filter(o => o.type === 'frame').length;
-  let format = 'png', scope = hasSel ? 'selection' : 'all', scale = '2', transparent = false, liveAccess = false;
-  const el = html(`<div class="dialog export" role="dialog" aria-label="Exportieren"><header><h2>Exportieren</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header>
-    <div class="body form"><div class="f-row"><label>Format</label><div data-format></div></div>
-    <div class="f-row"><label>Bereich</label><div data-scope></div></div>
-    <div class="f-row" data-scale-row><label>Auflösung</label><div data-scale></div></div>
-    <label class="check" data-transparent-row><input type="checkbox"> Transparenter Hintergrund</label>
-    <label class="check" data-live-row><input type="checkbox"> Live-Zugang mitgeben (Empfänger können mitarbeiten)</label>
-    <p class="small" data-note></p>
-    <div class="actions"><button type="button" class="btn-ghost" data-cancel>Abbrechen</button><button type="button" class="btn-primary" data-go>${icon('download', 'sm')}Exportieren</button></div></div></div>`);
-  const note = el.querySelector<HTMLElement>('[data-note]')!;
-  const scopeHost = el.querySelector<HTMLElement>('[data-scope]')!;
-  const renderScope = () => {
-    const opts: Array<[string, string]> = [['all', 'Ganzes Board']];
-    if (hasSel) opts.push(['selection', 'Auswahl']);
-    if (format === 'pdf' && frames) opts.push(['frames', `Frames als Seiten (${frames})`]);
-    if (format === 'html' || format === 'json') {
-      scopeHost.replaceChildren(html('<span class="small">Ganzes Board mit allen Daten – lässt sich wieder öffnen und zusammenführen.</span>'));
-      return;
-    }
-    if (!opts.some(o => o[0] === scope)) scope = 'all';
-    scopeHost.replaceChildren(seg(opts, scope, v => (scope = v)));
-  };
-  const sync = () => {
-    renderScope();
-    const image = format === 'png' || format === 'jpeg';
-    el.querySelector<HTMLElement>('[data-scale-row]')!.hidden = !image;
-    el.querySelector<HTMLElement>('[data-transparent-row]')!.hidden = format !== 'png';
-    el.querySelector<HTMLElement>('[data-live-row]')!.hidden = format !== 'html';
-    note.textContent = format === 'html'
-      ? 'Eine einzelne HTML-Datei: tafel samt Board. Öffnen genügt – auch ohne Internet.'
-      : format === 'pdf' ? 'PDF in A4, Hoch- oder Querformat passend zum Inhalt.' : '';
-  };
-  el.querySelector('[data-format]')!.append(seg([['png', 'PNG'], ['jpeg', 'JPG'], ['pdf', 'PDF'], ['html', 'HTML'], ['json', 'JSON']], format, v => {
-    format = v;
-    sync();
-  }));
-  el.querySelector('[data-scale]')!.append(seg([['1', '1×'], ['2', '2×'], ['3', '3×']], scale, v => (scale = v)));
-  el.querySelector<HTMLInputElement>('[data-transparent-row] input')!.onchange = e => (transparent = (e.target as HTMLInputElement).checked);
-  el.querySelector<HTMLInputElement>('[data-live-row] input')!.onchange = e => (liveAccess = (e.target as HTMLInputElement).checked);
-  sync();
-  const close = openDialog(ctx.root, el);
-  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
-  el.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = close;
-  el.querySelector<HTMLButtonElement>('[data-go]')!.onclick = async () => {
-    const go = el.querySelector<HTMLButtonElement>('[data-go]')!;
-    go.disabled = true;
-    try {
-      if (!app.board.size && format !== 'html' && format !== 'json') {
-        toast('Das Board ist leer');
-        return;
-      }
-      if (format === 'png' || format === 'jpeg') await exportImage(app, format, scope as 'all' | 'selection', Number(scale), transparent);
-      else if (format === 'pdf') {
-        const n = await exportPdf(app, scope as 'all' | 'selection' | 'frames');
-        toast(`PDF mit ${n} ${n === 1 ? 'Seite' : 'Seiten'} erstellt`);
-      } else if (format === 'html') exportHtml(app, ctx.session, liveAccess);
-      else exportJson(app, ctx.session.boardId);
-      close();
-    } catch (e) {
-      toast(`Export fehlgeschlagen: ${(e as Error).message}`);
-    } finally {
-      go.disabled = false;
-    }
-  };
 }
 
 // ---------- Frames und Präsentation ----------
@@ -822,77 +453,4 @@ export function openTimer(ctx: Ctx, anchor?: HTMLElement): void {
   render();
   const off = app.board.onMeta(render);
   openPopover(ctx.root, el, anchor ?? anchorOf(ctx, '[data-timer]'), { side: 'bottom', align: 'end', onClose: () => { off(); clearInterval(tick); } });
-}
-
-// ---------- Kommentare ----------
-
-export function openCommentPopover(ctx: Ctx, id: string): void {
-  const { app } = ctx;
-  const c0 = app.board.get(id) as CommentObj | undefined;
-  if (!c0) return;
-  const p = worldToScreen(app.cam, c0.x, c0.y);
-  const r = app.renderer.host.getBoundingClientRect();
-  const el = html(`<div class="popover comment-pop" role="dialog" aria-label="Kommentar">
-    <div class="head"><span>Kommentar</span><span class="row">
-      <button type="button" class="btn-icon sm" data-resolve data-tip="Erledigt">${icon('check', 'sm')}</button>
-      <button type="button" class="btn-icon sm" data-del data-tip="Löschen">${icon('trash', 'sm')}</button></span></div>
-    <div class="entries"></div>
-    <div class="compose"><textarea class="field" rows="1" placeholder="Kommentar schreiben …" aria-label="Kommentar"></textarea>
-      <button type="button" class="btn-primary" aria-label="Senden">${icon('arrowEnd', 'sm')}</button></div></div>`);
-  const entries = el.querySelector<HTMLElement>('.entries')!;
-  const ta = el.querySelector('textarea')!;
-  const render = () => {
-    const c = app.board.get(id) as CommentObj | undefined;
-    if (!c) return closePopover();
-    entries.hidden = !c.entries.length;
-    entries.innerHTML = '';
-    for (const e of c.entries) {
-      entries.append(html(`<div class="comment-entry"><span class="avatar" style="--pc:${esc(e.color)}">${esc(initials(e.author))}</span>
-        <div><span class="who">${esc(e.author)}</span><span class="when">${esc(ago(e.time))}</span><p>${esc(e.text)}</p></div></div>`));
-    }
-    entries.scrollTop = entries.scrollHeight;
-    el.querySelector('[data-resolve]')!.setAttribute('aria-pressed', String(c.resolved));
-  };
-  const send = () => {
-    const text = ta.value.trim();
-    const c = app.board.get(id) as CommentObj | undefined;
-    if (!text || !c) return;
-    app.board.addEntry(id, { author: ctx.user.name, color: ctx.user.color, text, time: Date.now() });
-    ta.value = '';
-    ta.style.height = '';
-  };
-  ta.addEventListener('keydown', e => {
-    e.stopPropagation();
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      send();
-    }
-  });
-  ta.addEventListener('input', () => {
-    ta.style.height = 'auto';
-    ta.style.height = `${Math.min(120, ta.scrollHeight)}px`;
-  });
-  el.querySelector<HTMLButtonElement>('.compose button')!.onclick = send;
-  el.querySelector<HTMLButtonElement>('[data-resolve]')!.onclick = () => {
-    const c = app.board.get(id) as CommentObj | undefined;
-    if (c) app.board.update(id, { resolved: !c.resolved } as Partial<CommentObj>);
-  };
-  el.querySelector<HTMLButtonElement>('[data-del]')!.onclick = () => {
-    closePopover();
-    app.board.remove([id]);
-  };
-  render();
-  const off = app.board.onChange(changed => {
-    if (changed.has(id)) render();
-  });
-  openPopover(ctx.root, el, { x: r.left + p.x + 18, y: r.top + p.y - 10 }, {
-    side: 'right',
-    onClose: () => {
-      off();
-      const c = app.board.get(id) as CommentObj | undefined;
-      // Leere Kommentare nicht stehen lassen.
-      if (c && !c.entries.length) app.board.remove([id]);
-    },
-  });
-  ta.focus();
 }

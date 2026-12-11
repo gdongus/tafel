@@ -9,7 +9,9 @@ import type { Tool } from '../state';
 import type { ShapeKind } from '../model/types';
 import { toast } from './dom';
 import type { Action, Ctx } from './ctx';
-import { openExport, openForeignBoard, openFramesPanel, openPalette, openShare, openShortcuts, openTimer, startPresentation } from './panels';
+import { openExport, openForeignBoard } from './files-ui';
+import { openFramesPanel, openPalette, openShortcuts, openTimer, startPresentation } from './panels';
+import { openShare } from './share';
 import { setThemeMode, type ThemeMode } from './themeMode';
 
 const TOOLS: Array<[Tool, string, string, string]> = [

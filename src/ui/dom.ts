@@ -1,3 +1,5 @@
+import type { Ctx } from './ctx';
+
 /** Erzeugt ein Element aus HTML-Text. */
 export function html<T extends HTMLElement = HTMLElement>(markup: string): T {
   const t = document.createElement('template');
@@ -16,6 +18,16 @@ export const MOD = isMac ? '⌘' : 'Strg';
 export function keys(k: string): string {
   const map: Record<string, string> = { Mod: MOD, Shift: isMac ? '⇧' : 'Umschalt', Alt: isMac ? '⌥' : 'Alt' };
   return k.split('+').map(t => map[t] ?? t).join(isMac ? '' : '+');
+}
+
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase();
+}
+
+/** Anker für ein Popover: das Element zum Auswahl-Selektor oder ein Punkt oben mittig. */
+export function anchorOf(ctx: Ctx, sel: string): HTMLElement | { x: number; y: number } {
+  return ctx.root.querySelector<HTMLElement>(sel) ?? { x: innerWidth / 2, y: 80 };
 }
 
 // ---------- Tooltips ----------

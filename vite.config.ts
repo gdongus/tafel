@@ -4,6 +4,7 @@ import { gzipAsync } from '@gfx/zopfli';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { decode, encode } from './src/boot/base122.ts';
+import { licenseProblem } from './vite.license.ts';
 
 /**
  * Content-Security-Policy nur im Build (der Dev-Server braucht 'self' und HMR): Bilder nur aus der Datei selbst
@@ -111,6 +112,9 @@ function licenseNotice(): Plugin {
         for (const dir of all) {
           const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string; author?: string | { name: string } };
           const file = readdirSync(dir).find(f => /^(licen[cs]e|copying)(\.|$)/i.test(f));
+          // Streng: Ohne Lizenzdatei braucht das Paket Lizenz-Eintrag samt Autor, sonst bricht der Build ab.
+          const problem = licenseProblem(pkg, !!file);
+          if (problem) throw new Error(`tafel-licenses: ${problem} (Ordner: ${dir})`);
           if (!file) {
             // Ohne Lizenzdatei: Hinweis aus der package.json, Lizenztext wie bei den anderen Paketen derselben Lizenz.
             const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;

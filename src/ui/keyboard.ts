@@ -3,7 +3,7 @@ import { insertImages } from '../io/files';
 import { screenToWorld } from '../model/geom';
 import type { NewObj } from '../model/types';
 import { focusAction, popoverOpen } from './dom';
-import type { Ctx } from './ctx';
+import type { ActionId, Ctx } from './ctx';
 import { importFile } from './actions';
 
 const MODS = ['Shift', 'Alt', 'Mod'] as const;
@@ -54,7 +54,7 @@ function isTyping(t: EventTarget | null): boolean {
 
 export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
   const { app } = ctx;
-  const map = new Map<string, string>();
+  const map = new Map<string, ActionId>();
   for (const a of ctx.actions.values()) {
     for (const k of [a.kbd, ...(a.alt ?? [])]) if (k) map.set(canonical(k), a.id);
   }

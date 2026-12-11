@@ -5,10 +5,10 @@ import {
   type Cap, type Fill, type InkColor, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
 } from '../model/types';
 import { closePopover, esc, html, keys, openPopover } from './dom';
-import type { Ctx } from './ctx';
+import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
 import { INK_NAMES } from './chrome';
-import { openCommentPopover } from './panels';
+import { openCommentPopover } from './comments';
 
 const NOTE_SIZES: Array<[number, string]> = [[0, 'Auto'], [14, 'S'], [20, 'M'], [28, 'L'], [40, 'XL']];
 const TEXT_SIZES = [14, 18, 22, 32, 48, 64, 96];
@@ -365,12 +365,12 @@ export class ContextBar {
   private alignButton(n: number): HTMLButtonElement {
     return this.button('alignLeft', 'Ausrichten und verteilen', b => {
       const grid = html('<div class="icon-grid cols3"></div>');
-      for (const id of ['align.left', 'align.hcenter', 'align.right', 'align.top', 'align.vcenter', 'align.bottom']) {
+      for (const id of ['align.left', 'align.hcenter', 'align.right', 'align.top', 'align.vcenter', 'align.bottom'] as const) {
         const a = this.ctx.actions.get(id)!;
         grid.append(this.button(a.icon!, a.label, () => this.ctx.run(id), { kbd: a.kbd }));
       }
       if (n > 2) {
-        for (const id of ['distribute.h', 'distribute.v']) {
+        for (const id of ['distribute.h', 'distribute.v'] as const) {
           const a = this.ctx.actions.get(id)!;
           grid.append(this.button(a.icon!, a.label, () => this.ctx.run(id), { kbd: a.kbd }));
         }
@@ -395,7 +395,7 @@ export class ContextBar {
 
   private moreMenu(anchor: HTMLButtonElement): void {
     const m = html('<div class="popover menu" role="menu"></div>');
-    const add = (id: string, label?: string, danger = false) => {
+    const add = (id: ActionId, label?: string, danger = false) => {
       const a = this.ctx.actions.get(id)!;
       const b = html<HTMLButtonElement>(`<button type="button" class="menu-item${danger ? ' danger' : ''}" role="menuitem">${a.icon ? icon(a.icon, 'sm') : '<span style="width:16px"></span>'}<span class="grow">${esc(label ?? a.label)}</span>${a.kbd ? `<kbd>${esc(keys(a.kbd))}</kbd>` : ''}</button>`);
       if (a.enabled && !a.enabled()) b.disabled = true;

@@ -1,10 +1,11 @@
 import { INK_COLORS, NOTE_COLORS, SHAPE_KINDS, STAMPS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
 import { insertTemplate, TEMPLATES } from '../io/templates';
 import type { Tool } from '../state';
-import { closePopover, esc, html, openPopover } from './dom';
+import { closePopover, esc, html, initials, openPopover } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
-import { fmtTime, initials, openFramesPanel, openMainMenu, openShare, openTimer, timerLeft, timerState } from './panels';
+import { fmtTime, openFramesPanel, openMainMenu, openTimer, timerLeft, timerState } from './panels';
+import { openShare } from './share';
 
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rechteck', round: 'Abgerundet', ellipse: 'Ellipse', triangle: 'Dreieck', diamond: 'Raute', hexagon: 'Sechseck', star: 'Stern', arrow: 'Pfeil' };
