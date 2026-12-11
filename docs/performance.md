@@ -63,4 +63,4 @@ Profil (Runde 3): Den größten Anteil hat in dieser Umgebung das Zurücklesen d
 
 ## Größe
 
-Die gebaute `dist/index.html` ist rund 1 MB groß (Budget 1,5 MB), davon etwa zwei Drittel PixiJS.
+Die gebaute `dist/index.html` ist rund 860 kB groß (Budget 900 kB, in der CI geprüft), davon gut die Hälfte PixiJS. Pixi läuft nur mit WebGL: Die Ausweich-Renderer (WebGPU, Canvas) und Pixis Ereignis-, Filter-, Barrierefreiheits- und DOM-Erweiterungen ersetzt der Build durch leere Module (`vite.config.ts`, `pixiWebglOnly`); das spart rund 140 kB. Ohne WebGL startet tafel nicht und sagt das.

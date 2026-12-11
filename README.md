@@ -2,7 +2,7 @@
 
 Ein Whiteboard für kleine Teams: unendliche Fläche, Notizen, Formen, Linien, Stift, Frames, Kommentare – live gemeinsam bearbeiten, ohne eigenen Server.
 
-- Die ganze App ist **eine einzige HTML-Datei** (`dist/index.html`, rund 1 MB). Öffnen genügt, auch ohne Internet.
+- Die ganze App ist **eine einzige HTML-Datei** (`dist/index.html`, rund 860 kB). Öffnen genügt, auch ohne Internet.
 - Zusammenarbeit **Peer-to-Peer** (WebRTC) mit Ende-zu-Ende-Verschlüsselung; der Schlüssel steht nur im Link (`#…`) und geht nie an einen Server.
 - Das Board wird im Browser gespeichert (IndexedDB) und lässt sich **als HTML-Datei mit Inhalt** weitergeben; beim Öffnen werden Stände verlustfrei zusammengeführt.
 - Export als **PNG, JPG, PDF** (eine Seite pro Frame), HTML und JSON.

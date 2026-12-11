@@ -15,6 +15,27 @@ function themeBlock(): Plugin {
 }
 
 /**
+ * Pixi lädt Ausweich-Renderer (WebGPU, Canvas) und seine Browser-Erweiterungen (Ereignisse, Filter,
+ * Barrierefreiheit, DOM) per dynamischem Import; das Single-File-Bundle nähme sie trotzdem ganz mit.
+ * tafel nutzt nur WebGL (preference: ['webgl']) und lädt keine Erweiterungen (skipExtensionImports),
+ * deshalb werden diese Module durch leere ersetzt – rund 130 kB weniger.
+ */
+const PIXI_UNUSED = /pixi\.js\/lib\/(rendering\/renderers\/(gpu\/WebGPURenderer|canvas\/CanvasRenderer)|environment-(browser\/browserAll|webworker\/webworkerAll))\.mjs$/;
+function pixiWebglOnly(): Plugin {
+  return {
+    name: 'tafel-pixi-webgl-only',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      // Nur die dynamischen Importe ersetzen; die Klassen bleiben als Exporte von pixi.js erhalten.
+      if (!importer || !/pixi\.js\/lib\/.*\/(autoDetectRenderer|browserExt|webworkerExt)\.mjs$/.test(importer.replace(/\\/g, '/'))) return null;
+      const r = await this.resolve(source, importer, { ...options, skipSelf: true });
+      return r && PIXI_UNUSED.test(r.id.replace(/\\/g, '/')) ? '\0tafel-pixi-unused' : null;
+    },
+    load: id => (id === '\0tafel-pixi-unused' ? 'export {};' : null),
+  };
+}
+
+/**
  * Lizenzhinweise aller mitgelieferten Bibliotheken (MIT, BSD, ISC verlangen sie in jeder Kopie).
  * Sie stehen als Kommentar am Anfang der index.html und reisen so auch in exportierte Boards mit;
  * das Menü „Lizenzen“ zeigt sie an.
@@ -108,7 +129,7 @@ function licenseNotice(): Plugin {
 // Vite dient nur als Packer: alles landet in einer einzigen dist/index.html.
 export default defineConfig({
   base: './',
-  plugins: [themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice()],
+  plugins: [pixiWebglOnly(), themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice()],
   build: {
     target: 'es2022',
     cssCodeSplit: false,

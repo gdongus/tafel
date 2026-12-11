@@ -91,7 +91,11 @@ export class Renderer {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       backgroundAlpha: 0,
       autoStart: false,
-      preference: 'webgl',
+      // Nur WebGL: WebGPU- und Canvas-Renderer kämen sonst als Ausweichlösung mit ins Bundle (rund 90 kB).
+      preference: ['webgl'],
+      // Pixis Ereignis-, Filter-, Barrierefreiheits- und DOM-Systeme nicht laden: tafel verarbeitet
+      // Zeiger selbst (interaction.ts) und nutzt weder Filter noch Masken.
+      skipExtensionImports: true,
       powerPreference: 'high-performance',
       eventMode: 'none',
       eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
