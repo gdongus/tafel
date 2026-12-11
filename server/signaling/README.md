@@ -1,0 +1,75 @@
+# tafel-signaling: eigener Vermittlungsdienst
+
+Ein Cloudflare Worker, der das Protokoll des öffentlichen
+[y-webrtc](https://github.com/yjs/y-webrtc)-Vermittlungsdienstes spricht
+(`subscribe`/`unsubscribe`/`publish`/`ping` per JSON über WebSocket).
+Er ersetzt `wss://y-webrtc-eu.fly.dev`, falls der ausfällt.
+
+## Was der Dienst tut — und was nicht
+
+- Er leitet Signaling-Nachrichten zwischen den Browsern weiter, die am
+  selben Thema (Raumkennung) abonniert sind — als WebRTC-Brücken, damit
+  sich die Boards verbinden können.
+- Er sieht **keine Board-Inhalte**: Die eigentlichen Board-Daten laufen
+  danach direkt von Browser zu Browser (WebRTC). Zu sehen sind nur die
+  Raumkennungen und — wie bei jedem Webserver — die IP-Adressen der
+  Verbindenden.
+- Er **speichert nichts**: keine Nachrichten, keine Protokolle mit
+  Inhalten oder IP-Adressen. Die Themen einer Verbindung liegen nur im
+  Arbeitsspeicher des einen Durable Objects und sind nach dem
+  Schließen der Verbindung weg.
+- Alles läuft in einem einzigen Durable Object mit Standort-Hinweis Westeuropa
+  (`locationHint: 'weur'`); gespeichert wird nichts.
+- WebSocket-Upgrades werden nur von erlaubten Herkünften angenommen
+  (siehe `ALLOWED_ORIGINS` unten), sonst `403`.
+
+## Kosten und Grenzen (kostenloser Tarif)
+
+Der Dienst ist darauf ausgelegt, im kostenlosen Tarif zu bleiben:
+WebSocket-Hibernation weckt das Durable Object nur bei echten
+Nachrichten, und Pings werden gar nicht erst zugestellt.
+Maßgeblich sind die Preise und Grenzen in der Cloudflare-Doku
+(Stand bei der Einrichtung prüfen):
+
+- Workers: <https://developers.cloudflare.com/workers/platform/pricing/>
+- Durable Objects: <https://developers.cloudflare.com/durable-objects/platform/pricing/>
+
+Im Gratis-Tarif ist das Durable Object an die SQLite-Klasse gebunden
+(darum `new_sqlite_classes` in der `wrangler.toml`) und die Zahl der
+Anfragen pro Tag ist begrenzt (laut Doku 100.000/Tag für Workers,
+bei Durable Objects kommen WebSocket-Nachrichten hinzu). Für normale
+tafel-Nutzung reicht das erfahrungsgemäß; bei Überschreitung lehnt
+Cloudflare neue Anfragen ab, statt dass Kosten entstehen.
+
+Zusätzlich gelten die harten Grenzen in `hub.ts`: höchstens 64 KiB
+pro Nachricht, 32 Themen pro Verbindung, Themen höchstens 200 Zeichen.
+
+## Einrichten (ohne Cloudflare-Erfahrung)
+
+1. Kostenloses Konto anlegen: <https://dash.cloudflare.com/sign-up>
+2. In dieses Verzeichnis wechseln: `cd server/signaling`
+3. Anmelden: `npx wrangler login` (Browser öffnet sich)
+4. Bereitstellen: `npx wrangler deploy`
+5. Die angezeigte URL notieren, etwa
+   `https://tafel-signaling.<konto>.workers.dev`. In tafel als
+   Vermittlungsdienst eintragen: `wss://tafel-signaling.<konto>.workers.dev`
+   (im Board unter den Verbindungs-Einstellungen bzw. lokalem
+   Speicher `tafel.signaling`).
+6. Herkunftsliste anpassen: Unter `[vars] ALLOWED_ORIGINS` in der
+   `wrangler.toml` stehen die Origins, von denen WebSocket-Verbindungen
+   erlaubt sind (kommagetrennt; `null` steht für lokal geöffnete
+   HTML-Dateien). Nach einer Änderung erneut `npx wrangler deploy`
+   ausführen.
+
+## Prüfen
+
+- Die Worker-URL im Browser öffnen: Antwort muss `okay` sein
+  (normaler HTTP-Zugriff ohne WebSocket-Upgrade).
+- Im Board zu zweit verbinden: Signaling-Anzeige muss „verbunden“
+  zeigen und Änderungen des einen Boards kommen im anderen an.
+
+## Entwicklung lokal
+
+- `npx wrangler dev` startet den Worker lokal (kein Konto nötig).
+- Logik-Tests: `pnpm exec vitest run tests/unit/signaling.test.ts`
+  (gegen `hub.ts`, ohne Worker-Laufzeit).
