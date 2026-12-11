@@ -42,8 +42,14 @@ export class ContextBar {
       for (const id of app.state.selection) if (changed.has(id)) return this.update();
     });
     app.onCam(() => this.schedulePosition());
-    // Während des Ziehens bleibt die Leiste unsichtbar (CSS); danach neu ausrichten.
-    addEventListener('pointerup', () => requestAnimationFrame(() => this.update()));
+    // Wie bei Miro: Während des Ziehens ist die Leiste weg; sie erscheint erst nach dem Loslassen.
+    app.state.on('drag', () => this.hide());
+    for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => requestAnimationFrame(() => this.update()));
+  }
+
+  private hide(): void {
+    this.el.hidden = true;
+    this.el.classList.remove('pop');
   }
 
   private schedulePosition(): void {
@@ -56,7 +62,11 @@ export class ContextBar {
 
   update(selectionChanged = false): void {
     const { app } = this.ctx;
-    if (app.interacting && !selectionChanged && !this.el.hidden) return;
+    if (app.interacting) {
+      // Auswahl beim Drücken: erst nach dem Loslassen zeigen (sonst verdeckt die Leiste das Ziehen).
+      if (selectionChanged) this.hide();
+      return;
+    }
     const objs = app.selected();
     if (!objs.length || app.state.tool !== 'select') {
       this.el.hidden = true;

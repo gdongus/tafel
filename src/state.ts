@@ -19,14 +19,15 @@ export class AppState {
   readonly selection = new Set<string>();
   private readonly listeners = new Map<string, Set<Listener>>();
 
-  on(event: 'tool' | 'selection' | 'prefs', l: Listener): () => void {
+  /** `drag`: ein Element wird gerade gezogen (verschoben, vergrößert, Linienende umgehängt). */
+  on(event: 'tool' | 'selection' | 'prefs' | 'drag', l: Listener): () => void {
     let s = this.listeners.get(event);
     if (!s) this.listeners.set(event, (s = new Set()));
     s.add(l);
     return () => s!.delete(l);
   }
 
-  emit(event: 'tool' | 'selection' | 'prefs'): void {
+  emit(event: 'tool' | 'selection' | 'prefs' | 'drag'): void {
     this.listeners.get(event)?.forEach(l => l());
   }
 

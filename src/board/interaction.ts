@@ -190,6 +190,7 @@ export class Interaction {
       if (end) {
         app.board.undo.stopCapturing();
         this.drag = { kind: 'endpoint', id: sel[0].id, end, target: null };
+        app.state.emit('drag');
         return;
       }
     }
@@ -200,6 +201,7 @@ export class Interaction {
       const orig = new Map(sel.map(o => [o.id, o]));
       const keepAspect = e.shiftKey || sel.some(o => o.type === 'note' || o.type === 'image' || o.type === 'stamp') || sel.length > 1;
       this.drag = { kind: 'resize', handle, box, orig, keepAspect };
+      app.state.emit('drag');
       return;
     }
     // 3. Objekte
@@ -290,6 +292,7 @@ export class Interaction {
           d.moved = true;
           app.renderer.setLifted([...d.orig.values()].filter(o => o.type === 'note').map(o => o.id), true);
           this.el.classList.add('is-dragging');
+          app.state.emit('drag');
         }
         let dx = dx0, dy = dy0;
         // Mod gedrückt: frei verschieben ohne Einrasten.

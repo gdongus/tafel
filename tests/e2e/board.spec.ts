@@ -94,6 +94,37 @@ test.describe('Board_When_working_with_notes', () => {
     expect(notes[1].x).toBeGreaterThan(n.x + 200);
   });
 
+  test('then_the_context_bar_stays_out_of_sight_while_an_element_is_dragged', async ({ page }) => {
+    await open(page);
+    await createNote(page, 400, 400, 'Zieh mich');
+    await createNote(page, 800, 400, 'Mich auch');
+    const ctxOpacity = () => page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('.ctx');
+      return !el || el.hidden ? 0 : Number(getComputedStyle(el).opacity);
+    });
+    const [a, b] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    // 1. Ausgewähltes Element ziehen
+    const ca = await center(page, a);
+    await page.mouse.click(ca.x, ca.y);
+    await expect.poll(ctxOpacity).toBe(1);
+    await page.mouse.move(ca.x, ca.y);
+    await page.mouse.down();
+    await page.mouse.move(ca.x + 40, ca.y + 80, { steps: 6 });
+    expect(await ctxOpacity()).toBe(0);
+    await page.mouse.up();
+    await expect.poll(ctxOpacity).toBe(1);
+    // 2. Nicht ausgewähltes Element direkt ziehen: schon beim Drücken keine Leiste
+    const cb = await center(page, b);
+    await page.mouse.move(cb.x, cb.y);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    expect(await ctxOpacity()).toBe(0);
+    await page.mouse.move(cb.x + 40, cb.y + 80, { steps: 6 });
+    expect(await ctxOpacity()).toBe(0);
+    await page.mouse.up();
+    await expect.poll(ctxOpacity).toBe(1);
+  });
+
   test('then_the_context_bar_changes_the_note_colour', async ({ page }) => {
     await open(page);
     await createNote(page, 500, 400, 'Farbe');
