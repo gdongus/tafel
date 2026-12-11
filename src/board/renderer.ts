@@ -20,6 +20,7 @@ interface Node {
   /** Signatur ohne Position: gleich = nur verschieben statt neu zeichnen. */
   shapeSig: string;
   counterScale?: Container;
+  titleScaleLimit?: number;
   /** Text wurde schon einmal gezeigt (gerastert); neue Texte werden gestaffelt eingeblendet. */
   textShown?: boolean;
 }
@@ -152,9 +153,16 @@ export class Renderer {
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const g = c.getContext('2d')!;
-    g.fillStyle = this.theme.raw('--canvas-dot') || '#ccc';
+    // Weicher Punkt: feste Mitte, auslaufende Kante statt hartem Kreis.
+    const dot = this.theme.rgba('--canvas-dot');
+    const rgb = `${(dot.color >> 16) & 255},${(dot.color >> 8) & 255},${dot.color & 255}`;
+    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, 2.3);
+    grad.addColorStop(0, `rgba(${rgb},${dot.alpha})`);
+    grad.addColorStop(0.55, `rgba(${rgb},${dot.alpha})`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grad;
     g.beginPath();
-    g.arc(size / 2, size / 2, 2.2, 0, Math.PI * 2);
+    g.arc(size / 2, size / 2, 2.3, 0, Math.PI * 2);
     g.fill();
     const old = this.grid.texture;
     this.grid.texture = Texture.from(c);
@@ -183,8 +191,8 @@ export class Renderer {
     };
     this.shadowTex?.destroy(true);
     this.shadowLiftTex?.destroy(true);
-    this.shadowTex = mk(9, 3, 0.16);
-    this.shadowLiftTex = mk(28, 14, 0.26);
+    this.shadowTex = mk(8, 2, 0.13);
+    this.shadowLiftTex = mk(24, 10, 0.24);
   }
 
   // ---------- Kamera ----------
@@ -228,7 +236,7 @@ export class Renderer {
       this.world.scale.set(cam.z);
       this.updateGrid();
       this.cull();
-      for (const n of this.nodes.values()) if (n.counterScale) n.counterScale.scale.set(1 / cam.z);
+      for (const n of this.nodes.values()) if (n.counterScale) n.counterScale.scale.set(Math.min(1 / cam.z, n.titleScaleLimit ?? Infinity));
     }
     if (this.pendingText.size) this.revealTexts();
     this.overlay.clear();
@@ -258,10 +266,12 @@ export class Renderer {
     const { cam } = this;
     let step = 24;
     while (step * cam.z < 12) step *= 4;
-    const scale = (step * cam.z) / 48;
-    this.grid.tileScale.set(scale);
-    this.grid.tilePosition.set(cam.x - (step * cam.z) / 2, cam.y - (step * cam.z) / 2);
-    this.grid.alpha = clamp((step * cam.z - 12) / 10, 0, 1);
+    const s = step * cam.z;
+    this.grid.tileScale.set(s / 48);
+    this.grid.tilePosition.set(cam.x - s / 2, cam.y - s / 2);
+    // Sanftes Einblenden (Smoothstep), volle Deckkraft erst ab 28 px Rasterabstand.
+    const t = clamp(Math.min((s - 12) / 16, step > 24 ? (48 - s) / 8 : 1), 0, 1);
+    this.grid.alpha = t * t * (3 - 2 * t) * 0.9;
     this.grid.visible = this.grid.alpha > 0.02;
   }
 
@@ -443,6 +453,7 @@ export class Renderer {
     n.c.removeChildren().forEach(ch => ch.destroy());
     n.text = undefined;
     n.counterScale = undefined;
+    n.titleScaleLimit = undefined;
     n.c.zIndex = o.z;
     n.c.position.set(o.x, o.y);
     n.c.scale.set(1);
@@ -492,8 +503,8 @@ export class Renderer {
     return this.theme.color(`--ink-${c}`);
   }
 
-  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string): { t: Text; size: number; height: number } {
-    const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight);
+  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string, balance = false): { t: Text; size: number; height: number } {
+    const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight, balance);
     // Gleiche Schriftstile teilen sich ein TextStyle-Objekt (weniger Speicher bei vielen Notizen).
     const key = `${family}|${lay.fontSize}|${weight}|${color}|${lay.lineHeight}|${align}`;
     let style = this.styles.get(key);
@@ -514,7 +525,19 @@ export class Renderer {
     const key = `${Math.round(w * 10)}|${Math.round(h * 10)}|${color}`;
     let ctx = this.noteContexts.get(key);
     if (!ctx) {
-      const draw = (g: GraphicsContext | Graphics) => g.roundRect(0, 0, w, h, this.theme.num('--radius-note', 4)).fill(this.theme.rgba(`--note-${color}`));
+      const draw = (g: GraphicsContext | Graphics) => {
+        const fill = this.theme.rgba(`--note-${color}`);
+        const r = Math.min(this.theme.num('--radius-note', 4), w / 2, h / 2);
+        g.roundRect(0, 0, w, h, r).fill(fill);
+        if (w < 4 || h < 4 || r < 1) return g;
+        // Papierkante in der geteilten Geometrie: helle Oberkante, dunklere Unterkante.
+        const ir = r - 0.5, dark = this.theme.dark;
+        g.moveTo(0.5, r).arc(r, r, ir, Math.PI, Math.PI * 1.5).lineTo(w - r, 0.5).arc(w - r, r, ir, -Math.PI / 2, 0)
+          .stroke({ width: 1, color: 0xffffff, alpha: dark ? 0.08 : 0.2, cap: 'round', join: 'round' });
+        g.moveTo(0.5, h - r).arc(r, h - r, ir, Math.PI, Math.PI / 2, true).lineTo(w - r, h - 0.5).arc(w - r, h - r, ir, Math.PI / 2, 0, true)
+          .stroke({ width: 1, color: 0, alpha: dark ? 0.125 : 0.09, cap: 'round', join: 'round' });
+        return g;
+      };
       // Sehr viele verschiedene Größen: eigene Geometrie, die mit dem Objekt freigegeben wird.
       if (this.noteContexts.size >= 500) return draw(new Graphics()) as Graphics;
       ctx = draw(new GraphicsContext()) as GraphicsContext;
@@ -537,7 +560,7 @@ export class Renderer {
       n.c.scale.set(1.025);
     }
     const family = this.theme.font('--font-note');
-    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color('--note-text'), 500, o.align, family);
+    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color('--note-text'), 500, o.align, family, true);
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, Math.max(NOTE_PAD, (o.h - height) / 2));
     n.c.addChild(t);
@@ -621,17 +644,29 @@ export class Renderer {
 
   private drawFrame(n: Node, o: Frame): void {
     const fill = this.fillOf(o.fill);
-    const g = new Graphics().roundRect(0, 0, o.w, o.h, 6);
+    const r = Math.max(0, Math.min(this.theme.num('--radius-md', 10), o.w / 4, o.h / 4));
+    const g = new Graphics().roundRect(0, 0, o.w, o.h, r);
     if (fill) g.fill({ color: fill.color, alpha: o.fill === 'white' ? 1 : this.theme.num('--frame-fill-alpha', 0.45) });
-    g.stroke({ width: 1, color: this.theme.rgba('--frame-stroke').color, alpha: this.theme.rgba('--frame-stroke').alpha, pixelLine: true });
+    // Ruhige Kontur: weicher Außenrand plus scharfe 1-px-Linie.
+    const stroke = this.theme.rgba('--frame-stroke');
+    if (stroke.alpha > 0) {
+      g.stroke({ width: 3, color: stroke.color, alpha: stroke.alpha * 0.35 });
+      g.stroke({ width: 1, color: stroke.color, alpha: stroke.alpha, pixelLine: true });
+    }
     n.c.addChild(g);
-    // Titel in gleichbleibender Bildschirmgröße über dem Frame
+    // Titel beim Herauszoomen auf die Framebreite begrenzen.
     const cs = new Container();
-    cs.position.set(0, 0);
-    const t = new Text({ text: o.title || 'Frame', resolution: 2, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 13, fontWeight: '600', fill: this.theme.color('--frame-title') } });
+    const t = new Text({ text: o.title || 'Frame', resolution: 2, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 14, fontWeight: '700', fill: this.theme.color('--frame-title') } });
     t.position.set(0, -22);
     cs.addChild(t);
-    cs.scale.set(1 / this.cam.z);
+    const tw = t.width || (o.title || 'Frame').length * 8;
+    const th = t.height || 18;
+    const surface = this.theme.rgba('--surface');
+    const pill = new Graphics().roundRect(-8, -25, tw + 16, th + 6, 6).fill({ color: surface.color, alpha: surface.alpha * 0.9 });
+    if (stroke.alpha > 0) pill.stroke({ width: 1, color: stroke.color, alpha: stroke.alpha * 0.7, pixelLine: true });
+    cs.addChildAt(pill, 0);
+    n.titleScaleLimit = o.w / (tw + 16);
+    cs.scale.set(Math.min(1 / this.cam.z, n.titleScaleLimit));
     n.c.addChild(cs);
     n.counterScale = cs;
   }
@@ -747,7 +782,7 @@ export class Renderer {
     this.hidden.clear();
     for (const n of this.nodes.values()) {
       n.c.visible = intersects(n.bounds, area) && (!onlyIds || onlyIds.has(n.id));
-      if (n.counterScale) n.counterScale.scale.set(1 / scale);
+      if (n.counterScale) n.counterScale.scale.set(Math.min(1 / scale, n.titleScaleLimit ?? Infinity));
       if (n.text) {
         n.text.visible = true;
         n.textShown = true;
