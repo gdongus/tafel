@@ -75,3 +75,30 @@ test.describe('Export_When_saving_the_board', () => {
     await ctx.close();
   });
 });
+
+test.describe('Build_When_serving_the_single_file', () => {
+  test('then_the_app_code_is_compressed_and_the_page_still_starts', async ({ page }) => {
+    const res = await page.request.get('/');
+    const text = await res.text();
+    expect(new TextEncoder().encode(text).length).toBeLessThan(460800);
+    expect(text).toContain('id="tafel-app"');
+    expect(text).not.toContain('<script type="module"');
+    await open(page);
+    expect(await page.evaluate(() => !!(window as unknown as { tafel?: unknown }).tafel)).toBe(true);
+    // Das entpackte Programm läuft als einziges Modulskript #tafel-run.
+    expect(await page.evaluate(() => [...document.querySelectorAll('script[type="module"]')].map(s => s.id))).toEqual(['tafel-run']);
+  });
+});
+
+test.describe('Export_When_saving_a_small_board', () => {
+  test('then_the_html_file_stays_small', async ({ page }) => {
+    await open(page);
+    await createNote(page, 500, 400, 'Klein');
+    const dl = await exportAs(page, 'HTML');
+    const bytes = readFileSync((await dl.path())!);
+    const html = bytes.toString('utf8');
+    expect(bytes.length).toBeLessThan(480000);
+    expect(html.split('id="tafel-app"').length - 1).toBe(1);
+    expect(html).not.toContain('id="tafel-run"');
+  });
+});

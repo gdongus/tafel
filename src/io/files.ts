@@ -18,7 +18,12 @@ function serializeDocument(): string {
   let out = '<!DOCTYPE html>\n';
   for (const n of document.childNodes) {
     if (n.nodeType === Node.COMMENT_NODE) out += `<!--${n.nodeValue ?? ''}-->\n`;
-    else if (n === document.documentElement) out += document.documentElement.outerHTML;
+    else if (n === document.documentElement) {
+      // Das beim Start entpackte Programm (#tafel-run, vite.config.ts) nicht mitnehmen: Die Datei trägt es schon komprimiert.
+      const copy = document.documentElement.cloneNode(true) as HTMLElement;
+      copy.querySelector('#tafel-run')?.remove();
+      out += copy.outerHTML;
+    }
   }
   return out;
 }

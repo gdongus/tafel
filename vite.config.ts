@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -128,10 +129,46 @@ function licenseNotice(): Plugin {
   };
 }
 
+/**
+ * App-Code gzip-komprimiert (base64) statt als Klartext in der Datei: Das schrumpft die Datei
+ * und jeden exportierten Board-Stand um mehr als die Hälfte. Ein kleiner Bootstrap entpackt
+ * den Code beim Start (DecompressionStream) und führt ihn nach dem Seitenaufbau als Modul
+ * #tafel-run aus (wie zuvor das verzögerte Modulskript). Der HTML-Export lässt #tafel-run weg
+ * (src/io/files.ts), damit der entpackte Code nicht in exportierte Boards gelangt.
+ * Ohne DecompressionStream zeigt der Bootstrap stattdessen eine Meldung in #app.
+ * Der Hook muss nach viteSingleFile laufen: Es setzt den Code erst in generateBundle (post)
+ * in die Datei, in transformIndexHtml stünde nur der leere Platzhalter mit src.
+ */
+function compressApp(): Plugin {
+  const bootstrap = `<script>!function(){if(typeof DecompressionStream=='undefined'){var m=document.createElement('div');m.className='fatal';m.textContent='tafel braucht einen neueren Browser (Chrome oder Edge 80, Firefox 113, Safari 16.4 oder neuer).';var w=function(){document.getElementById('app').append(m)};document.getElementById('app')?w():addEventListener('DOMContentLoaded',w);return}var a=Uint8Array.from(atob(document.getElementById('tafel-app').textContent),function(c){return c.charCodeAt(0)});new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(c){var r=function(){var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=c;document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()})}();</script>`;
+  return {
+    name: 'tafel-compress-app',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'asset' || !chunk.fileName.endsWith('.html')) continue;
+          const html = String(chunk.source);
+          const matches = [...html.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)];
+          if (matches.length !== 1) throw new Error(`tafel-compress-app: genau ein Inline-Modulskript erwartet, ${matches.length} gefunden`);
+          if (!matches[0][1].trim()) throw new Error('tafel-compress-app: Inline-Modulskript ist leer – hat viteSingleFile den Code noch nicht eingesetzt?');
+          const m = matches[0];
+          const b64 = gzipSync(Buffer.from(m[1]), { level: 9 }).toString('base64');
+          const replacement = `<script type="application/octet-stream" id="tafel-app">${b64}</script>\n${bootstrap}`;
+          const at = m.index ?? 0;
+          chunk.source = html.slice(0, at) + replacement + html.slice(at + m[0].length);
+        }
+      },
+    },
+  };
+}
+
 // Vite dient nur als Packer: alles landet in einer einzigen dist/index.html.
 export default defineConfig({
   base: './',
-  plugins: [pixiWebglOnly(), themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice()],
+  plugins: [pixiWebglOnly(), themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice(), compressApp()],
   build: {
     target: 'es2022',
     cssCodeSplit: false,
