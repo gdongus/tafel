@@ -5,7 +5,7 @@ import type { Frame, NewObj, Obj } from '../model/types';
 import { anchorOf, closePopover, esc, html, keys, openDialog, openPopover, toast } from './dom';
 import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
-import { templatesMenu } from './chrome';
+import { focusModeOn, setFocusMode, templatesMenu } from './chrome';
 import { themeMode, type ThemeMode } from './themeMode';
 import { openDeleteBoard, openLicenses } from './files-ui';
 
@@ -104,6 +104,14 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
     themeRow.append(b);
   }
   el.append(themeRow);
+  const foc = item('Fokusmodus', 'eye', focusModeOn() ? 'Esc' : '');
+  foc.setAttribute('role', 'menuitemcheckbox');
+  foc.setAttribute('aria-checked', String(focusModeOn()));
+  foc.onclick = () => {
+    closePopover();
+    setFocusMode(!focusModeOn());
+  };
+  el.append(foc);
   el.append(actionItem(ctx, 'help.shortcuts'), actionItem(ctx, 'help.palette', 'Alle Befehle'));
   const priv = item('Datenschutz', '');
   priv.onclick = () => {

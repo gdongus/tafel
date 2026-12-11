@@ -1,7 +1,7 @@
 import { INK_COLORS, NOTE_COLORS, SHAPE_KINDS, STAMPS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
 import { insertTemplate, TEMPLATES } from '../io/templates';
 import type { Tool } from '../state';
-import { closePopover, esc, html, initials, openPopover } from './dom';
+import { closePopover, esc, html, initials, openPopover, popoverOpen, toast } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
 import { fmtTime, openFramesPanel, openMainMenu, openTimer, timerLeft, timerState } from './panels';
@@ -21,6 +21,7 @@ export function buildChrome(ctx: Ctx): void {
   buildZoombar(ctx);
   buildBottomLeft(ctx);
   buildEmptyHint(ctx);
+  initFocusMode(ctx);
 }
 
 // ---------- Werkzeugleiste ----------
@@ -493,4 +494,103 @@ function buildEmptyHint(ctx: Ctx): void {
   app.board.onChange(sync);
   sync();
   ctx.layer.append(el);
+}
+
+// ---------- Fokusmodus (Standard: aus; nach Ruhe blenden die Leisten aus) ----------
+
+let focusOn = false;
+let focusTimer = 0;
+let focusExit: HTMLButtonElement | null = null;
+let focusCtx: Ctx | null = null;
+const FOCUS_IDLE = 1400;
+const FOCUS_EDGE = 24;
+
+export function focusModeOn(): boolean {
+  return focusOn;
+}
+
+export function setFocusMode(on: boolean): void {
+  focusOn = on;
+  const root = focusCtx?.root;
+  if (!root) return;
+  root.classList.toggle('focus-mode', on);
+  root.classList.toggle('focus-hidden', false);
+  if (focusExit) focusExit.hidden = !on;
+  clearTimeout(focusTimer);
+  if (on) {
+    root.querySelector<HTMLElement>('.board')?.focus();
+    if (!matchMedia('(pointer: coarse)').matches) toast('Fokusmodus an – Esc beendet ihn');
+    focusArm();
+  } else if (document.activeElement === focusExit) root.querySelector<HTMLElement>('.board')?.focus();
+}
+
+function focusTyping(): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  return !!a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+}
+
+/** Menüs, Dialoge, Bearbeitung, Auswahl und Tastaturfokus in den Leisten: nie ausblenden. */
+function focusBusy(): boolean {
+  if (popoverOpen() || document.querySelector('.dialog-backdrop')) return true;
+  if (focusCtx?.app.editingId || focusTyping()) return true;
+  if (document.querySelector('.ctx:not([hidden])')) return true;
+  const a = document.activeElement;
+  return a instanceof HTMLElement && a !== focusExit && !!a.closest('.floating');
+}
+
+function focusArm(): void {
+  clearTimeout(focusTimer);
+  if (!focusOn) return;
+  focusTimer = window.setTimeout(focusHide, FOCUS_IDLE);
+}
+
+function focusWake(): void {
+  if (!focusOn || !focusCtx) return;
+  focusCtx.root.classList.remove('focus-hidden');
+  focusArm();
+}
+
+function focusHide(): void {
+  if (!focusOn || !focusCtx) return;
+  if (focusCtx.root.classList.contains('presenting') || focusBusy()) return focusArm();
+  focusCtx.root.classList.add('focus-hidden');
+}
+
+function initFocusMode(ctx: Ctx): void {
+  if (focusCtx) return;
+  focusCtx = ctx;
+  focusExit = html<HTMLButtonElement>(`<button type="button" class="focus-exit" data-focus-exit hidden aria-label="Fokusmodus beenden" data-tip="Fokusmodus beenden" data-kbd="Esc">${icon('x', 'sm')}<span>Fokusmodus beenden</span></button>`);
+  focusExit.onclick = () => setFocusMode(false);
+  ctx.root.append(focusExit);
+  const nearEdge = (e: PointerEvent) => e.clientX < FOCUS_EDGE || e.clientY < FOCUS_EDGE || e.clientX > innerWidth - FOCUS_EDGE || e.clientY > innerHeight - FOCUS_EDGE;
+  const poke = () => {
+    if (!ctx.root.classList.contains('focus-hidden')) focusArm();
+  };
+  addEventListener('pointermove', e => {
+    if (!focusOn) return;
+    if (nearEdge(e)) focusWake();
+    else poke();
+  });
+  addEventListener('pointerdown', e => {
+    if (!focusOn) return;
+    if (e.pointerType === 'touch' || nearEdge(e)) focusWake();
+    else poke();
+  });
+  addEventListener('focusin', e => {
+    if (!focusOn) return;
+    const t = e.target as HTMLElement;
+    if (t !== focusExit && t.closest?.('.floating')) focusWake();
+  });
+  // Escape beendet den Fokusmodus nur, wenn kein Menü, Dialog oder Textfeld Vorrang hat.
+  addEventListener('keydown', e => {
+    if (!focusOn) return;
+    if (e.key === 'Escape') {
+      if (popoverOpen() || document.querySelector('.dialog-backdrop') || ctx.app.editingId || focusTyping() || ctx.root.classList.contains('presenting')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setFocusMode(false);
+      return;
+    }
+    focusWake();
+  }, true);
 }

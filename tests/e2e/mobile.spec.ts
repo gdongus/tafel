@@ -197,3 +197,19 @@ test.describe('Mobile_When_inserting_a_template', () => {
     }
   });
 });
+
+test('FocusMode_When_using_touch_then_the_exit_and_menu_stay_reachable', async ({ page }) => {
+  await open(page);
+  const menu = page.locator('[data-menu]');
+  await menu.tap();
+  await page.getByRole('menuitemcheckbox', { name: 'Fokusmodus' }).tap();
+  const exit = page.getByRole('button', { name: 'Fokusmodus beenden' });
+  await expect(exit).toBeVisible();
+  await menu.tap();
+  await expect(page.getByRole('menuitemcheckbox', { name: /Fokusmodus/ })).toBeChecked();
+  await page.touchscreen.tap(20, 650);
+  await expect(page.locator('.toolbar')).toBeHidden({ timeout: 5000 });
+  await exit.tap();
+  await expect(page.locator('.toolbar')).toBeVisible();
+  await expect(exit).toBeHidden();
+});

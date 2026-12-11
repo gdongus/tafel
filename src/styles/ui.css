@@ -403,3 +403,20 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 
 .avatar.me { margin-left: 6px; }
 .fatal { position: fixed; inset: auto 24px 24px; padding: 14px 18px; border-radius: var(--radius-md); background: var(--tooltip-bg); color: var(--tooltip-text); font-weight: 500; }
+
+/* Fokusmodus: Leisten nach Ruhe ausblenden; Auswahl, Menüs und Dialoge bleiben immer sichtbar. */
+.focus-mode .toolbar, .focus-mode .topleft, .focus-mode .topright, .focus-mode .zoombar, .focus-mode .bottomleft, .focus-mode .minimap { transition: opacity var(--dur-med) var(--ease-out), visibility var(--dur-med); }
+.focus-hidden .toolbar, .focus-hidden .topleft, .focus-hidden .topright, .focus-hidden .zoombar, .focus-hidden .bottomleft, .focus-hidden .minimap { opacity: 0; visibility: hidden; pointer-events: none; }
+.focus-exit { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 31; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-full); display: inline-flex; align-items: center; gap: 6px; background: var(--surface); color: var(--text-muted); box-shadow: var(--shadow-float); font-weight: 600; font-size: var(--text-sm); opacity: .65; transition: opacity var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.focus-exit:hover, .focus-exit:focus-visible { opacity: 1; color: var(--text); outline: none; box-shadow: var(--focus-ring); }
+.menu-item[aria-checked="true"] { font-weight: 650; }
+.presenting .focus-exit { display: none !important; }
+@media (max-width: 1000px) {
+  .focus-mode .logo { visibility: hidden; }
+  .focus-exit { left: 17px; top: 20px; width: 32px; justify-content: center; padding: 0; transform: none; }
+  .focus-exit span { display: none; }
+}
+@media (min-width: 641px) {
+  .toolbar { max-height: calc(100dvh - 136px); overflow-y: auto; scrollbar-width: thin; }
+  .toolbar .sep { flex: none; }
+}
