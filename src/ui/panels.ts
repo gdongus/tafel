@@ -6,6 +6,7 @@ import type { CommentObj, Frame, Obj } from '../model/types';
 import { closePopover, esc, html, keys, openDialog, openPopover, toast } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
+import { templatesMenu } from './chrome';
 import { themeMode } from './themeMode';
 
 // ---------- Hilfen ----------
@@ -92,6 +93,12 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   }
   el.append(html('<div class="sep"></div>'));
   el.append(actionItem(ctx, 'file.open'), actionItem(ctx, 'file.save'), actionItem(ctx, 'file.export'));
+  const templ = item('Vorlage einfügen', 'template');
+  templ.onclick = () => {
+    closePopover();
+    openPopover(ctx.root, templatesMenu(ctx), anchor, { side: 'bottom' });
+  };
+  el.append(templ);
   el.append(html('<div class="sep"></div>'));
   const themeRow = html(`<div class="menu-item theme-row" role="group" aria-label="Design"><span class="grow">Design</span></div>`);
   const modes: Array<[string, string, string]> = [['system', 'monitor', 'Wie System'], ['light', 'sun', 'Hell'], ['dark', 'moon', 'Dunkel']];

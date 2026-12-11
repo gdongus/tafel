@@ -1,0 +1,151 @@
+import { expect, test, type Page } from '@playwright/test';
+import { byType, center, open } from './helpers';
+
+// Läuft in den Projekten „iphone“ und „android“ (Touch, schmaler Bildschirm).
+
+type Pt = [number, number];
+
+async function touchApi(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: string, pts: Pt[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+  const gesture = async (from: Pt[], to: Pt[], steps = 10, holdMs = 0) => {
+    await send('touchStart', from);
+    if (holdMs) await page.waitForTimeout(holdMs);
+    for (let i = 1; i <= steps; i++) {
+      await send('touchMove', from.map(([x, y], k) => [x + ((to[k][0] - x) * i) / steps, y + ((to[k][1] - y) * i) / steps] as Pt));
+      await page.waitForTimeout(16);
+    }
+    await send('touchEnd', []);
+    await page.waitForTimeout(150);
+  };
+  return {
+    swipe: (a: Pt, b: Pt, holdMs = 0) => gesture([a], [b], 10, holdMs),
+    twoFinger: (a: Pt[], b: Pt[]) => gesture(a, b),
+    tap: async (p: Pt) => {
+      await send('touchStart', [p]);
+      await send('touchEnd', []);
+      await page.waitForTimeout(150);
+    },
+    down: (p: Pt) => send('touchStart', [p]),
+    moveTo: (p: Pt) => send('touchMove', [p]),
+    up: () => send('touchEnd', []),
+  };
+}
+
+const cam = (page: Page) => page.evaluate(() => (window as unknown as { tafel: { app: { cam: { x: number; y: number; z: number } } } }).tafel.app.cam);
+const selection = (page: Page) => page.evaluate(() => [...(window as unknown as { tafel: { app: { state: { selection: Set<string> } } } }).tafel.app.state.selection]);
+
+async function addNotes(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void; viewW: number; viewH: number } } }).tafel;
+    for (let i = 0; i < 2; i++) t.board.create({ type: 'note', x: -130 + i * 140, y: -60, w: 120, h: 120, color: 'yellow', text: `Notiz ${i + 1}`, fontSize: 0, align: 'center' });
+    t.app.setCam({ x: t.app.viewW / 2, y: t.app.viewH / 2 - 80, z: 1 });
+  });
+}
+
+test.describe('Mobile_When_using_touch', () => {
+  test('then_one_finger_on_the_empty_canvas_moves_the_view', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const before = await cam(page);
+    const t = await touchApi(page);
+    await t.swipe([60, 320], [160, 220]);
+    const after = await cam(page);
+    expect(after.x - before.x).toBeGreaterThan(80);
+    expect(after.y - before.y).toBeLessThan(-80);
+    expect(await selection(page)).toEqual([]);
+  });
+
+  test('then_tapping_selects_and_tapping_the_empty_canvas_deselects', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const ca = await center(page, a);
+    const t = await touchApi(page);
+    await t.tap([ca.x, ca.y]);
+    expect(await selection(page)).toEqual([a.id]);
+    await t.tap([40, 200]);
+    expect(await selection(page)).toEqual([]);
+  });
+
+  test('then_long_press_and_drag_selects_with_a_frame', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const notes = await byType(page, 'note');
+    const tl = await center(page, { ...notes[0], x: notes[0].x - 20, y: notes[0].y - 60, w: 0, h: 0 });
+    const br = await center(page, { ...notes[1], x: notes[1].x + notes[1].w + 20, y: notes[1].y + notes[1].h + 20, w: 0, h: 0 });
+    const before = await cam(page);
+    const t = await touchApi(page);
+    await t.swipe([tl.x, tl.y], [br.x, br.y], 600);
+    expect((await selection(page)).sort()).toEqual(notes.map(n => n.id).sort());
+    expect(await cam(page)).toEqual(before);
+  });
+
+  test('then_a_two_finger_gesture_zooms_without_selecting', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const ca = await center(page, a);
+    const before = await cam(page);
+    const t = await touchApi(page);
+    await t.twoFinger([[ca.x, ca.y], [ca.x + 80, ca.y + 120]], [[ca.x - 40, ca.y - 60], [ca.x + 120, ca.y + 180]]);
+    expect((await cam(page)).z).toBeGreaterThan(before.z * 1.3);
+    expect(await selection(page)).toEqual([]);
+  });
+
+  test('then_dragging_a_note_moves_it_and_the_context_bar_waits_until_release', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const ca = await center(page, a);
+    const bar = () => page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('.ctx');
+      return !!el && !el.hidden && Number(getComputedStyle(el).opacity) > 0;
+    });
+    const t = await touchApi(page);
+    await t.down([ca.x, ca.y]);
+    for (let i = 1; i <= 8; i++) {
+      await t.moveTo([ca.x + i * 5, ca.y + i * 15]);
+      await page.waitForTimeout(16);
+    }
+    expect(await bar()).toBe(false);
+    await t.up();
+    await expect.poll(bar).toBe(true);
+    const moved = (await byType(page, 'note')).find(o => o.id === a.id)!;
+    expect(moved.y - a.y).toBeGreaterThan(100);
+  });
+});
+
+test.describe('Mobile_When_the_screen_is_narrow', () => {
+  test('then_all_tools_fit_on_screen_and_undo_is_reachable', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(() => {
+      const visible = (el: Element) => {
+        const b = el.getBoundingClientRect();
+        return getComputedStyle(el).display !== 'none' && b.width > 0;
+      };
+      const tools = [...document.querySelectorAll('.toolbar button')].filter(visible);
+      const outside = tools.filter(b => {
+        const q = b.getBoundingClientRect();
+        return q.left < 0 || q.right > innerWidth;
+      }).map(b => b.getAttribute('aria-label'));
+      const bar = document.querySelector('.toolbar')!;
+      const undo = [...document.querySelectorAll('[aria-label="Rückgängig"]')].filter(visible);
+      return { outside, scrolls: bar.scrollWidth > bar.clientWidth + 1, tools: tools.length, undo: undo.length };
+    });
+    expect(r.outside).toEqual([]);
+    expect(r.scrolls).toBe(false);
+    expect(r.tools).toBeGreaterThanOrEqual(10);
+    expect(r.undo).toBe(1);
+  });
+
+  test('then_the_top_bars_do_not_overlap', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(() => ({
+      left: document.querySelector('.topleft')!.getBoundingClientRect().right,
+      right: document.querySelector('.topright')!.getBoundingClientRect().left,
+    }));
+    expect(r.left).toBeLessThanOrEqual(r.right - 4);
+  });
+});

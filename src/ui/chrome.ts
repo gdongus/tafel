@@ -274,7 +274,7 @@ function buildTopRight(ctx: Ctx): void {
     <button type="button" class="timer-chip" data-timer-chip hidden aria-label="Timer">${icon('timer', 'sm')}<span></span></button>
     <div class="avatars" role="group" aria-label="Im Board"></div>
     <button type="button" class="btn-icon sm" data-timer data-tip="Timer" aria-label="Timer">${icon('timer', 'sm')}</button>
-    <button type="button" class="btn-primary" data-share>${icon('share', 'sm')}Teilen</button>
+    <button type="button" class="btn-primary" data-share aria-label="Teilen">${icon('share', 'sm')}<span class="label">Teilen</span></button>
   </div>`);
   const avatars = el.querySelector<HTMLElement>('.avatars')!;
   const renderAvatars = () => {
@@ -404,7 +404,20 @@ function buildBottomLeft(ctx: Ctx): void {
     <span class="vsep"></span>
     <button type="button" class="btn-icon sm" data-frames data-tip="Frames" data-kbd="Shift+F" aria-label="Frames">${icon('frame', 'sm')}</button>
     <button type="button" class="btn-icon sm" data-help data-tip="Tastenkürzel" data-kbd="?" aria-label="Tastenkürzel">${icon('keyboard', 'sm')}</button>
+    <button type="button" class="btn-icon sm mobile-only" data-undo aria-label="Rückgängig">${icon('undo', 'sm')}</button>
+    <button type="button" class="btn-icon sm mobile-only" data-redo aria-label="Wiederholen">${icon('redo', 'sm')}</button>
   </div>`);
+  // Auf schmalen Bildschirmen sitzen Rückgängig/Wiederholen hier statt am Ende der Werkzeugleiste.
+  const mUndo = el.querySelector<HTMLButtonElement>('[data-undo]')!;
+  const mRedo = el.querySelector<HTMLButtonElement>('[data-redo]')!;
+  mUndo.onclick = () => ctx.run('edit.undo');
+  mRedo.onclick = () => ctx.run('edit.redo');
+  const syncUndo = () => {
+    mUndo.disabled = !ctx.app.board.undo.canUndo();
+    mRedo.disabled = !ctx.app.board.undo.canRedo();
+  };
+  for (const ev of ['stack-item-added', 'stack-item-popped', 'stack-cleared'] as const) ctx.app.board.undo.on(ev, syncUndo);
+  syncUndo();
   const status = el.querySelector<HTMLButtonElement>('[data-status]')!;
   const txt = status.querySelector('.txt')!;
   let last = '';

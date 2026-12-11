@@ -6,13 +6,17 @@ import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/t
 
 /** Abstand zum Rand (Bildschirm-px), ab dem ein Linienende genau dort statt an der Seitenmitte andockt. */
 const EDGE_TOL = 12;
+/** Touch: so lange ohne Bewegung drücken, bis aus Verschieben ein Auswahlrahmen wird. */
+const LONG_PRESS_MS = 450;
+/** Touch: Bewegung in px, bis zu der eine Berührung als Antippen gilt. */
+const TAP_SLOP = 8;
 const DOT_ANCHORS = [{ ax: 0.5, ay: 0 }, { ax: 1, ay: 0.5 }, { ax: 0.5, ay: 1 }, { ax: 0, ay: 0.5 }];
 import { hitObj, hitRect, hitTest } from './hit';
 
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w';
 
 type Drag =
-  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }> }
+  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }>; emptyTouch?: boolean }
   | { kind: 'move'; start: { x: number; y: number }; orig: Map<string, Obj>; moved: boolean; others: Rect[]; box: Rect }
   | { kind: 'marquee'; start: { x: number; y: number }; cur: { x: number; y: number }; additive: boolean; base: Set<string> }
   | { kind: 'resize'; handle: Handle; box: Rect; orig: Map<string, Obj>; keepAspect: boolean }
@@ -34,6 +38,9 @@ export class Interaction {
   private guides: SnapResult['guides'] = { v: [], h: [] };
   private space = false;
   private momentum = 0;
+  private longPress = 0;
+  /** Auswahl vor dem aktuellen Drücken (für Zwei-Finger-Gesten). */
+  private selBefore = new Set<string>();
   private pending: (() => void) | null = null;
   private pendingRaf = 0;
   private readonly pointers = new Map<number, { x: number; y: number }>();
@@ -131,7 +138,9 @@ export class Interaction {
     app.following = null;
 
     if (this.pointers.size === 2) {
-      // Zwei Finger: Zoomen und Verschieben
+      // Zwei Finger: Zoomen und Verschieben. Was der erste Finger ausgewählt hat, gilt nicht.
+      const d = this.drag;
+      if (d && !(d.kind === 'move' && d.moved)) app.state.select(this.selBefore);
       this.cancelDrag();
       const [a, b] = [...this.pointers.values()];
       this.drag = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), cam: { ...app.cam }, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
@@ -143,6 +152,7 @@ export class Interaction {
     const w = screenToWorld(app.cam, s.x, s.y);
     const tool = app.state.tool;
     app.interacting = true;
+    this.selBefore = new Set(app.state.selection);
 
     if (tool === 'hand' || this.space || e.button === 1 || (e.button === 2 && tool === 'select')) {
       this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }] };
@@ -227,7 +237,22 @@ export class Interaction {
       this.beginMove(objs.filter(o => !o.locked), w);
       return;
     }
-    // 4. Leere Fläche: Auswahlrahmen
+    // 4. Leere Fläche. Touch wie bei Miro: ein Finger verschiebt die Ansicht, Antippen hebt die Auswahl auf,
+    //    langes Drücken und dann Ziehen zieht einen Auswahlrahmen auf.
+    if (e.pointerType === 'touch') {
+      const pan: Drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }], emptyTouch: true };
+      this.drag = pan;
+      clearTimeout(this.longPress);
+      this.longPress = window.setTimeout(() => {
+        if (this.drag !== pan || this.panMoved(pan)) return;
+        app.setCam(pan.cam);
+        app.state.clearSelection();
+        this.drag = { kind: 'marquee', start: w, cur: w, additive: false, base: new Set() };
+        navigator.vibrate?.(10);
+        app.renderer.requestRender();
+      }, LONG_PRESS_MS);
+      return;
+    }
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
     if (!additive) app.state.clearSelection();
     this.drag = { kind: 'marquee', start: w, cur: w, additive, base: new Set(app.state.selection) };
@@ -426,7 +451,10 @@ export class Interaction {
     this.guides = { v: [], h: [] };
     this.el.classList.remove('is-dragging');
     switch (d.kind) {
-      case 'pan': this.startMomentum(d.samples); break;
+      case 'pan':
+        if (d.emptyTouch && !this.panMoved(d)) app.state.clearSelection();
+        else this.startMomentum(d.samples);
+        break;
       case 'move':
         app.renderer.setLifted(d.orig.keys(), false);
         app.board.undo.stopCapturing();
@@ -452,7 +480,13 @@ export class Interaction {
     app.state.emit('selection');
   }
 
+  /** Hat sich ein Finger beim Verschieben über die Tipp-Toleranz hinaus bewegt? */
+  private panMoved(d: Extract<Drag, { kind: 'pan' }>): boolean {
+    return d.samples.some(p => Math.hypot(p.x - d.sx, p.y - d.sy) > TAP_SLOP);
+  }
+
   private cancelDrag(): void {
+    clearTimeout(this.longPress);
     if (this.drag?.kind === 'move') app_unlift(this.app, this.drag);
     this.drag = null;
     this.guides = { v: [], h: [] };
