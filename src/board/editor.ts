@@ -45,6 +45,12 @@ export class Editor {
         this.el.blur();
       }
       if (e.key === 'Tab' && this.id) {
+        if (e.shiftKey) {
+          // Shift+Tab: Bearbeitung beenden, keine neue Notiz.
+          e.preventDefault();
+          this.el.blur();
+          return;
+        }
         // Tab: nächste Notiz rechts daneben (schnelles Brainstorming)
         const o = this.app.board.get(this.id);
         if (o?.type === 'note') {

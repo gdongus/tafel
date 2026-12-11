@@ -1,7 +1,7 @@
 import type { App } from './app';
 import { newId } from './model/board';
 import { objBounds, union } from './model/geom';
-import type { Line, NewObj, Note, Obj, Rect } from './model/types';
+import type { Line, NewObj, Note, Obj, Pen, Rect } from './model/types';
 
 export const NOTE_SIZE = 128;
 
@@ -220,6 +220,21 @@ export function nudge(app: App, dx: number, dy: number): void {
         const to = o.to.id && app.state.selection.has(o.to.id) ? o.to : { ...o.to, x: o.to.x + dx, y: o.to.y + dy, id: o.to.id };
         if (!o.from.id || !o.to.id) app.board.update(o.id, { from: stripId(from, o.from.id), to: stripId(to, o.to.id) } as Partial<Line>);
       } else app.board.update(o.id, { x: o.x + dx, y: o.y + dy });
+    }
+  });
+}
+
+/** Breite/Höhe der Auswahl per Tastatur ändern; Linien/Kommentare lassen sich nicht über w/h skalieren. */
+export function resizeSelection(app: App, dw: number, dh: number): void {
+  const objs = app.selected().filter(o => !o.locked && o.type !== 'line' && o.type !== 'comment');
+  if (!objs.length) return;
+  app.board.transact(() => {
+    for (const o of objs) {
+      const w = Math.max(8, o.w + dw), h = Math.max(8, o.h + dh);
+      if (o.type === 'pen') {
+        const sx = o.w ? w / o.w : 1, sy = o.h ? h / o.h : 1;
+        app.board.update(o.id, { w, h, points: o.points.map((v, i) => (i % 2 ? v * sy : v * sx)) } as Partial<Pen>);
+      } else app.board.update(o.id, { w, h });
     }
   });
 }

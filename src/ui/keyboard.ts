@@ -1,8 +1,8 @@
-import { deleteSelection, nudge, pasteText, rememberClip, serializeSelection, defaults } from '../commands';
+import { deleteSelection, nudge, pasteText, rememberClip, resizeSelection, serializeSelection, defaults } from '../commands';
 import { insertImages } from '../io/files';
 import { screenToWorld } from '../model/geom';
 import type { NewObj } from '../model/types';
-import { popoverOpen } from './dom';
+import { focusAction, popoverOpen } from './dom';
 import type { Ctx } from './ctx';
 import { importFile } from './actions';
 
@@ -63,6 +63,7 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
 
   addEventListener('keydown', e => {
     if (e.defaultPrevented || isTyping(e.target) || e.isComposing) return;
+    if ((e.key === ' ' || e.key === 'Enter') && focusAction(e)) return;
     if (document.querySelector('.dialog-backdrop')) return;
     const list = combos(e);
 
@@ -79,6 +80,14 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
       const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
       if (app.state.selection.size) nudge(app, dx * step, dy * step);
       else app.setCam({ ...app.cam, x: app.cam.x - dx * step * 40, y: app.cam.y - dy * step * 40 });
+      return;
+    }
+    if (e.code.startsWith('Arrow') && e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
+      const dy = e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0;
+      if (app.state.selection.size) resizeSelection(app, dx * step, dy * step);
       return;
     }
     for (const c of list) {

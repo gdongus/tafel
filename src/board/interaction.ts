@@ -3,6 +3,7 @@ import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
 import { anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam, type SnapResult } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
+import { focusAction } from '../ui/dom';
 
 /** Abstand zum Rand (Bildschirm-px), ab dem ein Linienende genau dort statt an der Seitenmitte andockt. */
 const EDGE_TOL = 12;
@@ -65,7 +66,7 @@ export class Interaction {
     el.addEventListener('dblclick', e => this.dblclick(e));
     el.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('keydown', e => {
-      if (e.code === 'Space' && !this.isTyping(e)) {
+      if (e.code === 'Space' && !this.isTyping(e) && !focusAction(e)) {
         if (!this.space) {
           this.space = true;
           this.updateCursor();

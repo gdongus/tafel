@@ -229,6 +229,8 @@ export function openDeleteBoard(ctx: Ctx): void {
 interface Result {
   label: string;
   sub?: string;
+  /** Screenreader-Name der Zeile (z. B. „Notiz: …“), wenn die sichtbare Zeile keinen Typ trägt. */
+  sr?: string;
   icon: string;
   kbd?: string;
   run: () => void;
@@ -248,14 +250,18 @@ const norm = (s: string) => s.toLocaleLowerCase('de-DE').normalize('NFD').replac
 export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
   const { app } = ctx;
   const el = html(`<div class="palette" role="dialog" aria-label="Befehle und Suche">
-    <div class="search">${icon('search')}<input type="text" spellcheck="false" autocomplete="off" aria-label="Suchen"
+    <div class="search">${icon('search')}<input type="text" spellcheck="false" autocomplete="off" aria-label="Suchen" aria-controls="palette-results"
       placeholder="${mode === 'find' ? 'Text auf dem Board suchen …' : 'Befehl oder Text suchen …'}"><kbd>esc</kbd></div>
-    <div class="results menu" role="listbox"></div></div>`);
+    <div class="results menu" role="listbox" id="palette-results"></div></div>`);
   const input = el.querySelector('input')!;
   const list = el.querySelector<HTMLElement>('.results')!;
   const close = openDialog(ctx.root, el);
   let results: Result[] = [];
   let active = 0;
+  const syncDesc = () => {
+    if (results.length) input.setAttribute('aria-activedescendant', `palette-opt-${active}`);
+    else input.removeAttribute('aria-activedescendant');
+  };
 
   const search = (q: string): Result[] => {
     const nq = norm(q.trim());
@@ -281,7 +287,7 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
         const label = (i > 20 ? '…' : '') + snippet;
         const kind = { note: 'Notiz', text: 'Text', shape: 'Form', frame: 'Frame', comment: 'Kommentar' }[o.type as string] ?? '';
         out.push({
-          label, sub: kind, icon: o.type === 'shape' ? 'shape' : o.type, score: 2,
+          label, sub: kind, sr: kind ? `${kind}: ${label}` : undefined, icon: o.type === 'shape' ? 'shape' : o.type, score: 2,
           run: () => {
             app.state.select([o.id]);
             const b = objBounds(o, id => app.board.get(id));
@@ -298,19 +304,22 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
     list.innerHTML = '';
     if (!results.length) {
       list.append(html(`<div class="empty">${input.value ? 'Nichts gefunden' : 'Noch kein Text auf dem Board'}</div>`));
+      syncDesc();
       return;
     }
     results.forEach((r, i) => {
-      const b = html<HTMLButtonElement>(`<button type="button" class="menu-item${i === active ? ' active' : ''}" role="option" aria-selected="${i === active}">
+      const b = html<HTMLButtonElement>(`<button type="button" id="palette-opt-${i}" class="menu-item${i === active ? ' active' : ''}" role="option" aria-selected="${i === active}"${r.sr ? ` aria-label="${esc(r.sr)}"` : ''}>
         ${icon(r.icon, 'sm')}<span class="grow">${esc(r.label)}</span>${r.kbd ? `<kbd>${esc(keys(r.kbd))}</kbd>` : r.sub ? `<span class="sub">${esc(r.sub)}</span>` : ''}</button>`);
       b.onpointermove = () => {
         if (active === i) return;
         active = i;
         list.querySelectorAll('.menu-item').forEach((x, j) => x.classList.toggle('active', j === i));
+        syncDesc();
       };
       b.onclick = () => pick(i);
       list.append(b);
     });
+    syncDesc();
   };
   const pick = (i: number) => {
     const r = results[i];
@@ -330,6 +339,7 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
       e.preventDefault();
       active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % Math.max(1, results.length);
       list.querySelectorAll('.menu-item').forEach((x, j) => x.classList.toggle('active', j === active));
+      syncDesc();
       list.querySelector('.menu-item.active')?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -423,6 +433,7 @@ export function openShortcuts(ctx: Ctx): void {
     ['Verschieben der Ansicht', `${isMacLabel('Leertaste')} + Ziehen`],
     ['Zoomen', `${keys('Mod')} + Scrollen`],
     ['Objekte schieben', 'Pfeiltasten (⇧ = 10×)'],
+    ['Größe der Auswahl ändern', `${keys('Alt')} + Pfeiltasten (⇧ = 10×)`],
     ['Kopie ziehen', `${keys('Alt')} + Ziehen`],
     ['Ohne Einrasten ziehen', `${keys('Mod')} + Ziehen`],
     ['Seitenverhältnis halten', `${keys('Shift')} + Griff`],

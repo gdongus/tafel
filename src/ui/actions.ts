@@ -133,6 +133,17 @@ export function registerActions(ctx: Ctx): void {
   };
   add({ id: 'tool.rect', label: 'Rechteck', group: 'Werkzeuge', kbd: 'R', icon: 'rect', run: shapeTool('rect') });
   add({ id: 'tool.ellipse', label: 'Ellipse', group: 'Werkzeuge', kbd: 'O', icon: 'ellipse', run: shapeTool('ellipse') });
+  // Kein eigenes Kürzel: N bleibt das Werkzeug (tool.note) und wird nicht verändert.
+  add({
+    id: 'insert.note', label: 'Notiz einfügen', group: 'Einfügen', icon: 'note',
+    run: () => {
+      const c = app.viewCenter();
+      const id = app.board.create(cmd.defaults(app, 'note', c.x - cmd.NOTE_SIZE / 2, c.y - cmd.NOTE_SIZE / 2, app.me.name));
+      app.board.undo.stopCapturing();
+      app.state.select([id]);
+      app.startEdit(id, true);
+    },
+  });
   add({
     id: 'insert.image', label: 'Bild einfügen …', group: 'Einfügen', kbd: 'Shift+Mod+U', icon: 'image',
     run: async () => {

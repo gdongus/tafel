@@ -123,6 +123,31 @@ async function main(): Promise<void> {
   app.onPointer = w => collab.setCursor(w);
   boardEl.addEventListener('pointerleave', () => collab.setCursor(null));
   app.state.on('selection', () => collab.setSelection([...app.state.selection]));
+  // Auswahländerungen für Screenreader melden (gedrosselt; bei leerer Auswahl nichts).
+  const live = document.createElement('div');
+  live.className = 'sr-only';
+  live.setAttribute('aria-live', 'polite');
+  root.append(live);
+  let liveTimer = 0;
+  app.state.on('selection', () => {
+    if (liveTimer) return;
+    liveTimer = window.setTimeout(() => {
+      liveTimer = 0;
+      const sel = app.selected();
+      if (!sel.length) {
+        live.textContent = '';
+        return;
+      }
+      if (sel.length > 1) {
+        live.textContent = `${sel.length} Objekte ausgewählt`;
+        return;
+      }
+      const o = sel[0];
+      const kind = { note: 'Notiz', text: 'Text', shape: 'Form', frame: 'Frame', comment: 'Kommentar', line: 'Linie', pen: 'Stift', image: 'Bild', stamp: 'Sticker' }[o.type];
+      const text = (o.type === 'frame' ? o.title : o.type === 'comment' ? o.entries.map(e => e.text).join(' ') : 'text' in o ? o.text : '').replace(/\s+/g, ' ').trim();
+      live.textContent = text ? `${kind} ausgewählt: ${text.slice(0, 80)}` : `${kind} ausgewählt`;
+    }, 250);
+  });
   let vpTimer = 0;
   app.onCam(() => {
     if (vpTimer) return;

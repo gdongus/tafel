@@ -78,9 +78,12 @@ let current: { el: HTMLElement; anchor?: HTMLElement; onClose?: () => void } | n
 export function closePopover(): void {
   if (!current) return;
   const c = current;
+  const inside = !!document.activeElement && c.el.contains(document.activeElement);
   current = null;
   c.anchor?.setAttribute('aria-expanded', 'false');
   c.el.remove();
+  // Fokus zurück zum Auslöser, wenn er im Popover lag (Dialoge merken ihn sich dann als Rückgabeziel).
+  if (c.anchor?.isConnected && (inside || document.activeElement === document.body)) c.anchor.focus();
   c.onClose?.();
 }
 
@@ -134,25 +137,86 @@ document.addEventListener('keydown', e => {
   }
 }, true);
 
+// ---------- Tastaturfokus an Bedienelementen ----------
+
+const ACTIONABLE = 'button,a[href],[role=button],[role=menuitem],summary,input[type=checkbox],input[type=radio]';
+let pointerFocus: HTMLElement | null = null;
+let downEl: HTMLElement | null = null;
+document.addEventListener(
+  'pointerdown',
+  e => {
+    downEl = ((e.target as HTMLElement).closest?.(ACTIONABLE) as HTMLElement | null) ?? null;
+    pointerFocus = downEl;
+  },
+  true,
+);
+document.addEventListener('pointerup', () => {
+  downEl = null;
+}, true);
+document.addEventListener('focusin', e => {
+  const t = e.target as HTMLElement;
+  if (downEl && t === downEl) pointerFocus = t;
+  else if (pointerFocus === t) pointerFocus = null;
+});
+
+/** Leertaste/Enter gehören einem per Tastatur fokussierten Bedienelement – nicht nach einem Zeigerklick darauf. */
+export function focusAction(e: Event): boolean {
+  const t = e.target as HTMLElement | null;
+  return !!t?.matches?.(':focus-visible') && t.matches(ACTIONABLE) && document.activeElement !== pointerFocus;
+}
+
 // ---------- Dialoge ----------
 
 export function openDialog(root: HTMLElement, content: HTMLElement, onClose?: () => void): () => void {
+  const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (content.getAttribute('role') === 'dialog') content.setAttribute('aria-modal', 'true');
+  content.tabIndex = -1;
   const back = html('<div class="dialog-backdrop"></div>');
   back.appendChild(content);
   root.appendChild(back);
+  const focusables = () =>
+    [...content.querySelectorAll<HTMLElement>('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])')].filter(
+      el => !(el as HTMLButtonElement).disabled && el.tabIndex >= 0 && el.getClientRects().length > 0,
+    );
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     back.remove();
     removeEventListener('keydown', onKey, true);
     onClose?.();
+    if (prev && prev !== document.body && document.contains(prev)) prev.focus();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
       e.preventDefault();
       close();
+    } else if (e.key === 'Tab') {
+      const list = focusables();
+      if (!list.length) {
+        e.preventDefault();
+        content.focus();
+        return;
+      }
+      const first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!content.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     }
   };
   addEventListener('keydown', onKey, true);
+  // Aufrufer, die selbst fokussieren (z. B. die Palette), behalten ihren Fokus.
+  queueMicrotask(() => {
+    if (!closed && back.isConnected && !content.contains(document.activeElement)) (focusables()[0] ?? content).focus();
+  });
   back.addEventListener('pointerdown', e => {
     if (e.target === back) close();
   });
