@@ -46,8 +46,15 @@ test.describe('Export_When_saving_the_board', () => {
     const html = readFileSync(path, 'utf8');
     expect(html).toContain('id="tafel-state"');
     // Lizenzhinweise der Bibliotheken reisen mit (MIT/BSD/ISC verlangen sie in jeder Kopie)
+    expect(html.indexOf('<!--LICENSES')).toBeGreaterThanOrEqual(0);
     expect(html.indexOf('<!--LICENSES')).toBeLessThan(100);
     expect(html).toContain('pixi.js');
+    // als kompakter Block: jeder Lizenztext nur einmal, damit die Datei nicht wächst
+    const block = html.slice(html.indexOf('<!--LICENSES'), html.indexOf('-->', html.indexOf('<!--LICENSES')));
+    expect(block.length).toBeLessThan(11000);
+    // auch die in simple-peer fertig eingebündelten Bibliotheken, und jede mit Lizenztext
+    for (const name of ['simple-peer', 'buffer', 'readable-stream', 'events (Browserify)', 'err-code']) expect(block).toContain(name);
+    expect(block).not.toContain('Lizenz: ');
     // Datei in einem frischen Browser öffnen: das Board ist enthalten
     const ctx = await browser.newContext();
     const p2 = await ctx.newPage();

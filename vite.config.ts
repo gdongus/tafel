@@ -1,5 +1,4 @@
-import { execSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -20,23 +19,86 @@ function themeBlock(): Plugin {
  * Sie stehen als Kommentar am Anfang der index.html und reisen so auch in exportierte Boards mit;
  * das Menü „Lizenzen“ zeigt sie an.
  */
+/**
+ * Pakete, die als fertig gebündelte Datei eingebunden werden: ihre Abhängigkeiten stecken darin,
+ * tauchen aber nicht als eigene Module auf. simple-peer bringt zusätzlich die Browserify-Ersatzmodule
+ * für events und process mit, die nicht installiert sind.
+ */
+const PREBUILT: Record<string, Array<{ name: string; license: string; notice: string }>> = {
+  'simple-peer': [
+    { name: 'events (Browserify)', license: 'MIT', notice: 'Copyright Joyent, Inc. and other Node contributors.' },
+    { name: 'process (Browserify)', license: 'MIT', notice: 'Copyright (c) 2013 Roman Shtylman <shtylman@gmail.com>' },
+  ],
+};
+
+/** Paketordner samt aller Laufzeit-Abhängigkeiten (pnpm legt sie neben das Paket). */
+function withDependencies(dir: string, seen: Set<string>): void {
+  const real = realpathSync(dir);
+  if (seen.has(real)) return;
+  seen.add(real);
+  const pkg = JSON.parse(readFileSync(join(real, 'package.json'), 'utf8')) as { name: string; dependencies?: Record<string, string> };
+  const base = join(real, ...pkg.name.split('/').map(() => '..'));
+  for (const dep of Object.keys(pkg.dependencies ?? {})) withDependencies(join(base, dep), seen);
+}
+
 function licenseNotice(): Plugin {
+  const dirs = new Set<string>();
   return {
     name: 'tafel-licenses',
     apply: 'build',
+    // Nur Pakete, deren Code tatsächlich im Bundle landet.
+    renderChunk(_code, chunk) {
+      for (const [id, m] of Object.entries(chunk.modules)) {
+        const hit = m.renderedLength > 0 && /^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(id.replace(/\\/g, '/'));
+        if (hit) dirs.add(hit[1]);
+      }
+      return null;
+    },
     transformIndexHtml: {
       order: 'post',
       handler: html => {
-        const list = JSON.parse(execSync('pnpm licenses list --prod --json', { encoding: 'utf8' })) as Record<string, Array<{ name: string; versions: string[]; paths: string[]; license: string }>>;
-        const pkgs = Object.values(list).flat().filter(p => !p.name.startsWith('@types/')).sort((a, b) => a.name.localeCompare(b.name));
-        const parts = pkgs.map(p => {
-          const dir = p.paths[0];
-          const file = existsSync(dir) ? readdirSync(dir).find(f => /^(licen[cs]e|copying)(\.|$)/i.test(f)) : undefined;
-          const text = file ? readFileSync(join(dir, file), 'utf8').trim() : `Lizenz: ${p.license} (siehe Paketangaben)`;
-          return `${p.name} ${p.versions.join(', ')} (${p.license})\n\n${text}`;
-        });
+        // Gleiche Lizenztexte nur einmal: Copyright-Zeilen sammeln, Lizenztext je Gruppe einmal ausgeben.
+        const groups = new Map<string, { names: string[]; copyrights: Set<string>; text: string }>();
+        const all = new Set<string>();
+        const extras: Array<{ name: string; license: string; notice: string }> = [];
+        for (const dir of dirs) {
+          const name = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string }).name;
+          if (PREBUILT[name]) {
+            withDependencies(dir, all);
+            extras.push(...PREBUILT[name]);
+          } else all.add(realpathSync(dir));
+        }
+        for (const dir of all) {
+          const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string; author?: string | { name: string } };
+          const file = readdirSync(dir).find(f => /^(licen[cs]e|copying)(\.|$)/i.test(f));
+          if (!file) {
+            // Ohne Lizenzdatei: Hinweis aus der package.json, Lizenztext wie bei den anderen Paketen derselben Lizenz.
+            const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
+            extras.push({ name: `${pkg.name} ${pkg.version}`, license: pkg.license ?? '?', notice: `Copyright (c) ${author ?? pkg.name}` });
+            continue;
+          }
+          const raw = file ? readFileSync(join(dir, file), 'utf8').replace(/\r\n/g, '\n') : '';
+          // Lizenztext ab "Permission …" (MIT, ISC) bzw. "Redistribution …" (BSD); davor steht der Copyright-Hinweis.
+          const start = raw.search(/^(Permission is hereby|Permission to use|Redistribution and use)/m);
+          const text = start < 0 ? `Lizenz: ${pkg.license ?? '?'}` : raw.slice(start).trim();
+          const notice = (start < 0 ? raw : raw.slice(0, start)).split('\n').map(l => l.trim())
+            .filter(l => l && !/^\(?(the )?(mit|isc|bsd)\b[^a-z]*licen[cs]e\)?(\s*\(\w+\))?$/i.test(l)).join(' ');
+          const key = (pkg.license ?? '?') + '|' + text.replace(/\s+/g, ' ');
+          const g = groups.get(key) ?? { names: [], copyrights: new Set<string>(), text };
+          g.names.push(`${pkg.name} ${pkg.version}`);
+          if (notice) g.copyrights.add(notice);
+          groups.set(key, g);
+        }
+        for (const e of extras) {
+          const g = [...groups.entries()].filter(([k]) => k.startsWith(e.license + '|')).sort((a, b) => b[1].names.length - a[1].names.length)[0]?.[1];
+          if (!g) throw new Error(`Kein ${e.license}-Lizenztext für ${e.name}`);
+          g.names.push(e.name);
+          g.copyrights.add(e.notice);
+        }
+        const parts = [...groups.entries()].map(([key, g]) =>
+          [`${key.split('|')[0]}: ${g.names.sort().join(', ')}`, ...[...g.copyrights].sort(), '', g.text].join('\n'));
         // "--" darf in einem HTML-Kommentar nicht vorkommen.
-        const body = ['tafel – Drittanbieter-Lizenzen', ...parts].join('\n\n' + '='.repeat(60) + '\n\n').replace(/--/g, '- -');
+        const body = ['tafel – Lizenzen der eingebundenen Bibliotheken', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
         return html.replace(/^<!DOCTYPE html>/i, m => `${m}\n<!--LICENSES\n${body}\n-->`);
       },
     },

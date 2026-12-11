@@ -10,7 +10,17 @@ import { buildPdf, type PdfPage } from './pdf';
 let originalHtml = '';
 
 export function captureOriginalHtml(): void {
-  originalHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  originalHtml = serializeDocument();
+}
+
+/** Ganzes Dokument samt Kommentaren vor <html> (dort stehen die Lizenzhinweise). */
+function serializeDocument(): string {
+  let out = '<!DOCTYPE html>\n';
+  for (const n of document.childNodes) {
+    if (n.nodeType === Node.COMMENT_NODE) out += `<!--${n.nodeValue ?? ''}-->\n`;
+    else if (n === document.documentElement) out += document.documentElement.outerHTML;
+  }
+  return out;
 }
 
 export function download(data: Blob, filename: string): void {
@@ -63,7 +73,7 @@ export function buildHtmlExport(app: App, session: Session | null): string {
   const embedded: Embedded = { v: 1, name: boardName(app), update: toBase64(Y.encodeStateAsUpdate(app.board.doc)), ...(session ? { session } : {}) };
   const json = JSON.stringify(embedded).replace(/</g, '\\u003c');
   const tag = `<script type="application/json" id="${EMBED_ID}">${json}</script>`;
-  let html = originalHtml || '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  let html = originalHtml || serializeDocument();
   // Vom Ende her suchen: Tag und </body> kommen als Text auch im eingebetteten Programmcode vor.
   const open = `<script type="application/json" id="${EMBED_ID}">`;
   const at = html.lastIndexOf(open);

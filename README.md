@@ -48,4 +48,4 @@ pnpm test
 
 ## Lizenzen von Drittbibliotheken
 
-Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Lizenztexte stehen beim Bauen als Kommentar am Anfang von `dist/index.html`, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Schriften sind Systemschriften, die Symbole sind eigene Zeichnungen.
+Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Copyright-Hinweise und Lizenztexte stehen beim Bauen als kompakter Block (jeder Lizenztext nur einmal, rund 10 kB) als Kommentar am Anfang von `dist/index.html`, einschließlich der Bibliotheken, die `simple-peer` fertig eingebündelt mitbringt, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Schriften sind Systemschriften, die Symbole sind eigene Zeichnungen.
