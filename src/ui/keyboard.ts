@@ -146,6 +146,6 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
     const w = screenToWorld(app.cam, e.clientX - r.left, e.clientY - r.top);
     const images = files.filter(f => f.type.startsWith('image/'));
     if (images.length) void insertImages(app, images, w);
-    for (const f of files) if (/\.(html?|json)$/i.test(f.name)) void importFile(app, f);
+    for (const f of files) if (/\.(html?|json)$/i.test(f.name)) void importFile(ctx, f);
   });
 }

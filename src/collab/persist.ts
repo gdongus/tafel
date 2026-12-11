@@ -14,10 +14,10 @@ export function persist(doc: Y.Doc, s: Session): { ready: Promise<void>; destroy
   }
 }
 
-/** In einer exportierten HTML-Datei eingebetteter Board-Stand. */
+/** In einer exportierten HTML-Datei eingebetteter Board-Stand. Der Schlüssel fehlt in Kopien ohne Live-Zugang. */
 export interface Embedded {
   v: 1;
-  session?: Session;
+  session?: { boardId: string; key?: string };
   name?: string;
   update: string;
 }

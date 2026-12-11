@@ -322,6 +322,29 @@ export function openSharedBoard(ctx: Ctx): void {
   };
 }
 
+/** Rückfrage beim Öffnen einer Datei aus einem anderen Board. Escape oder Klick daneben bricht ab. */
+export function openForeignBoard(ctx: Ctx): Promise<'own' | 'insert' | null> {
+  return new Promise(resolve => {
+    const shared = ctx.collab.live && ctx.collab.peers().length > 0;
+    const el = html(`<div class="dialog privacy" role="dialog" aria-label="Datei öffnen"><header><h2>Datei öffnen</h2>
+    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
+    <p>Die Datei enthält ein anderes Board.</p>
+    ${shared ? '<p>Der Inhalt wird auch an die verbundenen Personen übertragen.</p>' : ''}
+    <div class="actions"><button type="button" class="btn-secondary" data-insert>In dieses Board einfügen</button><button type="button" class="btn-primary" data-own>Als eigenes Board öffnen</button></div>
+    </div></div>`);
+    const close = openDialog(ctx.root, el, () => resolve(null));
+    const pick = (v: 'own' | 'insert') => {
+      resolve(v);
+      close();
+    };
+    el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
+    el.querySelector<HTMLButtonElement>('[data-insert]')!.onclick = () => pick('insert');
+    const own = el.querySelector<HTMLButtonElement>('[data-own]')!;
+    own.onclick = () => pick('own');
+    own.focus();
+  });
+}
+
 // ---------- Tastenkürzel ----------
 
 /** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar in den <head> gesetzt). */
@@ -517,13 +540,14 @@ export function openExport(ctx: Ctx): void {
   const { app } = ctx;
   const hasSel = app.state.selection.size > 0;
   const frames = app.board.all().filter(o => o.type === 'frame').length;
-  let format = 'png', scope = hasSel ? 'selection' : 'all', scale = '2', transparent = false;
+  let format = 'png', scope = hasSel ? 'selection' : 'all', scale = '2', transparent = false, liveAccess = false;
   const el = html(`<div class="dialog export" role="dialog" aria-label="Exportieren"><header><h2>Exportieren</h2>
     <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header>
     <div class="body form"><div class="f-row"><label>Format</label><div data-format></div></div>
     <div class="f-row"><label>Bereich</label><div data-scope></div></div>
     <div class="f-row" data-scale-row><label>Auflösung</label><div data-scale></div></div>
     <label class="check" data-transparent-row><input type="checkbox"> Transparenter Hintergrund</label>
+    <label class="check" data-live-row><input type="checkbox"> Live-Zugang mitgeben (Empfänger können mitarbeiten)</label>
     <p class="small" data-note></p>
     <div class="actions"><button type="button" class="btn-ghost" data-cancel>Abbrechen</button><button type="button" class="btn-primary" data-go>${icon('download', 'sm')}Exportieren</button></div></div></div>`);
   const note = el.querySelector<HTMLElement>('[data-note]')!;
@@ -544,6 +568,7 @@ export function openExport(ctx: Ctx): void {
     const image = format === 'png' || format === 'jpeg';
     el.querySelector<HTMLElement>('[data-scale-row]')!.hidden = !image;
     el.querySelector<HTMLElement>('[data-transparent-row]')!.hidden = format !== 'png';
+    el.querySelector<HTMLElement>('[data-live-row]')!.hidden = format !== 'html';
     note.textContent = format === 'html'
       ? 'Eine einzelne HTML-Datei: tafel samt Board. Öffnen genügt – auch ohne Internet.'
       : format === 'pdf' ? 'PDF in A4, Hoch- oder Querformat passend zum Inhalt.' : '';
@@ -554,6 +579,7 @@ export function openExport(ctx: Ctx): void {
   }));
   el.querySelector('[data-scale]')!.append(seg([['1', '1×'], ['2', '2×'], ['3', '3×']], scale, v => (scale = v)));
   el.querySelector<HTMLInputElement>('[data-transparent-row] input')!.onchange = e => (transparent = (e.target as HTMLInputElement).checked);
+  el.querySelector<HTMLInputElement>('[data-live-row] input')!.onchange = e => (liveAccess = (e.target as HTMLInputElement).checked);
   sync();
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
@@ -570,8 +596,8 @@ export function openExport(ctx: Ctx): void {
       else if (format === 'pdf') {
         const n = await exportPdf(app, scope as 'all' | 'selection' | 'frames');
         toast(`PDF mit ${n} ${n === 1 ? 'Seite' : 'Seiten'} erstellt`);
-      } else if (format === 'html') exportHtml(app, ctx.session);
-      else exportJson(app);
+      } else if (format === 'html') exportHtml(app, ctx.session, liveAccess);
+      else exportJson(app, ctx.session.boardId);
       close();
     } catch (e) {
       toast(`Export fehlgeschlagen: ${(e as Error).message}`);

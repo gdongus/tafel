@@ -3,8 +3,10 @@ import type { App } from '../app';
 import { EMBED_ID, fromBase64, toBase64, type Embedded } from '../collab/persist';
 import type { Session } from '../collab/session';
 import { objBounds, union } from '../model/geom';
+import type { Board } from '../model/board';
 import type { Frame, NewObj, Obj, Rect } from '../model/types';
 import { buildPdf, type PdfPage } from './pdf';
+import { validateObjects, validateUpdate } from './validate';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
 let originalHtml = '';
@@ -51,10 +53,11 @@ function boardName(app: App): string {
 
 // ---------- JSON ----------
 
-export function exportJson(app: App): void {
+export function exportJson(app: App, boardId?: string): void {
   const data = {
     format: 'tafel',
     version: 1,
+    ...(boardId ? { boardId } : {}),
     name: boardName(app),
     exported: new Date().toISOString(),
     objects: app.board.all(),
@@ -63,21 +66,49 @@ export function exportJson(app: App): void {
   download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${safeName(boardName(app))}.tafel.json`);
 }
 
-/** Importiert eine tafel-JSON-Datei: der Stand wird verlustfrei zusammengeführt. */
-export function importJson(app: App, text: string): number {
-  const data = JSON.parse(text) as { format?: string; state?: string; objects?: Obj[]; name?: string };
+/** Gelesene Board-Daten einer Datei (Stand als Base64-Update und/oder Objektliste). */
+export interface ImportData {
+  boardId?: string;
+  name?: string;
+  state?: string;
+  objects?: Obj[];
+}
+
+/** Liest den Kopf einer tafel-JSON-Datei. Die Inhalte prüft `validateImport` danach getrennt. */
+export function parseJsonFile(text: string): ImportData {
+  const data = JSON.parse(text) as ImportData & { format?: string };
   if (data.format !== 'tafel') throw new Error('Keine tafel-Datei');
-  const before = app.board.size;
-  if (data.state) Y.applyUpdate(app.board.doc, fromBase64(data.state), 'import');
-  else if (data.objects) app.board.transact(() => data.objects!.forEach(o => app.board.create({ ...o, id: undefined } as unknown as NewObj)));
-  if (!app.board.getMeta('name') && data.name) app.board.setMeta('name', data.name);
-  return app.board.size - before;
+  return data;
+}
+
+/** Prüft Board-Daten einer Datei, bevor ein Board verändert wird. */
+export function validateImport(data: ImportData, size?: number): void {
+  if (data.state) validateUpdate(fromBase64(data.state), size);
+  else if (data.objects) validateObjects(data.objects, size);
+  else throw new Error('Keine Board-Daten');
+}
+
+/**
+ * Wendet geprüfte Board-Daten auf ein Board an (aktives Board beim Zusammenführen,
+ * wegwerfbares Board beim „Als eigenes Board öffnen“).
+ */
+export function applyImported(board: Board, data: ImportData): void {
+  if (data.state) Y.applyUpdate(board.doc, fromBase64(data.state), 'import');
+  else if (data.objects) board.transact(() => data.objects!.forEach(o => board.create({ ...o, id: undefined } as unknown as NewObj)));
+  if (!board.getMeta('name') && data.name) board.setMeta('name', data.name);
 }
 
 // ---------- HTML mit Board-Stand ----------
 
-export function buildHtmlExport(app: App, session: Session | null): string {
-  const embedded: Embedded = { v: 1, name: boardName(app), update: toBase64(Y.encodeStateAsUpdate(app.board.doc)), ...(session ? { session } : {}) };
+/**
+ * Baut die HTML-Datei mit Board-Stand. Ohne `withKey` bleibt der Live-Zugang draußen:
+ * eingebettet wird nur die Board-Id, damit dieselbe Datei erkannt werden kann.
+ */
+export function buildHtmlExport(app: App, session: Session | null, withKey = false): string {
+  const embedded: Embedded = {
+    v: 1, name: boardName(app), update: toBase64(Y.encodeStateAsUpdate(app.board.doc)),
+    ...(session ? { session: withKey ? session : { boardId: session.boardId } } : {}),
+  };
   const json = JSON.stringify(embedded).replace(/</g, '\\u003c');
   const tag = `<script type="application/json" id="${EMBED_ID}">${json}</script>`;
   let html = originalHtml || serializeDocument();
@@ -94,8 +125,8 @@ export function buildHtmlExport(app: App, session: Session | null): string {
   return html;
 }
 
-export function exportHtml(app: App, session: Session | null): void {
-  download(new Blob([buildHtmlExport(app, session)], { type: 'text/html' }), `${safeName(boardName(app))}.html`);
+export function exportHtml(app: App, session: Session | null, withKey = false): void {
+  download(new Blob([buildHtmlExport(app, session, withKey)], { type: 'text/html' }), `${safeName(boardName(app))}.html`);
 }
 
 // ---------- Bilder und PDF ----------

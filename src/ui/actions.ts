@@ -1,14 +1,15 @@
+import { IndexeddbPersistence } from 'y-indexeddb';
 import * as cmd from '../commands';
-import { exportHtml, importJson, insertImages, pickFiles } from '../io/files';
-import { formatHash, newSession } from '../collab/session';
-import { extractEmbedded, fromBase64 } from '../collab/persist';
+import { applyImported, exportHtml, insertImages, parseJsonFile, pickFiles, validateImport, type ImportData } from '../io/files';
+import { formatHash, FROM_FILE_KEY, newSession, resolveKey, validBoardId } from '../collab/session';
+import { extractEmbedded } from '../collab/persist';
 import * as Y from 'yjs';
+import { Board, newId } from '../model/board';
 import type { Tool } from '../state';
-import type { App } from '../app';
 import type { ShapeKind } from '../model/types';
 import { toast } from './dom';
 import type { Action, Ctx } from './ctx';
-import { openExport, openFramesPanel, openPalette, openShare, openShortcuts, openTimer, startPresentation } from './panels';
+import { openExport, openForeignBoard, openFramesPanel, openPalette, openShare, openShortcuts, openTimer, startPresentation } from './panels';
 import { setThemeMode, type ThemeMode } from './themeMode';
 
 const TOOLS: Array<[Tool, string, string, string]> = [
@@ -26,24 +27,90 @@ const TOOLS: Array<[Tool, string, string, string]> = [
   ['stamp', 'Sticker', 'K', 'stamp'],
 ];
 
-/** Öffnet eine Datei: Bilder werden eingefügt, tafel-Dateien (HTML/JSON) verlustfrei zusammengeführt. */
-export async function importFile(app: App, f: File): Promise<void> {
+/** Führt geprüfte Daten ins offene Board ein und zählt neue und geänderte Objekte. */
+function mergeInto(ctx: Ctx, data: ImportData): number {
+  const changed = new Set<string>();
+  const off = ctx.app.board.onChange(c => c.forEach(id => changed.add(id)));
+  try {
+    applyImported(ctx.app.board, data);
+  } finally {
+    off();
+  }
+  return changed.size;
+}
+
+function mergeToast(n: number): void {
+  toast(n > 0 ? `${n} Objekte zusammengeführt` : 'Board ist bereits auf diesem Stand');
+}
+
+/**
+ * Schreibt den Dateistand vor der Navigation in die Datenbank des Zielboards.
+ * Ohne verfügbaren Speicher (privates Fenster) fällt es ins offene Board zurück.
+ */
+async function openAsOwnBoard(ctx: Ctx, data: ImportData): Promise<void> {
+  const boardId = data.boardId ?? newId();
+  const key = resolveKey(boardId);
+  const tmpDoc = new Y.Doc();
+  applyImported(new Board(tmpDoc), data);
+  let saved = false;
+  try {
+    if (typeof indexedDB === 'undefined') throw new Error('x');
+    const persistence = new IndexeddbPersistence(`tafel-${boardId}`, tmpDoc);
+    await Promise.race([
+      persistence.whenSynced,
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('x')), 5000)),
+    ]);
+    // destroy() wartet, bis die Datenbank den eben geschriebenen Stand festgeschrieben hat.
+    await persistence.destroy();
+    saved = true;
+  } catch {
+    /* Rückfall unten */
+  }
+  tmpDoc.destroy();
+  if (!saved) {
+    const n = mergeInto(ctx, data);
+    toast(n > 0 ? `${n} Objekte eingefügt (kein Speicher)` : 'Board ist bereits auf diesem Stand');
+    ctx.app.fitAll();
+    return;
+  }
+  try {
+    sessionStorage.setItem(FROM_FILE_KEY, '1');
+  } catch {
+    /* privates Fenster: egal */
+  }
+  location.hash = formatHash({ boardId, key });
+}
+
+/**
+ * Öffnet eine Datei: Bilder werden eingefügt, tafel-Dateien (HTML/JSON) werden erst geprüft.
+ * Gleiches Board: zusammenführen. Fremdes Board: fragen, ob es ein eigenes Board wird.
+ */
+export async function importFile(ctx: Ctx, f: File): Promise<void> {
+  const { app } = ctx;
   if (f.type.startsWith('image/')) {
     await insertImages(app, [f], app.viewCenter());
     return;
   }
   try {
     const text = await f.text();
-    let n: number;
+    let data: ImportData;
     if (/\.html?$/i.test(f.name) || text.trimStart().startsWith('<')) {
-      const data = extractEmbedded(text);
-      if (!data) throw new Error('keine tafel-Datei');
-      const before = app.board.size;
-      Y.applyUpdate(app.board.doc, fromBase64(data.update), 'import');
-      n = app.board.size - before;
-    } else n = importJson(app, text);
-    toast(n > 0 ? `${n} Objekte zusammengeführt` : 'Board ist bereits auf diesem Stand');
-    app.fitAll();
+      const embedded = extractEmbedded(text);
+      if (!embedded) throw new Error('keine tafel-Datei');
+      data = { boardId: embedded.session?.boardId, name: embedded.name, state: embedded.update };
+    } else data = parseJsonFile(text);
+    data.boardId = validBoardId(data.boardId);
+    validateImport(data, f.size);
+    if (data.boardId && data.boardId === ctx.session.boardId) {
+      mergeToast(mergeInto(ctx, data));
+      app.fitAll();
+      return;
+    }
+    const choice = await openForeignBoard(ctx);
+    if (choice === 'insert') {
+      mergeToast(mergeInto(ctx, data));
+      app.fitAll();
+    } else if (choice === 'own') await openAsOwnBoard(ctx, data);
   } catch (e) {
     toast(`Datei konnte nicht gelesen werden: ${(e as Error).message}`);
   }
@@ -174,7 +241,7 @@ export function registerActions(ctx: Ctx): void {
     id: 'file.open', label: 'Datei öffnen …', group: 'Board', kbd: 'Mod+O', icon: 'file',
     run: async () => {
       const [f] = await pickFiles('.json,.html,.htm,application/json,text/html,image/*', false);
-      if (f) await importFile(app, f);
+      if (f) await importFile(ctx, f);
     },
   });
 

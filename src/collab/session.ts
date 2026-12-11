@@ -18,16 +18,35 @@ export function parseHash(hash: string): Session | null {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
   const boardId = p.get('b');
   const key = p.get('k');
-  if (boardId && /^[a-z0-9-]{4,64}$/i.test(boardId) && key && key.length >= 8) return { boardId, key };
+  if (validBoardId(boardId) && key && key.length >= 8) return { boardId: boardId!, key };
   return null;
 }
 
 export function formatHash(s: Session): string {
+  if (!s.boardId || !s.key || s.key.length < 8) throw new Error('Kein Schlüssel');
   return `#b=${encodeURIComponent(s.boardId)}&k=${encodeURIComponent(s.key)}`;
 }
 
+/** Neuer Live-Schlüssel (z. B. für eine Datei ohne Schlüssel im selben Board). */
+export function newKey(): string {
+  return randomId(16);
+}
+
 export function newSession(): Session {
-  return { boardId: randomId(8), key: randomId(16) };
+  return { boardId: randomId(8), key: newKey() };
+}
+
+/** Merker in der Sitzung: Dieses Board wurde gerade aus einer Datei geöffnet (nie der Inhalt). */
+export const FROM_FILE_KEY = 'tafel.file';
+
+/** Gültige Board-Id aus einer Datei, sonst `undefined`. */
+export function validBoardId(id: unknown): string | undefined {
+  return typeof id === 'string' && /^[a-z0-9-]{4,64}$/i.test(id) ? id : undefined;
+}
+
+/** Bekannter Schlüssel dieses Boards aus „Zuletzt geöffnet“, sonst ein neuer. */
+export function resolveKey(boardId: string): string {
+  return recentBoards().find(r => r.boardId === boardId)?.key ?? newKey();
 }
 
 /** Raum-Code zum Weitergeben, wenn kein Link möglich ist (z. B. bei lokal geöffneter Datei). */

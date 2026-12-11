@@ -12,7 +12,7 @@ import { Renderer } from './board/renderer';
 import { Theme } from './board/theme';
 import { Collab, isLive, loadSignaling } from './collab/collab';
 import { applyEmbedded, persist, readEmbedded } from './collab/persist';
-import { formatHash, loadUser, newSession, parseHash, recentBoards, rememberBoard, type Session } from './collab/session';
+import { formatHash, FROM_FILE_KEY, loadUser, newSession, parseHash, recentBoards, rememberBoard, resolveKey, validBoardId, type Session } from './collab/session';
 import { Board } from './model/board';
 import { linePoints, viewRect } from './model/geom';
 import { registerActions } from './ui/actions';
@@ -39,7 +39,12 @@ async function main(): Promise<void> {
   const embedded = readEmbedded();
   let session: Session | null = parseHash(location.hash);
   const hashSession = session;
-  const fromFile = !session && embedded?.session ? embedded.session : null;
+  // Datei ohne Live-Schlüssel: bekannten Schlüssel dieses Boards übernehmen oder einen neuen erzeugen.
+  // Die Board-Id bleibt, damit dieselbe Datei später als gleiches Board erkannt wird.
+  const fileBoardId = !session ? validBoardId(embedded?.session?.boardId) : undefined;
+  const fromFile: Session | null = fileBoardId
+    ? { boardId: fileBoardId, key: (embedded!.session!.key?.length ?? 0) >= 8 ? embedded!.session!.key! : resolveKey(fileBoardId) }
+    : null;
   if (!session) session = fromFile ?? newSession();
   // Fremder Link auf ein hier unbekanntes Board? Vor rememberBoard() feststellen.
   const askShared = !!hashSession && !fromFile && !sigEmpty && !ephemeral && !isLive(session.boardId) && !recentBoards().some(r => r.boardId === session.boardId);
@@ -158,6 +163,14 @@ async function main(): Promise<void> {
   if (!ephemeral || sigEmpty) collab.connect();
   if (askShared) openSharedBoard(ctx);
   if (fromFile) toast('Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert');
+  try {
+    if (sessionStorage.getItem(FROM_FILE_KEY)) {
+      sessionStorage.removeItem(FROM_FILE_KEY);
+      toast('Board aus der Datei geöffnet');
+    }
+  } catch {
+    /* Merker ist freiwillig */
+  }
 
   // Zugriff für Tests und Leistungsmessungen
   (window as unknown as { tafel: unknown }).tafel = { app, board, renderer, collab, ctx, linePoints: (id: string) => { const l = board.get(id); return l?.type === 'line' ? linePoints(l, i => board.get(i)) : null; } };
