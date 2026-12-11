@@ -1,4 +1,4 @@
-import { IndexeddbPersistence } from 'y-indexeddb';
+import { fetchUpdates, IndexeddbPersistence } from 'y-indexeddb';
 import * as cmd from '../commands';
 import { applyImported, exportHtml, insertImages, parseJsonFile, pickFiles, validateImport, type ImportData } from '../io/files';
 import { formatHash, FROM_FILE_KEY, newSession, resolveKey, validBoardId } from '../collab/session';
@@ -45,35 +45,51 @@ function mergeToast(n: number): void {
   toast(n > 0 ? `${n} Objekte zusammengeführt` : 'Board ist bereits auf diesem Stand');
 }
 
-/**
- * Schreibt den Dateistand vor der Navigation in die Datenbank des Zielboards.
- * Ohne verfügbaren Speicher (privates Fenster) fällt es ins offene Board zurück.
- */
-async function openAsOwnBoard(ctx: Ctx, data: ImportData): Promise<void> {
+/** Erst nach dem Commit darf das aktuelle Board verlassen werden. */
+function appendImport(dest: IndexeddbPersistence, update: Uint8Array): Promise<void> {
+  return new Promise((resolve, reject) => {
+    // y-indexeddb stellt den Store innerhalb einer aktiven Schreibtransaktion bereit.
+    // Ein erfolgreiches add allein reicht nicht, die Transaktion kann noch abbrechen.
+    fetchUpdates(dest, store => {
+      const tx = store.transaction;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Speichern wurde abgebrochen'));
+      store.add(update);
+    }).catch(reject);
+  });
+}
+
+async function openAsOwnBoard(data: ImportData): Promise<void> {
   const boardId = data.boardId ?? newId();
   const key = resolveKey(boardId);
-  const tmpDoc = new Y.Doc();
-  applyImported(new Board(tmpDoc), data);
-  let saved = false;
+  const source = new Y.Doc();
+  // Beim Öffnen schreibt y-indexeddb automatisch den Dokumentstand. Den Import
+  // erst in der separaten, überwachten Transaktion hinzufügen.
+  const destination = new Y.Doc();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    if (typeof indexedDB === 'undefined') throw new Error('x');
-    const persistence = new IndexeddbPersistence(`tafel-${boardId}`, tmpDoc);
-    await Promise.race([
-      persistence.whenSynced,
-      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('x')), 5000)),
-    ]);
-    // destroy() wartet, bis die Datenbank den eben geschriebenen Stand festgeschrieben hat.
-    await persistence.destroy();
-    saved = true;
-  } catch {
-    /* Rückfall unten */
-  }
-  tmpDoc.destroy();
-  if (!saved) {
-    const n = mergeInto(ctx, data);
-    toast(n > 0 ? `${n} Objekte eingefügt (kein Speicher)` : 'Board ist bereits auf diesem Stand');
-    ctx.app.fitAll();
+    if (typeof indexedDB === 'undefined') throw new Error('IndexedDB nicht verfügbar');
+    applyImported(new Board(source), data);
+    const dest = new IndexeddbPersistence(`tafel-${boardId}`, destination);
+    try {
+      await Promise.race([
+        dest._db.then(() => dest.whenSynced),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Öffnen dauert zu lang')), 5000);
+        }),
+      ]);
+      await appendImport(dest, Y.encodeStateAsUpdate(source));
+    } finally {
+      clearTimeout(timeout);
+      // Bei blockiertem Öffnen darf das Schließen die Fehlermeldung nicht verzögern.
+      void dest.destroy().catch(() => {});
+    }
+  } catch (e) {
+    toast(`Eigenes Board konnte nicht geöffnet werden: ${(e as Error).message}. Das offene Board bleibt unverändert.`);
     return;
+  } finally {
+    source.destroy();
+    destination.destroy();
   }
   try {
     sessionStorage.setItem(FROM_FILE_KEY, '1');
@@ -112,7 +128,7 @@ export async function importFile(ctx: Ctx, f: File): Promise<void> {
     if (choice === 'insert') {
       mergeToast(mergeInto(ctx, data));
       app.fitAll();
-    } else if (choice === 'own') await openAsOwnBoard(ctx, data);
+    } else if (choice === 'own') await openAsOwnBoard(data);
   } catch (e) {
     toast(`Datei konnte nicht gelesen werden: ${(e as Error).message}`);
   }
