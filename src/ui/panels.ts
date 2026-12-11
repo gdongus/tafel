@@ -1,5 +1,5 @@
 import { loadSignaling, saveSignaling, DEFAULT_SIGNALING } from '../collab/collab';
-import { formatHash, parseRoomCode, PEER_COLORS, recentBoards, roomCode, saveUser } from '../collab/session';
+import { DELETED_KEY, forgetBoard, formatHash, newSession, parseRoomCode, PEER_COLORS, recentBoards, roomCode, saveUser } from '../collab/session';
 import { exportHtml, exportImage, exportJson, exportPdf } from '../io/files';
 import { defaults, NOTE_SIZE } from '../commands';
 import { objBounds, worldToScreen } from '../model/geom';
@@ -139,6 +139,12 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   }
   el.append(html('<div class="sep"></div>'));
   el.append(actionItem(ctx, 'file.open'), actionItem(ctx, 'file.save'), actionItem(ctx, 'file.export'));
+  const delBoard = item('Von diesem Gerät löschen …', 'trash', undefined, 'danger');
+  delBoard.onclick = () => {
+    closePopover();
+    openDeleteBoard(ctx);
+  };
+  el.append(delBoard);
   const templ = item('Vorlage einfügen', 'template');
   templ.onclick = () => {
     closePopover();
@@ -171,6 +177,51 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   };
   el.append(lic);
   openPopover(ctx.root, el, anchor, { side: 'bottom' });
+}
+
+// ---------- Von diesem Gerät löschen ----------
+
+/** Bestätigt und löscht das Board aus diesem Browser; danach öffnet ein neues leeres Board im selben Tab. */
+export function openDeleteBoard(ctx: Ctx): void {
+  const { session } = ctx;
+  const name = ctx.app.board.getMeta<string>('name') || 'Unbenanntes Board';
+  const el = html(`<div class="dialog privacy" role="dialog" aria-label="Board löschen"><header><h2>Board von diesem Gerät löschen?</h2>
+    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
+    <p>Löscht das Board „${esc(name)}“ mit Verlauf und Einstellungen aus diesem Browser. Exportierte Dateien und die Kopien anderer Personen bleiben erhalten.</p>
+    <div class="actions"><button type="button" class="btn-secondary" data-cancel>Abbrechen</button><button type="button" class="btn-primary" data-delete>Löschen</button></div>
+    </div></div>`);
+  const close = openDialog(ctx.root, el);
+  const cancel = el.querySelector<HTMLButtonElement>('[data-cancel]')!;
+  const del = el.querySelector<HTMLButtonElement>('[data-delete]')!;
+  el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
+  cancel.onclick = close;
+  cancel.focus();
+  del.onclick = async () => {
+    del.disabled = true;
+    cancel.disabled = true;
+    try {
+      if (ctx.collab.live) ctx.collab.setLive(false);
+      await ctx.deletePersisted();
+      try {
+        localStorage.removeItem(`tafel.live.${session.boardId}`);
+        localStorage.removeItem(`tafel.cam.${session.boardId}`);
+      } catch {
+        /* Einstellungen sind freiwillig */
+      }
+      forgetBoard(session.boardId);
+      try {
+        sessionStorage.setItem(DELETED_KEY, '1');
+      } catch {
+        /* Merker ist freiwillig */
+      }
+      close();
+      location.hash = formatHash(newSession());
+    } catch {
+      toast('Board konnte nicht gelöscht werden');
+      del.disabled = false;
+      cancel.disabled = false;
+    }
+  };
 }
 
 // ---------- Befehlspalette ----------
@@ -429,7 +480,7 @@ export function openShare(ctx: Ctx, anchor?: HTMLElement): void {
   const updatePeers = () => {
     const n = collab.peers().length;
     const st = collab.status();
-    peersLine.textContent = n > 0 ? `${n} ${n === 1 ? 'Person' : 'Personen'} verbunden` : !collab.live && !collab.manual.size ? 'Live aus – nur in diesem Browser' : st === 'connecting' ? 'Warte auf andere …' : 'Offline – Änderungen werden gespeichert und später abgeglichen';
+    peersLine.textContent = n > 0 ? `${n} ${n === 1 ? 'Person' : 'Personen'} verbunden` : !collab.live && !collab.manual.size ? 'Live aus – nur in diesem Browser' : st === 'unreachable' ? 'Vermittlung nicht erreichbar' : st === 'connecting' ? 'Warte auf andere …' : 'Offline – Änderungen werden gespeichert und später abgeglichen';
     liveBtn.textContent = collab.live ? 'Live beenden' : 'Live schalten';
     liveBtn.className = collab.live ? 'btn-ghost' : 'btn-secondary';
   };

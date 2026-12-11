@@ -1,0 +1,17 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Signaling_When_live_and_the_signaling_server_is_unreachable', () => {
+  test('then_the_chip_and_the_share_panel_show_the_error_after_ten_seconds', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('tafel.signaling', JSON.stringify(['ws://127.0.0.1:9']));
+      localStorage.setItem('tafel.live.sigunreach1', '1');
+    });
+    await page.goto('/#b=sigunreach1&k=secretkey999');
+    await page.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
+    // Das Teilen-Menü ist schon offen, wenn die Schwelle überschritten wird.
+    await page.locator('[data-share]').click();
+    await expect(page.locator('.peers-line')).toContainText('Warte auf andere', { timeout: 5_000 });
+    await expect(page.locator('[data-status] .txt')).toHaveText('Vermittlung nicht erreichbar', { timeout: 15_000 });
+    await expect(page.locator('.peers-line')).toContainText('Vermittlung nicht erreichbar');
+  });
+});

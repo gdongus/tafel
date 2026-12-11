@@ -424,17 +424,46 @@ function buildBottomLeft(ctx: Ctx): void {
   const sync = () => {
     const n = collab.peers().length;
     const st = collab.status();
-    const t = n > 0 ? `${n + 1} online` : collab.signalingConnected() ? 'Live bereit' : !collab.live ? 'Lokal' : st === 'offline' ? 'Offline' : 'Nur lokal';
-    if (t === last) return;
-    last = t;
+    const ps = ctx.persistState();
+    const t =
+      ps === 'session'
+        ? 'Nicht gespeichert'
+        : st === 'unreachable'
+          ? 'Vermittlung nicht erreichbar'
+          : n > 0
+            ? `${n + 1} online`
+            : collab.signalingConnected()
+              ? 'Live bereit'
+              : !collab.live
+                ? 'Lokal'
+                : st === 'offline'
+                  ? 'Offline'
+                  : 'Nur lokal';
+    const tip =
+      ps === 'session'
+        ? 'Änderungen werden in diesem Browser nicht gespeichert. Als Datei speichern, um sie zu behalten.'
+        : ps === 'loading'
+          ? 'Wird geladen …'
+          : n > 0
+            ? 'Live verbunden'
+            : 'Lokal gespeichert. Teilen, um gemeinsam zu arbeiten';
+    // Text und Tooltip gemeinsam vergleichen, damit ein reiner Tooltip-Wechsel
+    // (z. B. `loading` nach `saved`) trotz gleichem Text nachgezogen wird.
+    const key = `${t}|${tip}`;
+    if (key === last) return;
+    last = key;
     txt.textContent = t;
-    status.classList.toggle('on', n > 0 || collab.signalingConnected());
-    status.dataset.tip = n > 0 ? 'Live verbunden' : 'Lokal gespeichert. Teilen, um gemeinsam zu arbeiten';
+    status.classList.toggle('on', ps !== 'session' && st !== 'unreachable' && (n > 0 || collab.signalingConnected()));
+    status.dataset.tip = tip;
   };
   collab.onChange(sync);
+  ctx.onPersistChange(sync);
   setInterval(sync, 2000);
   sync();
-  status.onclick = () => openShare(ctx, status);
+  status.onclick = () => {
+    if (ctx.persistState() === 'session') ctx.run('file.save');
+    else openShare(ctx, status);
+  };
   const frames = el.querySelector<HTMLButtonElement>('[data-frames]')!;
   frames.onclick = () => openFramesPanel(ctx, frames);
   el.querySelector<HTMLButtonElement>('[data-help]')!.onclick = () => ctx.run('help.shortcuts');

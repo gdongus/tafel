@@ -17,7 +17,10 @@ export interface Peer {
   editing?: string | null;
 }
 
-export type Status = 'offline' | 'connecting' | 'connected';
+export type Status = 'offline' | 'connecting' | 'connected' | 'unreachable';
+
+/** Zeit ohne Peer- und ohne Signaling-Verbindung, ab der Live als `unreachable` gilt. */
+const SIGNALING_TIMEOUT_MS = 10_000;
 
 const SIGNALING_KEY = 'tafel.signaling';
 export const DEFAULT_SIGNALING = ['wss://y-webrtc-eu.fly.dev'];
@@ -63,6 +66,10 @@ export class Collab {
   private roomKey: PromiseLike<CryptoKey | null> | null = null;
   private connectGen = 0;
   private readonly listeners = new Set<() => void>();
+  /** Beginn der laufenden Zeit ohne Peer- und ohne Signaling-Verbindung. */
+  private noSignalSince: number | null = null;
+  /** Ob der Wechsel nach `unreachable` schon gemeldet wurde (für offene Ansichten). */
+  private unreachableShown = false;
   private cursorTimer = 0;
   private pendingCursor: { x: number; y: number } | null | undefined;
 
@@ -78,6 +85,7 @@ export class Collab {
 
   connect(): void {
     if (this.provider) return;
+    this.noSignalSince = Date.now();
     const gen = ++this.connectGen;
     const create = () => {
       if (this.provider || gen !== this.connectGen) return;
@@ -104,6 +112,7 @@ export class Collab {
 
   disconnect(): void {
     this.connectGen++;
+    this.noSignalSince = null;
     const p = this.provider;
     this.provider = null;
     if (p) {
@@ -162,10 +171,35 @@ export class Collab {
 
   status(): Status {
     const peers = this.peers().length;
-    if (peers > 0) return 'connected';
-    if (!this.live && !this.manual.size) return 'offline';
+    if (peers > 0) {
+      this.noSignalSince = null;
+      this.unreachableShown = false;
+      return 'connected';
+    }
+    if (!this.live && !this.manual.size) {
+      this.noSignalSince = null;
+      this.unreachableShown = false;
+      return 'offline';
+    }
     const signalingUp = this.provider?.signalingConns.some(c => c.connected) ?? false;
-    if (signalingUp || this.manual.size) return 'connecting';
+    if (signalingUp || this.manual.size) {
+      this.noSignalSince = null;
+      this.unreachableShown = false;
+      return 'connecting';
+    }
+    // Live ist an, aber weder Peer- noch Signaling-Verbindung: Ab 10 s gilt der
+    // Vermittlungsdienst als nicht erreichbar statt nur als wartend.
+    const now = Date.now();
+    if (this.noSignalSince === null) this.noSignalSince = now;
+    if (this.live && now - this.noSignalSince > SIGNALING_TIMEOUT_MS) {
+      // Einmal melden, damit auch schon offene Ansichten (Teilen-Menü) umschalten,
+      // ohne dass hier ein eigenes Polling nötig wird (der Chip pollt ohnehin).
+      if (!this.unreachableShown) {
+        this.unreachableShown = true;
+        this.emit();
+      }
+      return 'unreachable';
+    }
     return this.provider ? 'connecting' : 'offline';
   }
 

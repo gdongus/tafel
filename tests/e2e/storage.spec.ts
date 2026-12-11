@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test';
+import { byType, createNote, open } from './helpers';
+
+async function openWithBrokenStorage(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const fail = (req: Record<string, unknown>) => {
+      setTimeout(() => {
+        req.error = new DOMException('storage unavailable', 'InvalidStateError');
+        (req.onerror as ((e: unknown) => void) | null)?.({ target: req });
+      }, 0);
+      return req;
+    };
+    const fake = {
+      open: () => fail({ result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null }),
+      deleteDatabase: () => fail({ result: undefined, error: null, onsuccess: null, onerror: null, onupgradeneeded: null }),
+    };
+    Object.defineProperty(window, 'indexedDB', { value: fake, configurable: true });
+  });
+  await page.goto('/?sig=#b=brokenstore1&k=secretkey999');
+  await page.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
+}
+
+const ready = (page: Page) => page.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
+
+test.describe('Storage_When_the_browser_storage_is_unavailable', () => {
+  test('then_the_chip_shows_not_saved_and_the_toast_action_starts_a_download', async ({ page }) => {
+    await openWithBrokenStorage(page);
+    const chip = page.locator('[data-status]');
+    await expect(chip.locator('.txt')).toHaveText('Nicht gespeichert');
+    await expect(chip).toHaveAttribute(
+      'data-tip',
+      'Änderungen werden in diesem Browser nicht gespeichert. Als Datei speichern, um sie zu behalten.',
+    );
+    const toastEl = page.locator('.toast', { hasText: 'Speichern im Browser nicht möglich' });
+    await expect(toastEl).toBeVisible();
+    const download = page.waitForEvent('download');
+    await toastEl.locator('button', { hasText: 'Als Datei speichern' }).click();
+    await download;
+  });
+
+  test('then_clicking_the_chip_starts_a_download', async ({ page }) => {
+    await openWithBrokenStorage(page);
+    await expect(page.locator('[data-status] .txt')).toHaveText('Nicht gespeichert');
+    const download = page.waitForEvent('download');
+    await page.locator('[data-status]').click();
+    await download;
+  });
+});
+
+test.describe('Storage_When_deleting_this_board_from_the_device', () => {
+  test('then_the_board_is_gone_and_other_boards_stay', async ({ page }) => {
+    const otherHash = '#b=otherboard1&k=secretkey999';
+    await open(page, { local: false, hash: otherHash });
+    await createNote(page, 500, 400, 'Bleibt');
+    await page.waitForTimeout(600);
+
+    await open(page, { local: false, hash: '#b=deleteboard1&k=secretkey999' });
+    const oldUrl = page.url();
+    await createNote(page, 500, 400, 'Zu löschen');
+    await page.waitForTimeout(800);
+
+    await page.locator('.topleft [data-menu]').click();
+    await page.getByRole('menuitem', { name: 'Von diesem Gerät löschen …', exact: true }).click();
+    const dialog = page.locator('[aria-label="Board löschen"]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Board von diesem Gerät löschen?');
+    await expect(dialog).toContainText('Unbenanntes Board');
+    await expect(dialog).toContainText('Exportierte Dateien und die Kopien anderer Personen bleiben erhalten.');
+    await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Löschen' }).click();
+
+    await page.waitForURL(url => !url.toString().includes('deleteboard1'));
+    await ready(page);
+    await expect(page.locator('.toast', { hasText: 'Board gelöscht' })).toBeVisible();
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(0);
+    const recentIds = await page.evaluate(() =>
+      (JSON.parse(localStorage.getItem('tafel.recent') || '[]') as Array<{ boardId: string }>).map(r => r.boardId),
+    );
+    expect(recentIds).not.toContain('deleteboard1');
+
+    await page.goto(oldUrl);
+    await ready(page);
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(0);
+
+    await open(page, { local: false, hash: otherHash });
+    await expect.poll(async () => (await byType(page, 'note')).map(n => n.text)).toEqual(['Bleibt']);
+  });
+
+  test('then_cancelling_keeps_the_board', async ({ page }) => {
+    await open(page, { local: false, hash: '#b=canceldelete1&k=secretkey999' });
+    await createNote(page, 500, 400, 'Bleibt hier');
+    await page.locator('.topleft [data-menu]').click();
+    await page.getByRole('menuitem', { name: 'Von diesem Gerät löschen …', exact: true }).click();
+    const dialog = page.locator('[aria-label="Board löschen"]');
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await byType(page, 'note')).map(n => n.text)).toEqual(['Bleibt hier']);
+  });
+});

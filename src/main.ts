@@ -11,8 +11,8 @@ import { Interaction } from './board/interaction';
 import { Renderer } from './board/renderer';
 import { Theme } from './board/theme';
 import { Collab, isLive, loadSignaling } from './collab/collab';
-import { applyEmbedded, persist, readEmbedded } from './collab/persist';
-import { formatHash, FROM_FILE_KEY, loadUser, newSession, parseHash, recentBoards, rememberBoard, resolveKey, validBoardId, type Session } from './collab/session';
+import { applyEmbedded, deleteBoardDatabase, persist, readEmbedded } from './collab/persist';
+import { DELETED_KEY, formatHash, FROM_FILE_KEY, loadUser, newSession, parseHash, recentBoards, rememberBoard, resolveKey, validBoardId, type Session } from './collab/session';
 import { Board } from './model/board';
 import { linePoints, viewRect } from './model/geom';
 import { registerActions } from './ui/actions';
@@ -88,6 +88,13 @@ async function main(): Promise<void> {
       const a = ctx.actions.get(id);
       if (a && (!a.enabled || a.enabled())) a.run();
     },
+    // Ohne Persistenz (`?local`/Leistung) ist das Board nur für diese Sitzung gespeichert.
+    persistState: () => store?.state() ?? 'session',
+    onPersistChange: l => (store ? store.onChange(l) : () => {}),
+    deletePersisted: async () => {
+      if (store) await store.clear();
+      else await deleteBoardDatabase(session.boardId);
+    },
   };
   app.openComment = id => openCommentPopover(ctx, id);
   app.openContextMenu = (at, w) => openCanvasMenu(ctx, at, w);
@@ -98,6 +105,19 @@ async function main(): Promise<void> {
   new ContextBar(ctx);
   initOverlays(ctx);
   initKeyboard(ctx, boardEl);
+  // Einmal melden, wenn das Board nicht im Browser gespeichert werden kann
+  // (außer bei `?local`/Leistung, wo `session` gewollt ist).
+  if (!ephemeral && store) {
+    let hintShown = false;
+    const hint = () => {
+      if (!hintShown && store.state() === 'session') {
+        hintShown = true;
+        toast('Speichern im Browser nicht möglich', { label: 'Als Datei speichern', run: () => ctx.run('file.save') });
+      }
+    };
+    store.onChange(hint);
+    hint();
+  }
 
   // Anwesenheit: Zeiger, Auswahl, Ansicht und Bearbeitung an die anderen melden.
   app.onPointer = w => collab.setCursor(w);
@@ -162,11 +182,20 @@ async function main(): Promise<void> {
 
   if (!ephemeral || sigEmpty) collab.connect();
   if (askShared) openSharedBoard(ctx);
-  if (fromFile) toast('Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert');
+  if (fromFile)
+    toast(
+      ctx.persistState() === 'session'
+        ? 'Board aus der Datei geöffnet – nicht im Browser gespeichert'
+        : 'Board aus der Datei geöffnet – Änderungen werden im Browser gespeichert',
+    );
   try {
     if (sessionStorage.getItem(FROM_FILE_KEY)) {
       sessionStorage.removeItem(FROM_FILE_KEY);
       toast('Board aus der Datei geöffnet');
+    }
+    if (sessionStorage.getItem(DELETED_KEY)) {
+      sessionStorage.removeItem(DELETED_KEY);
+      toast('Board gelöscht');
     }
   } catch {
     /* Merker ist freiwillig */

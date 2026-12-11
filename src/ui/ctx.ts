@@ -1,5 +1,6 @@
 import type { App } from '../app';
 import type { Collab } from '../collab/collab';
+import type { PersistState } from '../collab/persist';
 import type { Session, User } from '../collab/session';
 
 export interface Action {
@@ -28,4 +29,9 @@ export interface Ctx {
   layer: HTMLElement;
   actions: Map<string, Action>;
   run: (id: string) => void;
+  /** Speicherzustand dieses Boards (`session`, wenn nicht im Browser gespeichert wird). */
+  persistState: () => PersistState;
+  onPersistChange: (listener: () => void) => () => void;
+  /** Löscht die Board-Datenbank aus diesem Browser (Persistenz schließen, dann Datenbank löschen). */
+  deletePersisted: () => Promise<void>;
 }

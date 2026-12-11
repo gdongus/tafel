@@ -39,6 +39,9 @@ export function newSession(): Session {
 /** Merker in der Sitzung: Dieses Board wurde gerade aus einer Datei geöffnet (nie der Inhalt). */
 export const FROM_FILE_KEY = 'tafel.file';
 
+/** Merker in der Sitzung: Das vorige Board wurde von diesem Gerät gelöscht (für die Meldung nach dem Wechsel). */
+export const DELETED_KEY = 'tafel.deleted';
+
 /** Gültige Board-Id aus einer Datei, sonst `undefined`. */
 export function validBoardId(id: unknown): string | undefined {
   return typeof id === 'string' && /^[a-z0-9-]{4,64}$/i.test(id) ? id : undefined;
@@ -81,7 +84,9 @@ export function rememberBoard(s: Session, name: string): void {
   try {
     const list = recentBoards().filter(r => r.boardId !== s.boardId);
     list.unshift({ ...s, name, opened: Date.now() });
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 20)));
+    // Nur die Liste selbst ist auf 100 begrenzt; herausfallende Boards werden nicht
+    // automatisch gelöscht (ihre Daten bleiben im Browser, sonst droht Datenverlust).
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 100)));
   } catch {
     /* privates Fenster: egal */
   }
