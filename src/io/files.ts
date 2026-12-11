@@ -13,15 +13,17 @@ export function captureOriginalHtml(): void {
   originalHtml = serializeDocument();
 }
 
-/** Ganzes Dokument samt Kommentaren vor <html> (dort stehen die Lizenzhinweise). */
+/** Ganzes Dokument samt Kommentaren (der Lizenzhinweis steht im <head> nach dem Charset). */
 function serializeDocument(): string {
   let out = '<!DOCTYPE html>\n';
   for (const n of document.childNodes) {
     if (n.nodeType === Node.COMMENT_NODE) out += `<!--${n.nodeValue ?? ''}-->\n`;
     else if (n === document.documentElement) {
-      // Das beim Start entpackte Programm (#tafel-run, vite.config.ts) nicht mitnehmen: Die Datei trägt es schon komprimiert.
+      // Entpacktes Programm (#tafel-run) und eingesetzte Styles ([data-boot], vite.config.ts)
+      // nicht mitnehmen: Die Datei trägt beides schon komprimiert in der Nutzlast.
       const copy = document.documentElement.cloneNode(true) as HTMLElement;
       copy.querySelector('#tafel-run')?.remove();
+      copy.querySelectorAll('[data-boot]').forEach(el => el.remove());
       out += copy.outerHTML;
     }
   }

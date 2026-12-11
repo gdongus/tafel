@@ -2,11 +2,11 @@
 
 Ein Whiteboard für kleine Teams: unendliche Fläche, Notizen, Formen, Linien, Stift, Frames, Kommentare – live gemeinsam bearbeiten, ohne eigenen Server.
 
-- Die ganze App ist **eine einzige HTML-Datei** (`dist/index.html`, rund 374 kB). Öffnen genügt, auch ohne Internet.
+- Die ganze App ist **eine einzige HTML-Datei** (`dist/index.html`, rund 294 kB). Öffnen genügt, auch ohne Internet.
 - Zusammenarbeit **Peer-to-Peer** (WebRTC) mit Ende-zu-Ende-Verschlüsselung; der Schlüssel steht nur im Link (`#…`) und geht nie an einen Server.
 - Das Board wird im Browser gespeichert (IndexedDB) und lässt sich **als HTML-Datei mit Inhalt** weitergeben; beim Öffnen werden Stände verlustfrei zusammengeführt.
 - Export als **PNG, JPG, PDF** (eine Seite pro Frame), HTML und JSON.
-- Aussehen anpassen ohne Code: alle Farben, Schriften und Abstände stehen in `src/styles/theme.css` – und lesbar im `<style id="theme">`-Block der fertigen Datei.
+- Aussehen anpassen ohne Code: alle Farben, Schriften und Abstände stehen in `src/styles/theme.css`; nach einer Änderung dort neu bauen (`pnpm build`). In der fertigen Datei steht das Theme komprimiert in der Nutzlast.
 
 ## Funktionen
 
@@ -57,4 +57,4 @@ tafel steht unter der [MIT-Lizenz](LICENSE) (Copyright (c) 2026 tafel authors). 
 
 ## Lizenzen von Drittbibliotheken
 
-Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Copyright-Hinweise und Lizenztexte stehen beim Bauen als kompakter Block (jeder Lizenztext nur einmal, rund 10 kB) als Kommentar am Anfang von `dist/index.html`, einschließlich der Bibliotheken, die `simple-peer` fertig eingebündelt mitbringt, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Schriften sind Systemschriften, die Symbole sind eigene Zeichnungen.
+Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Copyright-Hinweise und Lizenztexte stehen beim Bauen als kompakter Block (jeder Lizenztext nur einmal, rund 10 kB) als Kommentar im Kopf von `dist/index.html` (direkt nach der Zeichensatzangabe), einschließlich der Bibliotheken, die `simple-peer` fertig eingebündelt mitbringt, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Schriften sind Systemschriften, die Symbole sind eigene Zeichnungen.

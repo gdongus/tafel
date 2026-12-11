@@ -313,10 +313,10 @@ export function openSharedBoard(ctx: Ctx): void {
 
 // ---------- Tastenkürzel ----------
 
-/** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar an den Anfang der Seite gesetzt). */
+/** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar in den <head> gesetzt). */
 export function openLicenses(ctx: Ctx): void {
   let text = 'Lizenzhinweise sind nur in der gebauten Datei enthalten.';
-  for (const n of document.childNodes) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
+  for (const n of [...document.childNodes, ...document.head.childNodes]) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
   const el = html(`<div class="dialog licenses" role="dialog" aria-label="Lizenzen"><header><h2>Lizenzen</h2>
     <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
   el.querySelector('pre')!.textContent = text;

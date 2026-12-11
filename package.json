@@ -24,6 +24,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@gfx/zopfli": "1.0.15",
     "@playwright/test": "1.63.0",
     "fake-indexeddb": "^6.2.9",
     "typescript": "^7.0.2",

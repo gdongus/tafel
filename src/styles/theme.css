@@ -1,8 +1,8 @@
 /* tafel – Theme
    Alle Gestaltungswerte von tafel: Farben, Schriften, Abstände, Radien, Schatten, Bewegung.
-   Diese Datei steht in der fertigen index.html lesbar ganz oben (<style id="theme">)
-   und kann dort direkt mit einem Texteditor angepasst werden. Die Fläche (WebGL) liest
-   ihre Farben ebenfalls aus diesen Variablen. */
+   Der Build setzt sie als <style id="theme"> in die Seite und packt sie mit dem Code
+   komprimiert in die Nutzlast (vite.config.ts); angepasst wird hier, dann neu bauen.
+   Die Fläche (WebGL) liest ihre Farben ebenfalls aus diesen Variablen. */
 :root {
   color-scheme: light;
 

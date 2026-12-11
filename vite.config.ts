@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gzipAsync } from '@gfx/zopfli';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { decode, encode } from './src/boot/base122.ts';
 
 /** Setzt src/styles/theme.css lesbar und unminifiziert in den <style id="theme">-Block. */
 function themeBlock(): Plugin {
@@ -38,8 +39,9 @@ function pixiWebglOnly(): Plugin {
 
 /**
  * Lizenzhinweise aller mitgelieferten Bibliotheken (MIT, BSD, ISC verlangen sie in jeder Kopie).
- * Sie stehen als Kommentar am Anfang der index.html und reisen so auch in exportierte Boards mit;
- * das Menü „Lizenzen“ zeigt sie an.
+ * Sie stehen als Kommentar direkt nach <meta charset="utf-8"> im <head> – so erkennt der Browser
+ * die Kodierung auch bei der Base122-Nutzlast –, reisen in exportierte Boards mit, und das
+ * Menü „Lizenzen“ zeigt sie an.
  */
 /**
  * Pakete, die als fertig gebündelte Datei eingebunden werden: ihre Abhängigkeiten stecken darin,
@@ -123,42 +125,55 @@ function licenseNotice(): Plugin {
           [`${key.split('|')[0]}: ${g.names.sort().join(', ')}`, ...[...g.copyrights].sort(), '', g.text].join('\n'));
         // "--" darf in einem HTML-Kommentar nicht vorkommen.
         const body = ['tafel is licensed under the MIT License (Copyright (c) 2026 tafel authors; full text below under MIT).\nThe licenses of the bundled libraries follow.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
-        return html.replace(/^<!DOCTYPE html>/i, m => `${m}\n<!--LICENSES\n${body}\n-->`);
+        if (!html.includes('<meta charset="utf-8">')) throw new Error('tafel-licenses: <meta charset="utf-8"> in index.html nicht gefunden');
+        return html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8"><!--LICENSES\n${body}\n-->`);
       },
     },
   };
 }
 
 /**
- * App-Code gzip-komprimiert (base64) statt als Klartext in der Datei: Das schrumpft die Datei
- * und jeden exportierten Board-Stand um mehr als die Hälfte. Ein kleiner Bootstrap entpackt
- * den Code beim Start (DecompressionStream) und führt ihn nach dem Seitenaufbau als Modul
- * #tafel-run aus (wie zuvor das verzögerte Modulskript). Der HTML-Export lässt #tafel-run weg
- * (src/io/files.ts), damit der entpackte Code nicht in exportierte Boards gelangt.
+ * Nutzlast gzip-komprimiert (Base122, src/boot/base122.ts) statt als Klartext in der Datei:
+ * Das schrumpft die Datei und jeden exportierten Board-Stand um mehr als die Hälfte. Die
+ * Nutzlast beginnt mit den <style>-Elementen der Seite (je mit data-boot markiert), dann
+ * ein NUL-Trenner, dann der App-Code. Ein kleiner Bootstrap entpackt die Nutzlast beim Start
+ * (DecompressionStream), setzt die Styles ans Ende des <head> und führt den Code danach als
+ * Modul #tafel-run aus (wie zuvor das verzögerte Modulskript). Der HTML-Export lässt
+ * #tafel-run und [data-boot] weg (src/io/files.ts), damit Code und CSS nicht doppelt in
+ * exportierte Boards gelangen. decode wird per decode.toString() eingebettet, damit genau
+ * die getestete Funktion in der Datei läuft. Komprimiert wird mit Zopfli (@gfx/zopfli,
+ * Apache-2.0, nur Build-Zeit, nicht in der Datei) statt zlib Stufe 9: 15 Iterationen
+ * sparen rund 11 kB und kosten rund 3,5 s Build-Zeit (gemessen).
  * Ohne DecompressionStream zeigt der Bootstrap stattdessen eine Meldung in #app.
  * Der Hook muss nach viteSingleFile laufen: Es setzt den Code erst in generateBundle (post)
  * in die Datei, in transformIndexHtml stünde nur der leere Platzhalter mit src.
  */
 function compressApp(): Plugin {
-  const bootstrap = `<script>!function(){if(typeof DecompressionStream=='undefined'){var m=document.createElement('div');m.className='fatal';m.textContent='tafel braucht einen neueren Browser (Chrome oder Edge 80, Firefox 113, Safari 16.4 oder neuer).';var w=function(){document.getElementById('app').append(m)};document.getElementById('app')?w():addEventListener('DOMContentLoaded',w);return}var a=Uint8Array.from(atob(document.getElementById('tafel-app').textContent),function(c){return c.charCodeAt(0)});new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(c){var r=function(){var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=c;document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()})}();</script>`;
+  const bootstrap = `<script>!function(){${decode.toString()}if(typeof DecompressionStream=='undefined'){var m=document.createElement('div');m.style.cssText='padding:24px;font-family:system-ui,sans-serif';m.textContent='tafel braucht einen neueren Browser (Chrome oder Edge 80, Firefox 113, Safari 16.4 oder neuer).';var w=function(){document.getElementById('app').append(m)};document.getElementById('app')?w():addEventListener('DOMContentLoaded',w);return}var a=decode(document.getElementById('tafel-app').textContent);new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(c){var at=c.indexOf('\\u0000');if(at>=0){document.head.insertAdjacentHTML('beforeend',c.slice(0,at));c=c.slice(at+1)}var r=function(){var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=c;document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()})}();</script>`;
   return {
     name: 'tafel-compress-app',
     apply: 'build',
     enforce: 'post',
     generateBundle: {
       order: 'post',
-      handler(_options, bundle) {
+      async handler(_options, bundle) {
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== 'asset' || !chunk.fileName.endsWith('.html')) continue;
           const html = String(chunk.source);
-          const matches = [...html.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)];
+          // Styles aus der Seite in die Nutzlast vor den Code legen (s. Kommentar oben).
+          const styles: string[] = [];
+          const page = html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, s => {
+            styles.push(s.replace('<style', '<style data-boot'));
+            return '';
+          });
+          const matches = [...page.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)];
           if (matches.length !== 1) throw new Error(`tafel-compress-app: genau ein Inline-Modulskript erwartet, ${matches.length} gefunden`);
           if (!matches[0][1].trim()) throw new Error('tafel-compress-app: Inline-Modulskript ist leer – hat viteSingleFile den Code noch nicht eingesetzt?');
           const m = matches[0];
-          const b64 = gzipSync(Buffer.from(m[1]), { level: 9 }).toString('base64');
-          const replacement = `<script type="application/octet-stream" id="tafel-app">${b64}</script>\n${bootstrap}`;
+          const coded = encode(await gzipAsync(Buffer.from(styles.join('') + '\u0000' + m[1], 'utf8'), { numiterations: 15 }));
+          const replacement = `<script type="application/octet-stream" id="tafel-app">${coded}</script>\n${bootstrap}`;
           const at = m.index ?? 0;
-          chunk.source = html.slice(0, at) + replacement + html.slice(at + m[0].length);
+          chunk.source = page.slice(0, at) + replacement + page.slice(at + m[0].length);
         }
       },
     },

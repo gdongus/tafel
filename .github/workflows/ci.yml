@@ -18,8 +18,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
-      - name: Größenbudget (450 kB)
-        run: test $(stat -c %s dist/index.html) -le 460800
+      - name: Größenbudget (310 kB)
+        run: test $(stat -c %s dist/index.html) -le 317440
       - run: pnpm exec vitest run
       - run: pnpm exec playwright test
       - name: Leistungsmessung (4× CPU-Drosselung, nur Bericht)
