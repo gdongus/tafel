@@ -121,6 +121,13 @@ test.describe('Privacy_When_reading_the_privacy_notice', () => {
     await expect(dialog).toContainText('stun.l.google.com');
     await expect(dialog).toContainText('global.stun.twilio.com');
     await expect(dialog).toContainText('GitHub Pages');
+    // Board-Inhalt Ende-zu-Ende verschlüsselt, Zugangsschlüssel nur im Link, Verbindungsdaten getrennt benannt.
+    await expect(dialog).toContainText('zwischen den Browsern Ende-zu-Ende verschlüsselt');
+    await expect(dialog).toContainText('nur im Link hinter dem #');
+    await expect(dialog).toContainText('nie an einen Server');
+    await expect(dialog).toContainText('Raumkennung, die aus der Board-ID abgeleitet ist');
+    await expect(dialog).toContainText('die STUN-Server und die anderen Teilnehmer sehen deine IP-Adresse');
+    await expect(dialog).toContainText('protokolliert sie beim Laden der Seite');
   });
 });
 

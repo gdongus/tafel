@@ -12,10 +12,12 @@ export default defineConfig({
     trace: 'off',
   },
   projects: [
-    { name: 'chromium', testIgnore: /mobile\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'chromium', testIgnore: /(mobile|webkit)\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
     // Touch-Geräte: iPhone-Profil (Größe, Pixeldichte, Touch) und Android-Profil, beide in Chromium.
-    { name: 'iphone', testMatch: /mobile\.spec/, use: { ...devices['iPhone 13'], browserName: 'chromium', defaultBrowserType: 'chromium' } },
-    { name: 'android', testMatch: /mobile\.spec/, use: { ...devices['Pixel 7'] } },
+    { name: 'iphone', testMatch: /mobile\.spec/, testIgnore: /webkit\.spec/, use: { ...devices['iPhone 13'], browserName: 'chromium', defaultBrowserType: 'chromium' } },
+    { name: 'android', testMatch: /mobile\.spec/, testIgnore: /webkit\.spec/, use: { ...devices['Pixel 7'] } },
+    // WebKit-Kurzlauf (Desktop Safari): nur Start, Notiz, HTML-Export und Lizenzen (webkit.spec.ts).
+    { name: 'webkit', testMatch: /webkit\.spec/, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } } },
   ],
   webServer: {
     command: 'pnpm build && pnpm preview',

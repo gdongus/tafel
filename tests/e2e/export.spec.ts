@@ -81,7 +81,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_the_app_code_is_compressed_and_the_page_still_starts', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(460800);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(317440);
     expect(text).toContain('id="tafel-app"');
     expect(text).not.toContain('<script type="module"');
     await open(page);

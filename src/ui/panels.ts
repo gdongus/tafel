@@ -359,8 +359,8 @@ export function openPrivacy(ctx: Ctx): void {
   const el = html(`<div class="dialog privacy" role="dialog" aria-label="Datenschutz"><header><h2>Datenschutz</h2>
     <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
     <p>tafel speichert Boards nur in deinem Browser und in Dateien, die du selbst exportierst. Es gibt kein Konto, keine Cookies und keine Auswertung.</p>
-    <p>Live-Zusammenarbeit ist für jedes Board aus, bis du sie einschaltest. Dann verbindet sich dein Browser mit dem Vermittlungsdienst (${sig}), der den Verbindungsaufbau vermittelt, mit den STUN-Servern stun.l.google.com (Google) und global.stun.twilio.com (Twilio, beide USA), die deine öffentliche IP-Adresse ermitteln, und direkt mit den anderen Teilnehmern. Alle sehen dabei deine IP-Adresse; die Inhalte sind Ende-zu-Ende verschlüsselt. Name und Farbe, die du unter „Teilen“ wählst, sehen die anderen Teilnehmer.</p>
-    <p>Der Webserver, von dem du tafel lädst (zum Beispiel GitHub Pages), sieht deine IP-Adresse.</p>
+    <p>Live-Zusammenarbeit ist für jedes Board aus, bis du sie einschaltest. Dann verbindet sich dein Browser mit dem Vermittlungsdienst (${sig}), der den Verbindungsaufbau vermittelt, mit den STUN-Servern stun.l.google.com (Google) und global.stun.twilio.com (Twilio, beide USA), die deine öffentliche IP-Adresse ermitteln, und direkt mit den anderen Teilnehmern. Die Inhalte sind zwischen den Browsern Ende-zu-Ende verschlüsselt: Der Zugangsschlüssel steht nur im Link hinter dem # und geht nie an einen Server, sodass der Vermittlungsdienst den Board-Inhalt nicht lesen kann. Er sieht aber deine IP-Adresse und eine Raumkennung, die aus der Board-ID abgeleitet ist; auch die STUN-Server und die anderen Teilnehmer sehen deine IP-Adresse. Name und Farbe, die du unter „Teilen“ wählst, sehen die anderen Teilnehmer.</p>
+    <p>Der Webserver, von dem du tafel lädst (zum Beispiel GitHub Pages), sieht deine IP-Adresse und protokolliert sie beim Laden der Seite.</p>
     </div></div>`);
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;

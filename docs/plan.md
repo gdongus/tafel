@@ -77,7 +77,7 @@ Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright 
 **Flüssigkeit**
 - Verschieben und Zoomen mit 1.000 Objekten hält im Playwright-Leistungstest im Mittel 60 fps (Frame-Zeit ≤ 16,7 ms, 95. Perzentil ≤ 25 ms) auf der Referenzmaschine (siehe unten).
 - Eine Eingabe (Ziehen, Tippen) ist im nächsten Frame sichtbar.
-- Die gebaute `index.html` startet ohne Netzwerkzugriff. Größenbudget: höchstens 1,5 MB unkomprimiert (PixiJS ist deutlich größer als Konva; nur benötigte Teile importieren). Der Durchstich misst die tatsächliche Größe; danach wird das Budget fest und in CI geprüft.
+- Die gebaute `index.html` startet ohne Netzwerkzugriff. Größenbudget: höchstens 310 kB (317440 Byte) für die gebaute `dist/index.html`, in der CI geprüft (PixiJS ist deutlich größer als Konva; nur benötigte Teile importieren).
 
 **Gestaltung**
 - Ändere ich eine Variable in `theme.css` (z. B. `--note-yellow` oder `--font-ui`), dann ändern sich nach dem Build Bedienelemente **und** Objekte auf der Fläche entsprechend.
@@ -167,4 +167,4 @@ Abweichungen vom Plan:
 - Die Leistung ist nur in einer Container-Umgebung ohne Grafikkarte gemessen ([`performance.md`](performance.md)); die Messung auf dem MacBook mit 4× Drosselung steht aus.
 - GitHub Pages ist noch nicht eingeschaltet; die CI (`.github/workflows/ci.yml`) ist vorbereitet.
 
-Geklärt aus den offenen Fragen: Die `index.html` ist rund 983 kB groß (Budget 1,5 MB, in der CI geprüft). Zwischen Tabs desselben Browsers synchronisiert tafel ohne Signaling-Server (BroadcastChannel); über das Netz ist WebRTC mit den öffentlichen y-webrtc-Servern noch nicht getestet.
+Geklärt aus den offenen Fragen: Die `index.html` ist rund 294 kB groß (Budget 310 kB = 317440 Byte, in der CI geprüft). Zwischen Tabs desselben Browsers synchronisiert tafel ohne Signaling-Server (BroadcastChannel); über das Netz ist WebRTC mit den öffentlichen y-webrtc-Servern noch nicht getestet.

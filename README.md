@@ -37,7 +37,7 @@ pnpm build
 pnpm test
 ```
 
-`pnpm test` führt Typprüfung, Unit-Tests (Vitest) und Browser-Tests (Playwright) aus. Leistungsmessung: [`docs/performance.md`](docs/performance.md).
+`pnpm test` führt Typprüfung, Unit-Tests (Vitest) und Browser-Tests (Playwright) aus. Das Playwright-Projekt `webkit` (WebKit-Kurzlauf) braucht ein installiertes WebKit (`pnpm exec playwright install webkit`); ohne WebKit schlägt `pnpm test` im `webkit`-Lauf fehl – dann die Projekte `chromium`, `iphone` und `android` ausführen. Leistungsmessung: [`docs/performance.md`](docs/performance.md).
 
 ## Dokumente
 
@@ -49,7 +49,7 @@ pnpm test
 
 ## Datenschutz
 
-Boards liegen nur im Browser (IndexedDB) und in Dateien, die man selbst exportiert. Live-Zusammenarbeit ist pro Board aus, bis man sie im Teilen-Fenster einschaltet (oder beim Öffnen eines fremden Links zustimmt); erst dann verbindet sich der Browser mit dem Vermittlungsdienst und den STUN-Servern, die dabei die IP-Adresse sehen. Tabs desselben Browsers synchronisieren sich ohne Server. Die App zeigt das unter Menü → Datenschutz. Eine vollständige Datenschutzerklärung mit Verantwortlichem fehlt noch.
+Boards liegen nur im Browser (IndexedDB) und in Dateien, die man selbst exportiert. Live-Zusammenarbeit ist pro Board aus, bis man sie im Teilen-Fenster einschaltet (oder beim Öffnen eines fremden Links zustimmt); erst dann verbindet sich der Browser mit dem Vermittlungsdienst und den STUN-Servern. Der Inhalt ist zwischen den Browsern Ende-zu-Ende verschlüsselt, und der Zugangsschlüssel steht nur im Link hinter dem # – er geht nie an einen Server. Der Vermittlungsdienst sieht die IP-Adresse und eine Raumkennung, die aus der Board-ID abgeleitet ist, die STUN-Server sehen die IP-Adresse, und GitHub Pages protokolliert die IP-Adresse beim Laden der Seite. Tabs desselben Browsers synchronisieren sich ohne Server. Die App zeigt das unter Menü → Datenschutz. Eine vollständige Datenschutzerklärung mit Verantwortlichem fehlt noch.
 
 ## Lizenz
 
