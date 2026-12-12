@@ -983,13 +983,16 @@ export class Interaction {
 
   /** Objekt, an das eine Linie andocken kann (nicht Linien, Stift, Kommentare). */
   private connectTarget(w: { x: number; y: number }, exclude?: string): Obj | null {
-    const skip = new Set<string>();
-    if (exclude) skip.add(exclude);
-    for (const o of this.app.board.all()) if (o.type === 'line' || o.type === 'pen' || o.type === 'comment') skip.add(o.id);
-    const hit = hitTest(this.app.board, w.x, w.y, this.z, { skip });
-    if (!hit) return null;
-    if (hit.type === 'frame') return null;
-    return hit;
+    const board = this.app.board;
+    const all = board.all();
+    // 8 Bildschirm-Pixel Vorlauf, unabhängig vom Zoom. Nur für Verbindungen.
+    const tol = (5 + this.slop()) / this.z;
+    for (let i = all.length - 1; i >= 0; i--) {
+      const o = all[i];
+      if (o.id === exclude || o.type === 'line' || o.type === 'pen' || o.type === 'comment' || o.type === 'frame') continue;
+      if (hitObj(board, o, w.x, w.y, this.z, tol) || (o.type !== 'shape' && edgeAnchor(o, w, tol))) return o;
+    }
+    return null;
   }
 
   // ---------- Overlay ----------
