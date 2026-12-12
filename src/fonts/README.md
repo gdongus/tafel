@@ -1,12 +1,12 @@
 # Roboto 350
 
-Die WOFF2-Datei ist ein statischer Ausschnitt aus `@fontsource-variable/roboto@5.3.1`
-(`files/roboto-latin-wght-normal.woff2`). Die Quelle und der Ausschnitt stehen unter
-der [SIL Open Font License 1.1](OFL.txt). Der Lizenztext wird über das Lizenzmenü
-in jede HTML-Datei eingebunden.
+The WOFF2 file is a static subset of `@fontsource-variable/roboto@5.3.1`
+(`files/roboto-latin-wght-normal.woff2`). The original and the subset use the
+[SIL Open Font License 1.1](OFL.txt). Every HTML copy includes the license
+text in the **Licenses** dialog.
 
-Für den normalen Build genügt die eingecheckte Datei. Zum erneuten Erzeugen mit
-FontTools 4.61.1 und Brotli im Verzeichnis der entpackten Fontsource-Dateien:
+The regular build uses the checked-in file. To regenerate it, run the following
+with FontTools 4.61.1 and Brotli from the extracted Fontsource package directory.
 
 ```python
 from fontTools import subset

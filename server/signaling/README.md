@@ -1,101 +1,50 @@
-# tafel-signaling: eigener Vermittlungsdienst
+# Running the tafel signaling server
 
-Ein Cloudflare Worker, der das Protokoll des öffentlichen
-[y-webrtc](https://github.com/yjs/y-webrtc)-Vermittlungsdienstes spricht
-(`subscribe`/`unsubscribe`/`publish`/`ping` per JSON über WebSocket).
-Er läuft unter `wss://tafel-signaling.tafel.workers.dev` und ist in tafel
-voreingestellt (`DEFAULT_SIGNALING` in `src/collab/collab.ts`); er
-ersetzt den öffentlichen Dienst `wss://y-webrtc-eu.fly.dev`.
+A Cloudflare Worker that speaks the protocol of the public [y-webrtc](https://github.com/yjs/y-webrtc) signaling server (`subscribe`/`unsubscribe`/`publish`/`ping` as JSON over WebSocket). It runs at `wss://tafel-signaling.tafel.workers.dev` and is preset in tafel (`DEFAULT_SIGNALING` in `src/collab/collab.ts`). It replaces the public server `wss://y-webrtc-eu.fly.dev`.
 
-## Was der Dienst tut — und was nicht
+## How signaling works
 
-- Er leitet Signaling-Nachrichten zwischen den Browsern weiter, die am
-  selben Thema (Raumkennung) abonniert sind — als WebRTC-Brücken, damit
-  sich die Boards verbinden können.
-- Er sieht **keine Board-Inhalte**: Die eigentlichen Board-Daten laufen
-  danach direkt von Browser zu Browser (WebRTC). Zu sehen sind nur die
-  Raumkennungen und — wie bei jedem Webserver — die IP-Adressen der
-  Verbindenden.
-- Er **speichert nichts**: keine Nachrichten, keine Protokolle mit
-  Inhalten oder IP-Adressen. Die Themen einer Verbindung und ihre
-  IP-Adresse (für die Begrenzung pro IP-Adresse) liegen nur im
-  Arbeitsspeicher des einen Durable Objects und sind nach dem
-  Schließen der Verbindung weg.
-- Alles läuft in einem einzigen Durable Object mit Standort-Hinweis Westeuropa
-  (`locationHint: 'weur'`); gespeichert wird nichts.
-- WebSocket-Upgrades werden nur von erlaubten Herkünften angenommen
-  (siehe `ALLOWED_ORIGINS` unten), sonst `403`.
+- It forwards signaling messages between browsers subscribed to the same topic (room identifier) so they can establish a WebRTC connection.
+- It sees **no board content**. The actual board data then travels directly from browser to browser (WebRTC). Only the room identifiers are visible, and the IP addresses of the connecting users, as with any web server.
+- It **stores nothing**. The server does not log messages or IP addresses. A single Durable Object keeps topics and the IP address in memory for the lifetime of the connection to enforce connection limits.
+- The Durable Object uses the Western Europe location hint (`locationHint: 'weur'`).
+- WebSocket upgrades are accepted only from permitted origins (see `ALLOWED_ORIGINS` below), otherwise `403`.
 
-## Kosten und Grenzen (kostenloser Tarif)
+## Costs and limits (free plan)
 
-Der Dienst ist darauf ausgelegt, im kostenlosen Tarif zu bleiben:
-WebSocket-Hibernation weckt das Durable Object nur bei echten
-Nachrichten, und Pings werden gar nicht erst zugestellt.
-Maßgeblich sind die Preise und Grenzen in der Cloudflare-Doku
-(Stand bei der Einrichtung prüfen):
+The server is designed to stay within the free plan. WebSocket hibernation wakes the Durable Object only for real messages, and pings are not delivered at all. The prices and limits in the Cloudflare documentation are authoritative (check the status when setting it up).
 
-- Workers: <https://developers.cloudflare.com/workers/platform/pricing/>
-- Durable Objects: <https://developers.cloudflare.com/durable-objects/platform/pricing/>
+- Workers. <https://developers.cloudflare.com/workers/platform/pricing/>
+- Durable Objects. <https://developers.cloudflare.com/durable-objects/platform/pricing/>
 
-Im Gratis-Tarif ist das Durable Object an die SQLite-Klasse gebunden
-(darum `new_sqlite_classes` in der `wrangler.toml`) und die Zahl der
-Anfragen pro Tag ist begrenzt (laut Doku 100.000/Tag für Workers,
-bei Durable Objects kommen WebSocket-Nachrichten hinzu). Für normale
-tafel-Nutzung reicht das erfahrungsgemäß; bei Überschreitung lehnt
-Cloudflare neue Anfragen ab, statt dass Kosten entstehen.
+On the free plan the Durable Object is bound to the SQLite class (hence `new_sqlite_classes` in the `wrangler.toml`) and the number of requests per day is limited (according to the documentation 100,000/day for Workers, with WebSocket messages added for Durable Objects). Experience shows that this is enough for normal tafel use. If the limit is exceeded, Cloudflare rejects new requests without additional charges.
 
-Zusätzlich gelten die harten Grenzen in `hub.ts`:
+The hard limits in `hub.ts` also apply.
 
-- höchstens 64 KiB pro Nachricht,
-- höchstens 32 Themen pro Verbindung,
-- Themen höchstens 200 Zeichen,
-- höchstens 400 Nachrichten am Stück und 20 pro Sekunde pro
-  Verbindung — darüber wird die Verbindung mit Code 1008 getrennt,
-- höchstens 32 Verbindungen pro IP-Adresse (sonst 429) und
-- 2000 Verbindungen insgesamt (sonst 503).
+- at most 64 KiB per message,
+- at most 32 topics per connection,
+- topics at most 200 characters,
+- at most 400 messages in a row and 20 per second per connection. Above that the connection is dropped with code 1008,
+- at most 32 connections per IP address (otherwise 429) and
+- 2000 connections in total (otherwise 503).
 
-Die IP-Adresse einer Verbindung liegt für die Begrenzung pro IP nur
-so lange am Socket, wie die Verbindung besteht; gespeichert oder
-protokolliert wird sie nicht.
-Die Grenzen bremsen Missbrauch von einzelnen Verbindungen und
-Adressen; gegen einen verteilten Angriff aus vielen Adressen
-schützen sie nicht, dann greift nur das Tageskontingent von
-Cloudflare.
+The IP address of a connection is held at the socket for the per IP limit only for as long as the connection exists. It is neither stored nor logged. The limits slow down abuse from individual connections and addresses. They do not protect against a distributed attack from many addresses. In that case only the Cloudflare daily quota applies.
 
-## Einrichten (ohne Cloudflare-Erfahrung)
+## Setup
 
-1. Kostenloses Konto anlegen: <https://dash.cloudflare.com/sign-up>
-2. In dieses Verzeichnis wechseln: `cd server/signaling`
-3. Anmelden: `npx wrangler login` (Browser öffnet sich)
-4. Bereitstellen: `npx wrangler deploy --config wrangler.toml`
-   (`--config` ist nötig: Ohne die Angabe folgt Wrangler der
-   Umleitung aus dem Wurzelverzeichnis (`.wrangler/deploy/config.json`)
-   und stellt statt dieses Dienstes die App `tafel` bereit.)
-   Die Ausgabe muss `Uploaded tafel-signaling` und die Bindung
-   `env.ROOM (SignalingRoom)` zeigen.
-5. Die angezeigte URL notieren, etwa
-   `https://tafel-signaling.<konto>.workers.dev`. Bei einem anderen
-   Konto als dem voreingestellten die Adresse
-   `wss://tafel-signaling.<konto>.workers.dev` in `DEFAULT_SIGNALING`
-   (`src/collab/collab.ts`) eintragen oder im Board unter Teilen →
-   Erweitert → Vermittlungsdienste übernehmen (lokaler Speicher
-   `tafel.signaling`).
-6. Herkunftsliste anpassen: Unter `[vars] ALLOWED_ORIGINS` in der
-   `wrangler.toml` stehen die Origins, von denen WebSocket-Verbindungen
-   erlaubt sind (kommagetrennt; `null` steht für lokal geöffnete
-   HTML-Dateien). Nach einer Änderung erneut
-   `npx wrangler deploy --config wrangler.toml` ausführen.
+1. Create a free account at <https://dash.cloudflare.com/sign-up>
+2. From the repository root, run `cd server/signaling`
+3. Sign in with `npx wrangler login` (a browser opens)
+4. Deploy with `npx wrangler deploy --config wrangler.toml` (`--config` is needed. Without it Wrangler follows the redirect from the root directory (`.wrangler/deploy/config.json`) and deploys the app `tafel` instead of this server.) The output must show `Uploaded tafel-signaling` and the binding `env.ROOM (SignalingRoom)`.
+5. Note the displayed URL, for example `https://tafel-signaling.<account>.workers.dev`. With an account other than the preset one, enter the address `wss://tafel-signaling.<account>.workers.dev` in `DEFAULT_SIGNALING` (`src/collab/collab.ts`) or adopt it in the board under Share → Advanced → Signaling servers (local storage `tafel.signaling`).
+6. Adjust the origin list. Under `[vars] ALLOWED_ORIGINS` in the `wrangler.toml` are the origins from which WebSocket connections are allowed (comma separated. `null` stands for locally opened HTML files). After a change run `npx wrangler deploy --config wrangler.toml` again.
 
-## Prüfen
+## Checking
 
-- Die Worker-URL im Browser öffnen: Antwort muss `okay` sein
-  (normaler HTTP-Zugriff ohne WebSocket-Upgrade).
-- Im Board zu zweit verbinden: Signaling-Anzeige muss „verbunden“
-  zeigen und Änderungen des einen Boards kommen im anderen an.
+- Open the Worker URL in the browser. The response must be `okay` (normal HTTP access without a WebSocket upgrade).
+- Connect two people in the board. Check that the signaling indicator shows a connection and that each participant sees the other’s changes.
 
-## Entwicklung lokal
+## Local development
 
-- `npx wrangler dev --config wrangler.toml` startet den Worker lokal
-  (kein Konto nötig).
-- Logik-Tests: `pnpm exec vitest run tests/unit/signaling.test.ts`
-  (gegen `hub.ts`, ohne Worker-Laufzeit).
+- `npx wrangler dev --config wrangler.toml` starts the Worker locally (no account needed).
+- Logic tests with `pnpm exec vitest run tests/unit/signaling.test.ts` (against `hub.ts`, without a Worker runtime).

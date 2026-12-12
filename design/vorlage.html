@@ -1,21 +1,21 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tafel · Design-Vorlage</title>
+<title>tafel · Design Template</title>
 <!--
-  tafel – Design-Vorlage v1 (2026-12-10)
-  Zweck: Aussehen und Gefühl abnehmen, bevor Code darauf aufbaut.
-  Die Variablen im Block <style id="theme"> sind der Entwurf für src/styles/theme.css.
-  Die Fläche ist hier zur Abnahme mit HTML nachgebaut; im Produkt zeichnet PixiJS (WebGL) sie mit denselben Variablen.
+  tafel – Design Template v1 (2026-12-10)
+  Review the look and feel before implementation.
+  The variables in the <style id="theme"> block are the draft for src/styles/theme.css.
+  The board is recreated here with HTML for review. In the product PixiJS (WebGL) draws it with the same variables.
 -->
 <style id="theme">
-/* ========== Theme: alle Gestaltungswerte von tafel ========== */
+/* ========== Theme. All design values of tafel ========== */
 :root {
   color-scheme: light;
 
-  /* Schrift: Systemschrift, kein Download, offline */
+  /* Font. System font with no download and offline use */
   --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-note: var(--font-ui);
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -26,7 +26,7 @@
   --text-xl: 20px;
   --text-display: 34px;
 
-  /* Abstände: 4er-Raster */
+  /* Spacing. 4 unit grid */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -35,7 +35,7 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* Ecken */
+  /* Corners */
   --radius-xs: 4px;
   --radius-sm: 7px;
   --radius-md: 10px;
@@ -44,7 +44,7 @@
   --radius-note: 4px;
   --radius-shape: 12px;
 
-  /* Neutrale Flächen und Text */
+  /* Neutral surfaces and text */
   --page: oklch(96.6% 0.004 260);
   --canvas: oklch(98.6% 0.002 260);
   --canvas-dot: oklch(84% 0.006 260);
@@ -59,7 +59,7 @@
   --tooltip-bg: oklch(22% 0.015 260);
   --tooltip-text: oklch(98% 0 0);
 
-  /* Akzent: Tafelgrün */
+  /* Accent. Board green */
   --accent: oklch(52% 0.13 162);
   --accent-hover: oklch(48% 0.13 162);
   --accent-contrast: oklch(99% 0 0);
@@ -67,7 +67,7 @@
   --accent-text: oklch(45% 0.12 162);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(52% 0.13 162 / 0.55);
 
-  /* Objekte auf der Fläche */
+  /* Objects on the board */
   --note-text: oklch(26% 0.02 260);
   --note-yellow: oklch(93.5% 0.115 98);
   --note-orange: oklch(88.5% 0.095 62);
@@ -85,21 +85,21 @@
   --selection: var(--accent);
   --marquee-fill: oklch(52% 0.13 162 / 0.08);
 
-  /* Teilnehmerfarben (Cursor, Auswahl anderer) */
+  /* Participant colors (cursor and selection of others) */
   --peer-1: oklch(63% 0.19 28);
   --peer-2: oklch(58% 0.19 290);
   --peer-3: oklch(60% 0.15 235);
   --peer-4: oklch(70% 0.15 70);
   --online: oklch(66% 0.17 150);
 
-  /* Schatten: weich und mehrlagig statt harter Ränder */
+  /* Shadows. Soft and layered instead of hard edges */
   --shadow-sm: 0 1px 2px oklch(20% 0.02 260 / 0.06), 0 1px 1px oklch(20% 0.02 260 / 0.04);
   --shadow-float: 0 0 0 1px var(--border), 0 2px 4px oklch(20% 0.02 260 / 0.04), 0 8px 24px -4px oklch(20% 0.02 260 / 0.10);
   --shadow-pop: 0 0 0 1px var(--border), 0 4px 8px oklch(20% 0.02 260 / 0.06), 0 16px 40px -8px oklch(20% 0.02 260 / 0.18);
   --shadow-note: 0 1px 1px oklch(20% 0.02 260 / 0.07), 0 3px 8px -2px oklch(20% 0.02 260 / 0.10);
   --shadow-note-lifted: 0 2px 4px oklch(20% 0.02 260 / 0.08), 0 20px 40px -10px oklch(20% 0.02 260 / 0.28);
 
-  /* Bewegung */
+  /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --dur-fast: 120ms;
@@ -151,7 +151,7 @@
 }
 </style>
 <style>
-/* ========== Bedienoberfläche (Entwurf für src/styles/ui.css) ========== */
+/* ========== User interface (draft for src/styles/ui.css) ========== */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
@@ -175,7 +175,7 @@ kbd {
 svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 svg.i.sm { width: 16px; height: 16px; }
 
-/* Kopf der Vorlage */
+/* Template header */
 .page-head {
   max-width: 1240px; margin: 0 auto; padding: var(--space-6) var(--space-5) var(--space-5);
   display: flex; gap: var(--space-5); align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
@@ -212,7 +212,7 @@ svg.i.sm { width: 16px; height: 16px; }
 .board.tool-create { cursor: crosshair; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; --inv: 1; }
 
-/* Objekte */
+/* Objects */
 .obj { position: absolute; }
 .note {
   width: 176px; height: 176px; padding: 18px;
@@ -251,7 +251,7 @@ svg.i.sm { width: 16px; height: 16px; }
 .text-obj.label { font: 600 var(--text-sm)/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
 .ink { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 
-/* Auswahl */
+/* Selection */
 #selection {
   position: absolute; pointer-events: none; display: none;
   outline: calc(1.5px * var(--inv)) solid var(--selection); outline-offset: calc(3px * var(--inv)); border-radius: 2px;
@@ -289,7 +289,7 @@ svg.i.sm { width: 16px; height: 16px; }
 .marquee { position: absolute; display: none; border: 1px solid var(--selection); background: var(--marquee-fill); border-radius: 2px; pointer-events: none; }
 .marquee.show { display: block; }
 
-/* Andere Teilnehmer */
+/* Other participants */
 .peer-sel { position: absolute; inset: -5px; border: 2px solid var(--pc); border-radius: 6px; pointer-events: none; }
 .peer-sel .tag { position: absolute; left: -2px; bottom: calc(100% + 3px); transform-origin: left bottom; transform: scale(var(--inv)); }
 .tag {
@@ -309,7 +309,7 @@ svg.i.sm { width: 16px; height: 16px; }
   100% { transform: translate(330px, 300px); }
 }
 
-/* Schwebende Leisten */
+/* Floating bars */
 .floating { position: absolute; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); }
 .btn-icon {
   width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent;
@@ -379,7 +379,7 @@ svg.i.sm { width: 16px; height: 16px; }
 .status { left: 12px; bottom: 12px; height: 32px; padding: 0 12px 0 10px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; z-index: 30; border-radius: var(--radius-full); }
 .status .live { width: 8px; height: 8px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 3px oklch(66% 0.17 150 / 0.18); }
 
-/* Kontextleiste */
+/* Context bar */
 .ctx {
   position: absolute; left: 0; top: 0; z-index: 25; height: 44px; padding: 0 6px; border-radius: var(--radius-lg);
   display: flex; align-items: center; gap: 2px; background: var(--surface); box-shadow: var(--shadow-pop);
@@ -400,7 +400,7 @@ svg.i.sm { width: 16px; height: 16px; }
 .ctx .btn-ghost { height: 32px; font-weight: 500; color: var(--text); }
 .ctx .aa { font-weight: 600; letter-spacing: -0.02em; }
 
-/* ---------- Abschnitte unter dem Board ---------- */
+/* ---------- Sections below the board ---------- */
 .sections { max-width: 1240px; margin: 0 auto; padding: var(--space-7) var(--space-5) 80px; display: grid; gap: var(--space-5); }
 .card { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float); padding: var(--space-5); }
 .card h2 { margin: 0 0 4px; font-size: var(--text-xl); letter-spacing: -0.015em; font-weight: 650; }
@@ -471,50 +471,50 @@ svg.i.sm { width: 16px; height: 16px; }
 
 <header class="page-head">
   <div>
-    <h1><span class="logo"><svg viewBox="0 0 24 24"><path d="M6.5 15.5c2.5-5 5.5-7 11-7.2"/></svg></span>tafel · Design-Vorlage</h1>
-    <p>So soll tafel aussehen und sich anfühlen. Die Fläche ist bedienbar – probier es aus.</p>
+    <h1><span class="logo"><svg viewBox="0 0 24 24"><path d="M6.5 15.5c2.5-5 5.5-7 11-7.2"/></svg></span>tafel · Design Template</h1>
+    <p>This is how tafel should look and feel. The board is interactive so try it out.</p>
     <div class="try">
-      <span><kbd>N</kbd> + Klick: Notiz anlegen und tippen</span>
-      <span>Doppelklick: Text bearbeiten</span>
-      <span>Plus-Griff: Nachbarnotiz</span>
-      <span>Ziehen: verschieben mit Einrasten</span>
-      <span>Zwei Finger / <kbd>Leertaste</kbd> + Ziehen: Fläche verschieben</span>
-      <span><kbd>⌘</kbd>/<kbd>Strg</kbd> + Scrollen, Spreizen: Zoom</span>
-      <span><kbd>Entf</kbd>: löschen</span>
+      <span><kbd>N</kbd> + Click to create a note and type</span>
+      <span>Double-click to edit text</span>
+      <span>Plus handle to create a neighboring note</span>
+      <span>Drag to move with snapping</span>
+      <span>Two fingers or <kbd>Space</kbd> + Drag to pan the board</span>
+      <span><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + Scroll or pinch to zoom</span>
+      <span><kbd>Delete</kbd> to delete an object</span>
     </div>
   </div>
-  <div class="segmented" role="group" aria-label="Darstellung">
+  <div class="segmented" role="group" aria-label="Appearance">
     <button type="button" data-theme-mode="system" aria-pressed="true"><svg class="i sm"><use href="#i-monitor"/></svg>System</button>
-    <button type="button" data-theme-mode="light" aria-pressed="false"><svg class="i sm"><use href="#i-sun"/></svg>Hell</button>
-    <button type="button" data-theme-mode="dark" aria-pressed="false"><svg class="i sm"><use href="#i-moon"/></svg>Dunkel</button>
+    <button type="button" data-theme-mode="light" aria-pressed="false"><svg class="i sm"><use href="#i-sun"/></svg>Light</button>
+    <button type="button" data-theme-mode="dark" aria-pressed="false"><svg class="i sm"><use href="#i-moon"/></svg>Dark</button>
   </div>
 </header>
 
 <div class="board-wrap">
 <div class="board" id="board" aria-label="Board">
   <div class="world" id="world">
-    <div class="obj text-obj h" style="left:0;top:0">Sprint-Retro · KW 50</div>
+    <div class="obj text-obj h" style="left:0;top:0">Sprint Retro · Week 50</div>
     <svg class="ink" width="1" height="1"><path d="M2 50 C 40 44, 80 58, 122 50 S 206 44, 250 51 S 320 56, 356 47" fill="none" stroke="var(--pen)" stroke-width="4" stroke-linecap="round" opacity="0.9"/></svg>
-    <div class="obj text-obj sub" style="left:0;top:62px">Was lief gut, was bremst uns, was ändern wir?</div>
+    <div class="obj text-obj sub" style="left:0;top:62px">What went well, what holds us back and what will we change?</div>
 
-    <div class="obj note" data-color="yellow" style="left:0;top:198px"><div class="t">Onboarding dauert zu lange</div></div>
-    <div class="obj note" data-color="pink" style="left:200px;top:198px" id="noteB"><div class="t">Mehr Pairing im Team</div>
+    <div class="obj note" data-color="yellow" style="left:0;top:198px"><div class="t">Onboarding takes too long</div></div>
+    <div class="obj note" data-color="pink" style="left:200px;top:198px" id="noteB"><div class="t">More pairing in the team</div>
       <div class="peer-sel" style="--pc:var(--peer-1)"><span class="tag">Lena</span></div></div>
-    <div class="obj note" data-color="blue" style="left:400px;top:198px" id="noteC"><div class="t">Release-Checkliste automatisieren</div></div>
-    <div class="obj note" data-color="green" style="left:0;top:398px"><div class="t">Retro alle zwei Wochen ✓</div></div>
-    <div class="obj note" data-color="violet" style="left:200px;top:398px"><div class="t">Kunden-Feedback früher einholen</div></div>
-    <div class="obj note small" data-color="orange" style="left:400px;top:398px"><div class="t">Lange Texte werden automatisch kleiner gesetzt, damit sie in die Notiz passen – ohne dass jemand etwas einstellen muss.</div></div>
+    <div class="obj note" data-color="blue" style="left:400px;top:198px" id="noteC"><div class="t">Automate the release checklist</div></div>
+    <div class="obj note" data-color="green" style="left:0;top:398px"><div class="t">Retro every two weeks ✓</div></div>
+    <div class="obj note" data-color="violet" style="left:200px;top:398px"><div class="t">Get customer feedback earlier</div></div>
+    <div class="obj note small" data-color="orange" style="left:400px;top:398px"><div class="t">Long text automatically shrinks to fit the note without any manual adjustments.</div></div>
 
-    <div class="obj text-obj label" style="left:680px;top:202px">Ablauf</div>
-    <div class="obj shape" style="left:680px;top:230px;width:208px;height:92px">Ideen sammeln</div>
-    <div class="obj shape ellipse" style="left:690px;top:454px;width:188px;height:104px">Abstimmen</div>
+    <div class="obj text-obj label" style="left:680px;top:202px">Flow</div>
+    <div class="obj shape" style="left:680px;top:230px;width:208px;height:92px">Collect ideas</div>
+    <div class="obj shape ellipse" style="left:690px;top:454px;width:188px;height:104px">Vote</div>
     <svg class="ink" width="1" height="1"><path d="M784 322 C 784 382, 784 392, 784 450" fill="none" stroke="var(--wire)" stroke-width="1.75" stroke-linecap="round" marker-end="url(#arrow)"/></svg>
 
     <div id="selection"><span class="handle nw"></span><span class="handle ne"></span><span class="handle sw"></span><span class="handle se"></span>
-      <button class="plus t" data-dir="t" aria-label="Notiz oberhalb anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
-      <button class="plus r" data-dir="r" aria-label="Notiz rechts anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
-      <button class="plus b" data-dir="b" aria-label="Notiz unterhalb anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
-      <button class="plus l" data-dir="l" aria-label="Notiz links anlegen"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus t" data-dir="t" aria-label="Create a note above"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus r" data-dir="r" aria-label="Create a note to the right"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus b" data-dir="b" aria-label="Create a note below"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button class="plus l" data-dir="l" aria-label="Create a note to the left"><svg class="i"><use href="#i-plus"/></svg></button>
     </div>
     <div class="guide v" id="gv"></div>
     <div class="guide h" id="gh"></div>
@@ -529,109 +529,109 @@ svg.i.sm { width: 16px; height: 16px; }
 
   <div class="marquee" id="marquee"></div>
 
-  <div class="ctx" id="ctx" role="toolbar" aria-label="Notiz bearbeiten">
-    <button class="swatch" data-color="yellow" style="--c:var(--note-yellow)" aria-label="Gelb"><i></i></button>
+  <div class="ctx" id="ctx" role="toolbar" aria-label="Edit note">
+    <button class="swatch" data-color="yellow" style="--c:var(--note-yellow)" aria-label="Yellow"><i></i></button>
     <button class="swatch" data-color="orange" style="--c:var(--note-orange)" aria-label="Orange"><i></i></button>
-    <button class="swatch" data-color="pink" style="--c:var(--note-pink)" aria-label="Rosa"><i></i></button>
-    <button class="swatch" data-color="violet" style="--c:var(--note-violet)" aria-label="Violett"><i></i></button>
-    <button class="swatch" data-color="blue" style="--c:var(--note-blue)" aria-label="Blau"><i></i></button>
-    <button class="swatch" data-color="green" style="--c:var(--note-green)" aria-label="Grün"><i></i></button>
+    <button class="swatch" data-color="pink" style="--c:var(--note-pink)" aria-label="Pink"><i></i></button>
+    <button class="swatch" data-color="violet" style="--c:var(--note-violet)" aria-label="Violet"><i></i></button>
+    <button class="swatch" data-color="blue" style="--c:var(--note-blue)" aria-label="Blue"><i></i></button>
+    <button class="swatch" data-color="green" style="--c:var(--note-green)" aria-label="Green"><i></i></button>
     <span class="vsep"></span>
     <button class="btn-ghost"><span class="aa">Aa</span> Auto <svg class="i sm chev"><use href="#i-chev"/></svg></button>
     <span class="vsep"></span>
-    <button class="btn-icon sm" aria-label="Ebene nach vorn"><svg class="i"><use href="#i-layers"/></svg></button>
-    <button class="btn-icon sm" aria-label="Mehr"><svg class="i"><use href="#i-more"/></svg></button>
+    <button class="btn-icon sm" aria-label="Move layer forward"><svg class="i"><use href="#i-layers"/></svg></button>
+    <button class="btn-icon sm" aria-label="More"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
 
   <div class="floating topleft">
     <span class="logo"><svg viewBox="0 0 24 24"><path d="M6.5 15.5c2.5-5 5.5-7 11-7.2"/></svg></span>
     <button class="btn-ghost">Retro Q4 <svg class="i sm chev"><use href="#i-chev"/></svg></button>
     <span class="vsep"></span>
-    <button class="btn-icon sm" aria-label="Rückgängig"><svg class="i"><use href="#i-undo"/></svg></button>
-    <button class="btn-icon sm" aria-label="Wiederholen" disabled><svg class="i"><use href="#i-redo"/></svg></button>
+    <button class="btn-icon sm" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
+    <button class="btn-icon sm" aria-label="Redo" disabled><svg class="i"><use href="#i-redo"/></svg></button>
   </div>
 
   <div class="floating topright">
-    <div class="avatars" aria-label="Anwesend: Lena, Jonas, Mira">
+    <div class="avatars" aria-label="Present Lena, Jonas and Mira">
       <span class="avatar" style="--pc:var(--peer-1)" title="Lena">L<span class="dot"></span></span>
       <span class="avatar" style="--pc:var(--peer-2)" title="Jonas">J<span class="dot"></span></span>
       <span class="avatar" style="--pc:var(--peer-3)" title="Mira">M</span>
     </div>
-    <button class="btn-primary"><svg class="i sm"><use href="#i-share"/></svg>Teilen</button>
+    <button class="btn-primary"><svg class="i sm"><use href="#i-share"/></svg>Share</button>
   </div>
 
-  <div class="floating toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="vertical">
-    <button class="btn-icon tool" data-tool="select" aria-pressed="true" aria-label="Auswahl"><svg class="i"><use href="#i-select"/></svg><span class="tip">Auswahl <kbd>V</kbd></span></button>
+  <div class="floating toolbar" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    <button class="btn-icon tool" data-tool="select" aria-pressed="true" aria-label="Select"><svg class="i"><use href="#i-select"/></svg><span class="tip">Select <kbd>V</kbd></span></button>
     <button class="btn-icon tool" data-tool="hand" aria-pressed="false" aria-label="Hand"><svg class="i"><use href="#i-hand"/></svg><span class="tip">Hand <kbd>H</kbd></span></button>
     <div class="sep"></div>
-    <button class="btn-icon tool" data-tool="note" aria-pressed="false" aria-label="Notiz"><svg class="i"><use href="#i-note"/></svg><span class="tip">Notiz <kbd>N</kbd></span></button>
+    <button class="btn-icon tool" data-tool="note" aria-pressed="false" aria-label="Note"><svg class="i"><use href="#i-note"/></svg><span class="tip">Note <kbd>N</kbd></span></button>
     <button class="btn-icon tool" data-tool="text" aria-pressed="false" aria-label="Text"><svg class="i"><use href="#i-text"/></svg><span class="tip">Text <kbd>T</kbd></span></button>
-    <button class="btn-icon tool" data-tool="rect" aria-pressed="false" aria-label="Rechteck"><svg class="i"><use href="#i-rect"/></svg><span class="tip">Rechteck <kbd>R</kbd></span></button>
+    <button class="btn-icon tool" data-tool="rect" aria-pressed="false" aria-label="Rectangle"><svg class="i"><use href="#i-rect"/></svg><span class="tip">Rectangle <kbd>R</kbd></span></button>
     <button class="btn-icon tool" data-tool="ellipse" aria-pressed="false" aria-label="Ellipse"><svg class="i"><use href="#i-ellipse"/></svg><span class="tip">Ellipse <kbd>O</kbd></span></button>
-    <button class="btn-icon tool" data-tool="line" aria-pressed="false" aria-label="Linie"><svg class="i"><use href="#i-line"/></svg><span class="tip">Linie <kbd>L</kbd></span></button>
-    <button class="btn-icon tool" data-tool="pen" aria-pressed="false" aria-label="Stift"><svg class="i"><use href="#i-pen"/></svg><span class="tip">Stift <kbd>P</kbd></span></button>
+    <button class="btn-icon tool" data-tool="line" aria-pressed="false" aria-label="Line"><svg class="i"><use href="#i-line"/></svg><span class="tip">Line <kbd>L</kbd></span></button>
+    <button class="btn-icon tool" data-tool="pen" aria-pressed="false" aria-label="Pen"><svg class="i"><use href="#i-pen"/></svg><span class="tip">Pen <kbd>P</kbd></span></button>
   </div>
 
-  <div class="floating status"><span class="live"></span><svg class="i sm"><use href="#i-lock"/></svg>Live · Ende-zu-Ende verschlüsselt</div>
+  <div class="floating status"><span class="live"></span><svg class="i sm"><use href="#i-lock"/></svg>Live · End-to-end encrypted</div>
 
   <div class="floating zoombar">
-    <button class="btn-icon" id="zoomOut" aria-label="Verkleinern"><svg class="i"><use href="#i-minus"/></svg></button>
-    <button class="zoom-label" id="zoomLabel" aria-label="Zoom auf 100 %">100 %</button>
-    <button class="btn-icon" id="zoomIn" aria-label="Vergrößern"><svg class="i"><use href="#i-plus"/></svg></button>
+    <button class="btn-icon" id="zoomOut" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button>
+    <button class="zoom-label" id="zoomLabel" aria-label="Zoom to 100 %">100 %</button>
+    <button class="btn-icon" id="zoomIn" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button>
     <span class="vsep"></span>
-    <button class="btn-icon" id="zoomFit" aria-label="Alles zeigen"><svg class="i"><use href="#i-fit"/></svg></button>
+    <button class="btn-icon" id="zoomFit" aria-label="Show all"><svg class="i"><use href="#i-fit"/></svg></button>
   </div>
 </div>
 </div>
 
 <main class="sections">
   <section class="card">
-    <h2>Warum es sich gut anfühlen soll</h2>
-    <p>Die Regeln hinter dieser Vorlage. Jede wird im Produkt zum prüfbaren Abnahmekriterium.</p>
+    <h2>Why it should feel good</h2>
+    <p>The rules behind this template. Each one becomes a testable acceptance criterion in the product.</p>
     <ul class="principles">
-      <li><b>Die Fläche gehört dem Inhalt</b><span>Wenige schwebende Leisten an den Rändern, Optionen erst an der Auswahl.</span></li>
-      <li><b>Ein Schritt statt drei</b><span>Notiz anlegen und sofort tippen; Nachbarnotiz mit einem Klick auf den Plus-Griff.</span></li>
-      <li><b>Jede Handlung antwortet</b><span>Überfahren, Drücken, Aktiv und Fokus sind sichtbar; angehobene Notiz beim Ziehen.</span></li>
-      <li><b>Bewegung erklärt, statt zu unterhalten</b><span>120–260 ms, weiches Auslaufen, nur Position und Transparenz; „weniger Bewegung“ wird respektiert.</span></li>
-      <li><b>Tiefe durch weiche Schatten</b><span>Mehrlagige, leichte Schatten statt harter Ränder; keine Glas- oder Unschärfe-Effekte, die alte Rechner bremsen.</span></li>
-      <li><b>Ruhige Farben, ein Akzent</b><span>Neutrale Grautöne, Tafelgrün als einziger Akzent; Farbe gehört den Notizen und den Menschen.</span></li>
-      <li><b>Ordnung von selbst</b><span>Einrasten an Kanten und Mitten mit Hilfslinien beim Verschieben.</span></li>
-      <li><b>Für alle bedienbar</b><span>Kontraste nach WCAG AA, Tastaturkürzel, sichtbarer Fokus, Bedienelemente mindestens 32 px groß.</span></li>
+      <li><b>The board belongs to the content</b><span>Few floating bars at the edges and options only on the selection.</span></li>
+      <li><b>Immediate editing</b><span>Create a note and type right away. Create a neighboring note with one click on the plus handle.</span></li>
+      <li><b>Every action responds</b><span>Hover, pressed, active and focus states are visible. The note lifts while you drag it.</span></li>
+      <li><b>Motion explains changes</b><span>120–260 ms with soft easing and only position and opacity. Reduced motion is respected.</span></li>
+      <li><b>Depth through soft shadows</b><span>Layered light shadows instead of hard edges and no glass or blur effects that slow down older computers.</span></li>
+      <li><b>Calm colors with one accent</b><span>Neutral grays with board green as the only accent. Color belongs to the notes and the people.</span></li>
+      <li><b>Automatic alignment</b><span>Snapping to edges and centers with guide lines while moving objects.</span></li>
+      <li><b>Usable by everyone</b><span>Contrasts meeting WCAG AA with keyboard shortcuts, visible focus and controls at least 32 px in size.</span></li>
     </ul>
   </section>
 
   <section class="card">
-    <h2>Farben</h2>
-    <p>Alle Werte in OKLCH, damit Helligkeit über alle Farbtöne gleich wirkt. Hell und Dunkel nutzen dieselben Variablennamen.</p>
+    <h2>Colors</h2>
+    <p>All values use OKLCH so brightness feels consistent across all hues. Light and dark use the same variable names.</p>
     <div class="swatches" id="sw-neutral"></div>
-    <h3 style="margin:var(--space-5) 0 var(--space-3);font-size:var(--text-lg)">Notizen</h3>
+    <h3 style="margin:var(--space-5) 0 var(--space-3);font-size:var(--text-lg)">Notes</h3>
     <div class="swatches" id="sw-note"></div>
-    <h3 style="margin:var(--space-5) 0 var(--space-3);font-size:var(--text-lg)">Menschen und Hilfen</h3>
+    <h3 style="margin:var(--space-5) 0 var(--space-3);font-size:var(--text-lg)">People and helpers</h3>
     <div class="swatches" id="sw-peer"></div>
   </section>
 
   <div class="grid2">
     <section class="card">
-      <h2>Schrift</h2>
-      <p>Systemschrift: auf jedem Rechner vertraut und scharf, ohne Download.</p>
-      <div class="typo-row"><span class="tok">--text-display 34</span><span style="font:700 var(--text-display)/1.15 var(--font-ui);letter-spacing:-0.025em">Sprint-Retro</span></div>
-      <div class="typo-row"><span class="tok">--text-xl 20</span><span style="font:650 var(--text-xl)/1.3 var(--font-ui);letter-spacing:-0.015em">Abschnittstitel</span></div>
-      <div class="typo-row"><span class="tok">Notiz 17</span><span style="font:500 17px/1.32 var(--font-note);letter-spacing:-0.011em">Mehr Pairing im Team</span></div>
-      <div class="typo-row"><span class="tok">--text-lg 15</span><span style="font-size:var(--text-lg)">Formen und Fließtext</span></div>
-      <div class="typo-row"><span class="tok">--text-md 13</span><span style="font-size:var(--text-md)">Bedienelemente und Menüs</span></div>
-      <div class="typo-row"><span class="tok">--text-sm 12</span><span style="font-size:var(--text-sm);font-weight:500">Tooltips, Namen, Status</span></div>
+      <h2>Font</h2>
+      <p>System font. Familiar and sharp on every computer with no download.</p>
+      <div class="typo-row"><span class="tok">--text-display 34</span><span style="font:700 var(--text-display)/1.15 var(--font-ui);letter-spacing:-0.025em">Sprint Retro</span></div>
+      <div class="typo-row"><span class="tok">--text-xl 20</span><span style="font:650 var(--text-xl)/1.3 var(--font-ui);letter-spacing:-0.015em">Section title</span></div>
+      <div class="typo-row"><span class="tok">Note 17</span><span style="font:500 17px/1.32 var(--font-note);letter-spacing:-0.011em">More pairing in the team</span></div>
+      <div class="typo-row"><span class="tok">--text-lg 15</span><span style="font-size:var(--text-lg)">Shapes and body text</span></div>
+      <div class="typo-row"><span class="tok">--text-md 13</span><span style="font-size:var(--text-md)">Controls and menus</span></div>
+      <div class="typo-row"><span class="tok">--text-sm 12</span><span style="font-size:var(--text-sm);font-weight:500">Tooltips, names and status</span></div>
     </section>
     <section class="card">
-      <h2>Abstände und Ecken</h2>
-      <p>Abstände nur im 4er-Raster, wenige feste Radien.</p>
+      <h2>Spacing and corners</h2>
+      <p>Spacing follows a four-unit grid with a small set of corner radii.</p>
       <div id="spaces"></div>
       <div class="state-row" style="margin-top:var(--space-4)" id="radii"></div>
     </section>
   </div>
 
   <section class="card">
-    <h2>Schatten</h2>
-    <p>Vier Stufen: ruhend, schwebend, aufklappend, Notiz – und die angehobene Notiz beim Ziehen.</p>
+    <h2>Shadows</h2>
+    <p>Four levels for resting, floating and popping up plus the note and the lifted note while dragging.</p>
     <div class="shadow-row">
       <div class="shadow-box" style="box-shadow:var(--shadow-sm)"><span class="tok">--shadow-sm</span></div>
       <div class="shadow-box" style="box-shadow:var(--shadow-float)"><span class="tok">--shadow-float</span></div>
@@ -643,24 +643,24 @@ svg.i.sm { width: 16px; height: 16px; }
 
   <div class="grid2">
     <section class="card">
-      <h2>Zustände</h2>
-      <p>Jeder Knopf zeigt, was mit ihm passiert.</p>
+      <h2>States</h2>
+      <p>Every button shows what happens to it.</p>
       <div class="state-row">
-        <div class="state"><button class="btn-icon" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Ruhend</div>
-        <div class="state"><button class="btn-icon is-hover" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Überfahren</div>
-        <div class="state"><button class="btn-icon is-pressed" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Gedrückt</div>
-        <div class="state"><button class="btn-icon is-active" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Aktiv</div>
-        <div class="state"><button class="btn-icon is-focus" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Tastaturfokus</div>
-        <div class="state"><button class="btn-icon" disabled tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Deaktiviert</div>
+        <div class="state"><button class="btn-icon" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Resting</div>
+        <div class="state"><button class="btn-icon is-hover" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Hover</div>
+        <div class="state"><button class="btn-icon is-pressed" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Pressed</div>
+        <div class="state"><button class="btn-icon is-active" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Active</div>
+        <div class="state"><button class="btn-icon is-focus" tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Keyboard focus</div>
+        <div class="state"><button class="btn-icon" disabled tabindex="-1"><svg class="i"><use href="#i-note"/></svg></button>Disabled</div>
       </div>
     </section>
     <section class="card">
-      <h2>Bewegung</h2>
-      <p>Zum Abspielen klicken.</p>
+      <h2>Motion</h2>
+      <p>Click to play.</p>
       <div class="motion-row">
-        <div class="motion"><div class="stage"><div class="mini" data-play="play-appear"></div></div><small>Erscheinen · 260 ms · federnd</small></div>
-        <div class="motion"><div class="stage"><div class="mini" data-play="play-lift"></div></div><small>Anheben beim Ziehen · 120 ms</small></div>
-        <div class="motion"><div class="stage"><div class="mini" data-play="play-ctx"></div></div><small>Kontextleiste · 180 ms · auslaufend</small></div>
+        <div class="motion"><div class="stage"><div class="mini" data-play="play-appear"></div></div><small>Appear · 260 ms · springy</small></div>
+        <div class="motion"><div class="stage"><div class="mini" data-play="play-lift"></div></div><small>Lift while dragging · 120 ms</small></div>
+        <div class="motion"><div class="stage"><div class="mini" data-play="play-ctx"></div></div><small>Context bar · 180 ms · easing out</small></div>
       </div>
     </section>
   </div>
@@ -668,7 +668,7 @@ svg.i.sm { width: 16px; height: 16px; }
 
 <script>
 (() => {
-  // ---------- Darstellung (System / Hell / Dunkel) ----------
+  // ---------- Appearance (System / Light / Dark) ----------
   const root = document.documentElement;
   const mq = matchMedia('(prefers-color-scheme: dark)');
   let mode = 'system';
@@ -681,7 +681,7 @@ svg.i.sm { width: 16px; height: 16px; }
   mq.addEventListener('change', applyTheme);
   applyTheme();
 
-  // ---------- Token-Abschnitte ----------
+  // ---------- Token sections ----------
   const swatch = (id, names) => {
     document.getElementById(id).innerHTML = names.map(n => `<div class="sw"><b style="--c:var(${n})"></b><code>${n}</code></div>`).join('');
   };
@@ -739,7 +739,7 @@ svg.i.sm { width: 16px; height: 16px; }
     applyCam();
   }
 
-  // Auswahl und Kontextleiste
+  // Selection and context bar
   function select(el) {
     if (sel === el) return;
     sel = el;
@@ -761,14 +761,14 @@ svg.i.sm { width: 16px; height: 16px; }
     const p = pos(sel);
     const cw = ctx.offsetWidth, ch = ctx.offsetHeight;
     let left = cam.x + (p.x + p.w / 2) * cam.z - cw / 2;
-    let top = cam.y + p.y * cam.z - ch - 40; // Abstand lässt den oberen Plus-Griff frei
+    let top = cam.y + p.y * cam.z - ch - 40; // The gap leaves the top plus handle clear
     if (top < 70) top = cam.y + (p.y + p.h) * cam.z + 40;
     left = Math.max(8, Math.min(board.clientWidth - cw - 8, left));
     ctx.style.transform = '';
     ctx.style.left = left + 'px'; ctx.style.top = top + 'px';
   }
 
-  // Werkzeuge
+  // Tools
   const tools = [...document.querySelectorAll('.tool')];
   const keyTool = { v: 'select', h: 'hand', n: 'note', t: 'text', r: 'rect', o: 'ellipse', l: 'line', p: 'pen' };
   function setTool(t) {
@@ -779,7 +779,7 @@ svg.i.sm { width: 16px; height: 16px; }
   }
   tools.forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 
-  // Notizen anlegen und bearbeiten
+  // Create and edit notes
   function createNote(x, y, color) {
     const n = document.createElement('div');
     n.className = 'obj note appear';
@@ -826,7 +826,7 @@ svg.i.sm { width: 16px; height: 16px; }
   }));
   ctx.addEventListener('pointerdown', e => e.stopPropagation());
 
-  // Einrasten
+  // Snapping
   const SNAP = 6;
   function snap(el, x, y) {
     const w = el.offsetWidth, h = el.offsetHeight, thr = SNAP / cam.z;
@@ -854,13 +854,13 @@ svg.i.sm { width: 16px; height: 16px; }
     return { x, y };
   }
 
-  // Zeiger: ziehen, verschieben, Rahmen
+  // Pointer. Drag, move and marquee selection
   let drag = null;
   board.addEventListener('pointerdown', e => {
     if (e.target.closest('.floating, .ctx')) return;
     if (editing() && !e.target.closest('.note.editing')) document.activeElement.blur();
     if (e.target.closest('.note.editing')) return;
-    e.preventDefault(); // verhindert, dass der Browser den Fokus von einer neuen Notiz wegnimmt
+    e.preventDefault(); // prevents the browser from taking focus away from a new note
     const obj = e.target.closest('.note, .shape');
     const pan = tool === 'hand' || space || e.button === 1;
     board.setPointerCapture(e.pointerId);
@@ -930,7 +930,7 @@ svg.i.sm { width: 16px; height: 16px; }
     if (n && !n.classList.contains('editing')) edit(n);
   });
 
-  // Scrollen und Zoomen: Trackpad verschiebt, Spreizen/⌘+Scrollen zoomt, Mausrad zoomt zum Zeiger
+  // Scrolling and zooming. Trackpad pans and pinch or ⌘+Scroll zooms and the mouse wheel zooms to the pointer
   board.addEventListener('wheel', e => {
     e.preventDefault();
     const r = board.getBoundingClientRect();
@@ -944,7 +944,7 @@ svg.i.sm { width: 16px; height: 16px; }
     }
   }, { passive: false });
 
-  // Tastatur
+  // Keyboard
   addEventListener('keydown', e => {
     if (editing()) { if (e.key === 'Escape') document.activeElement.blur(); return; }
     if (e.target.closest && e.target.closest('input, textarea')) return;

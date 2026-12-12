@@ -1,60 +1,80 @@
 # tafel
 
-Ein Whiteboard für kleine Teams: unendliche Fläche, Notizen, Formen, Linien, Stift, Frames, Kommentare – live gemeinsam bearbeiten, ohne eigenen Server.
+tafel is an infinite whiteboard for small teams. Draw, take notes, connect shapes and work together live. You can use it without running a server or creating an account.
 
-- Die ganze App ist **eine einzige HTML-Datei** (`dist/index.html`, rund 294 kB). Öffnen genügt, auch ohne Internet.
-- Zusammenarbeit **Peer-to-Peer** (WebRTC) mit Ende-zu-Ende-Verschlüsselung; der Schlüssel steht nur im Link (`#…`) und geht nie an einen Server.
-- Das Board wird im Browser gespeichert (IndexedDB) und lässt sich **als HTML-Datei mit Inhalt** weitergeben; beim Öffnen werden Stände verlustfrei zusammengeführt.
-- Export als **PNG, JPG, PDF** (eine Seite pro Frame), HTML und JSON.
-- Aussehen anpassen ohne Code: alle Farben, Schriften und Abstände stehen in `src/styles/theme.css`; nach einer Änderung dort neu bauen (`pnpm build`). In der fertigen Datei steht das Theme komprimiert in der Nutzlast.
+[Open tafel on GitHub Pages](https://gdongus.github.io/tafel/) or open a built `dist/index.html` in your browser. The **entire app fits in one HTML file** and works offline.
 
-## Funktionen
+## Using a board
 
-| Bereich | Was es gibt |
+- Press `N`, click the canvas and start typing. Use the plus handle to add a nearby note. Press `?` for **Keyboard shortcuts**.
+- The browser saves your board in IndexedDB. To keep a backup or share a copy, save the board as **HTML**. The file includes the app and board content. Opening copies of the same board merges their changes.
+- For live collaboration, share the board link. Browsers connect directly over WebRTC with end-to-end encryption. The access key stays in the link fragment (`#…`). Anyone with the full link has the key.
+- Export to PNG, JPG, PDF (one page per frame), HTML or JSON.
+
+## Features
+
+| Area | Features |
 |---|---|
-| Fläche | Verschieben (Trackpad, Leertaste, mittlere Maustaste, Touch), Zoom zum Zeiger, Minikarte, letzte Ansicht pro Board |
-| Objekte | Notizen (Schriftgröße passt sich an, 8 Farben, Abstimmen), Text, 8 Formen mit Text, Verbindungslinien (gerade, rechtwinklig, Kurve; an Objekte gebunden), Stift und Textmarker, Radierer, Frames, Bilder (Einfügen, Ziehen, Kopieren), Kommentare, Sticker |
-| Bearbeiten | Kontextleiste je Auswahl, Plus-Griffe für die nächste Notiz oder verbundene Form, Hilfslinien und Einrasten, Mehrfachauswahl, Gruppieren, Ausrichten/Verteilen, Sperren, Ebenen, Duplizieren, Kopieren/Einfügen, Rückgängig nur für eigene Schritte |
-| Zusammenarbeit | Live-Cursor, Auswahl der anderen, „schreibt …“-Hinweis, Folgen-Modus, gemeinsamer Timer, Verbindung auch per Copy-Paste ohne Vermittlungsdienst |
-| Ordnung | Vorlagen (Retro, Kanban, Brainstorming, SWOT, Ablauf), Frames-Liste, Präsentationsmodus (Frame für Frame), Befehlspalette (`Strg/⌘+K`), Textsuche (`Strg/⌘+F`), Tastenkürzel (`?`) |
-| Darstellung | Hell und dunkel (oder wie System), WebGL (PixiJS) mit Ausblenden außerhalb der Ansicht und Detailstufen |
+| Canvas | Pan with a trackpad, Space and drag, the middle mouse button or touch. Zoom toward the pointer, navigate with the minimap and resume each board at its last viewport. |
+| Objects | Notes with automatic text sizing, eight colors and voting. Text, eight shapes with labels, straight, elbow and curved connectors that attach to objects, pen, highlighter, eraser, frames, images, comments and stickers. Add images by inserting, dragging or pasting. |
+| Editing | Context bar for the selection, plus handles for adjacent notes and connected shapes, guides, snapping, multi-selection, grouping, alignment, distribution, locking, layer order, duplication, copy and paste. Undo affects only your own changes. |
+| Collaboration | Live cursors, other people's selections, typing indicators, follow mode, shared timer and manual connection by copy and paste without a signaling server. |
+| Organization | Retrospective, Kanban, brainstorming, SWOT and flowchart templates, frame list, frame-by-frame presentations, command palette (`Ctrl/⌘+K`) and text search (`Ctrl/⌘+F`). |
+| Display | Light, dark or system theme. PixiJS renders with WebGL, skips offscreen objects and adjusts detail to the zoom level. |
 
-## Entwicklung
+Most controls are in German. The board menu includes **Keyboard shortcuts**, **Privacy** and **Licenses** in English.
+
+## Development
 
 ```bash
 pnpm install
-```
-
-```bash
 pnpm dev
 ```
 
-```bash
-pnpm build
-```
+Build and test locally.
 
 ```bash
+pnpm build
 pnpm test
 ```
 
-`pnpm test` führt Typprüfung, Unit-Tests (Vitest) und Browser-Tests (Playwright) aus. Das Playwright-Projekt `webkit` (WebKit-Kurzlauf) braucht ein installiertes WebKit (`pnpm exec playwright install webkit`); ohne WebKit schlägt `pnpm test` im `webkit`-Lauf fehl – dann die Projekte `chromium`, `iphone` und `android` ausführen. Leistungsmessung: [`docs/performance.md`](docs/performance.md).
+`pnpm test` runs TypeScript checks, Vitest unit tests and Playwright browser tests. Install WebKit with `pnpm exec playwright install webkit` for the `webkit` smoke tests. If WebKit is unavailable, the full command fails at that project. Run the available checks separately.
 
-## Dokumente
+```bash
+pnpm exec tsc --noEmit
+pnpm exec vitest run
+pnpm exec playwright test --project=chromium --project=iphone --project=android
+```
 
-- Plan, Entscheidungen, UX-Leitlinien: [`docs/plan.md`](docs/plan.md)
-- Leistung und Messverfahren: [`docs/performance.md`](docs/performance.md)
-- Abgleich mit Miro (Bedienung, Befunde, offene Punkte): [`docs/miro-abgleich.md`](docs/miro-abgleich.md)
-- Design-Vorlage: [`design/vorlage.html`](design/vorlage.html)
-- Regeln für Agenten und delegierte Worker: [`AGENTS.md`](AGENTS.md), [`scripts/worker/README.md`](scripts/worker/README.md)
+To customize the appearance, edit the colors, fonts and spacing in `src/styles/theme.css` and run `pnpm build`. The built file contains the compressed theme. The size limit for `dist/index.html` is 310 KiB (317,440 bytes).
 
-## Datenschutz
+## Documentation
 
-Boards liegen nur im Browser (IndexedDB) und in Dateien, die man selbst exportiert. Live-Zusammenarbeit ist pro Board aus, bis man sie im Teilen-Fenster einschaltet (oder beim Öffnen eines fremden Links zustimmt); erst dann verbindet sich der Browser mit dem Vermittlungsdienst und den STUN-Servern. Der Inhalt ist zwischen den Browsern Ende-zu-Ende verschlüsselt, und der Zugangsschlüssel steht nur im Link hinter dem # – er geht nie an einen Server. Der Vermittlungsdienst sieht die IP-Adresse und eine Raumkennung, die aus der Board-ID abgeleitet ist, die STUN-Server sehen die IP-Adresse, und GitHub Pages protokolliert die IP-Adresse beim Laden der Seite. Tabs desselben Browsers synchronisieren sich ohne Server. Die App zeigt das unter Menü → Datenschutz. Eine vollständige Datenschutzerklärung mit Verantwortlichem fehlt noch.
+- [Project plan, decisions and interaction guidelines](docs/plan.md)
+- [Performance and benchmarking](docs/performance.md)
+- [Miro interaction comparison and open questions](docs/miro-abgleich.md)
+- [Interactive design reference](design/vorlage.html)
+- [Project review](docs/review-2026-12-11.md) and [follow-up work](docs/slices-review.md)
+- [Signaling server setup](server/signaling/README.md)
+- [Agent guidelines](AGENTS.md), [delegated workers](scripts/worker/README.md) and [handoff](HANDOFF.md)
+- [Embedded Roboto font](src/fonts/README.md)
 
-## Lizenz
+## Privacy
 
-tafel steht unter der [MIT-Lizenz](LICENSE) (Copyright (c) 2026 tafel authors). Wer ein Board als HTML-Datei weitergibt, gibt damit auch die App weiter; der nötige Lizenzhinweis steht schon in jeder Datei.
+Boards live in browser storage and files you export. Tabs in the same browser synchronize without a server. Live collaboration starts only when you enable it for a board or accept the invitation when opening a shared link.
 
-## Lizenzen von Drittbibliotheken
+When live collaboration starts, the browser contacts the signaling and STUN servers. Board content is end-to-end encrypted between browsers. The link fragment containing the access key never goes to a server. The signaling server sees your IP address and a room identifier derived from the board ID. STUN servers and peers also see your IP address. GitHub Pages logs your IP address when you load the hosted page.
 
-Alle eingebundenen Bibliotheken stehen unter freizügigen Lizenzen (MIT, BSD-3-Clause, ISC). Ihre Copyright-Hinweise und Lizenztexte stehen beim Bauen als kompakter Block (jeder Lizenztext nur einmal, rund 10 kB) als Kommentar im Kopf von `dist/index.html` (direkt nach der Zeichensatzangabe), einschließlich der Bibliotheken, die `simple-peer` fertig eingebündelt mitbringt, gehen damit in jedes exportierte Board mit und sind in der App unter Menü → Lizenzen lesbar. Notizen und Formen nutzen einen eingebetteten Zeichensatz von Roboto 350 (SIL Open Font License 1.1, [Lizenz](src/fonts/OFL.txt) auch unter Menü → Lizenzen). Er enthält druckbare ASCII-Zeichen, deutsche Umlaute, ß, das Eurozeichen und ausgewählte Satzzeichen. Für weitere Zeichen und die übrige Oberfläche nutzt tafel Systemschriften. Die Symbole sind eigene Zeichnungen.
+The board menu includes a **Privacy** notice. A complete privacy policy identifying the data controller is still pending.
+
+## License
+
+tafel is available under the [MIT License](LICENSE), copyright (c) 2026 tafel authors. Sharing an HTML board also distributes the application. Each file already contains the required notice.
+
+## Third-party licenses
+
+The build places the MIT, BSD-3-Clause and ISC notices for bundled libraries in an HTML comment immediately after the character encoding declaration. This includes dependencies bundled inside `simple-peer`. Libraries with identical license text share a single copy of that text. The block is about 10 kB and travels with every HTML export.
+
+Notes and shapes use an embedded subset of Roboto 350 under the [SIL Open Font License 1.1](src/fonts/OFL.txt). It includes printable ASCII, German umlauts, ß, the euro sign and selected punctuation. System fonts cover other characters and the rest of the interface. The icons are original artwork.
+
+Open **Licenses** in the board menu to read the project, library and font notices offline.

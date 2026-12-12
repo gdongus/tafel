@@ -1,31 +1,31 @@
-# Review-Slices für Tafel
+# Follow-up tasks from the Tafel review
 
-Ausgangsstand ist `732d95c`. Alle Prüfungen laufen lokal. Jeder Slice enthält einen reproduzierbaren Fehlerfall und ein Abnahmekriterium.
+The starting point is `732d95c`. All checks run locally. Every slice contains a reproducible error case and an acceptance criterion.
 
-## S1 · Fremde Datei getrennt öffnen
+## S1 · Open an external file separately
 
-Wenn „Als eigenes Board öffnen“ am Browserspeicher scheitert, bleibt das bisherige Board unverändert. Auch ein verbundener Tab erhält keine importierten Daten. Tafel meldet den Fehler. Erst die ausdrückliche Wahl „In dieses Board einfügen“ darf die Daten übernehmen. Bei erfolgreichem Speichern öffnet Tafel das Zielboard.
+When “Open as a separate board” fails because the browser cannot save the file, the previous board remains unchanged. Connected tabs receive no imported data. Tafel reports the error. Only the explicit choice “Insert into this board” may import data into the current board. When saving succeeds, Tafel opens the target board.
 
-## S2 · Ausschneiden bei verzögerter Zwischenablage
+## S2 · Cut with a delayed clipboard
 
-Eine Person schneidet A über das Menü aus und markiert B, während der Browser die Zwischenablage freigibt. Nur A darf verschwinden. B bleibt ausgewählt. Rückgängig stellt A wieder her. Gesperrte Objekte bleiben erhalten.
+A user cuts A from the menu and selects B while the browser is still writing to the clipboard. Only A may disappear. B remains selected. Undo restores A. Locked objects stay in place.
 
-## S3 · Fehler beim Löschen eines Boards
+## S3 · Error when deleting a board
 
-Bei einem Fehler von IndexedDB bleibt das Board geöffnet und in „Zuletzt geöffnet“. Der Dialog erlaubt einen weiteren Versuch und zeigt den Fehler. Es erscheint keine Erfolgsmeldung. Nach Abbruch bleiben weitere Änderungen speicherbar. Nach erfolgreicher Löschung öffnet Tafel ein leeres Board.
+In the event of an IndexedDB error, the board remains open and in “Recently opened”. The dialog allows another attempt and shows the error. No success message appears. After canceling, the user can still save changes. After a successful deletion, Tafel opens an empty board.
 
-## S4 · Verbindungen beim JSON-Import
+## S4 · Connections on JSON import
 
-Beim Import einer Objektliste ohne Yjs-Zustand erhalten Objekte und Gruppen neue Kennungen. Linien folgen den neu importierten Zielen, auch wenn sie in der Datei vor den Zielen stehen. Fehlende Ziele bleiben freie Endpunkte. Zwei Importe bilden getrennte Gruppen. Vollständige Yjs-Exporte behalten ihre Zusammenführungslogik.
+When importing an object list without a Yjs state, objects and groups receive new identifiers. Connectors follow the imported targets even when the connectors appear first in the file. Missing targets remain free endpoints. Two imports form separate groups. Complete Yjs exports keep their merging logic.
 
-## S5 · Live-Synchronisation zwischen Browser-Kontexten
+## S5 · Live synchronization between browser contexts
 
-Zwei getrennte Browser-Kontexte öffnen denselben Freigabelink über den lokalen Signaling-Dienst. Beide sehen jeweils die Notiz der anderen Seite. Der Test verwendet echtes WebRTC, ohne gemeinsamen Speicher. Bei einem Umgebungsfehler werden Ursache und lokaler Prüfweg dokumentiert. Bei einem Anwendungsfehler wird die Ursache mit Regressionstest behoben.
+Two separate browser contexts open the same sharing link via the local signaling server. Each participant sees the other's note. The test uses real WebRTC, without shared storage. Document any environmental failure and how to reproduce it locally. Fix application errors and add regression tests.
 
-### Lokale Prüfung von S5
+### Local check of S5
 
-`pnpm exec playwright test tests/e2e/live.spec.ts --project chromium --reporter=line` prüft den vollständigen Ablauf mit einem lokalen Signaling-Dienst auf Port 4455. Der Test nutzt zwei getrennte Browser-Kontexte.
+`pnpm exec playwright test tests/e2e/live.spec.ts --project chromium --reporter=line` checks the complete flow with a local signaling server on port 4455. The test uses two separate browser contexts.
 
-In der isolierten Cloud-Umgebung steht nur Loopback zur Verfügung. Beide Seiten tauschen Angebote und Antworten über den Signaling-Dienst aus. Chromium kann die öffentlichen STUN-Server nicht auflösen und stellt keinen nutzbaren ICE-Kandidaten bereit. Das lässt sich mit einer einzelnen `RTCPeerConnection` samt Datenkanal und lokalem Angebot auch ohne Tafel beobachten.
+In the isolated cloud environment, only loopback is available. Both sides exchange offers and answers via the signaling server. Chromium cannot resolve the public STUN servers and provides no usable ICE candidate. A single `RTCPeerConnection` with a data channel and a local offer reproduces this behavior independently of Tafel.
 
-Für die Gegenprobe lief ein lokaler STUN-Dienst auf `127.0.0.1:19302`. In einer temporären Kopie des Tests setzte ein Init-Skript in beiden Kontexten ausschließlich die ICE-Server der echten `RTCPeerConnection` auf `[{ urls: 'stun:127.0.0.1:19302' }]`. Chromium lief dafür mit `--allow-loopback-in-peer-connection` und `--disable-features=WebRtcHideLocalIpsWithMdns`. Beide Verbindungen erreichten `connected`, beide Notizen kamen an. Für den regulären Test und die veröffentlichte App gelten weiterhin die normalen Einstellungen.
+For comparison, a local STUN service ran on `127.0.0.1:19302`. In a temporary copy of the test, an init script in both contexts changed only the ICE servers of the real `RTCPeerConnection` to `[{ urls: 'stun:127.0.0.1:19302' }]`. Chromium ran with `--allow-loopback-in-peer-connection` and `--disable-features=WebRtcHideLocalIpsWithMdns`. Both connections reached `connected` and both notes arrived. For the regular test and the published app, the normal settings still apply.

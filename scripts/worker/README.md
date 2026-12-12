@@ -1,54 +1,41 @@
-# Delegierte Worker
+# Delegated workers
 
-Die [gemeinsamen Projektregeln](../../AGENTS.md#delegation) legen fest, wann Codex oder Claude Code
-delegiert. Claude Code importiert sie über [CLAUDE.md](../../CLAUDE.md). Der Hauptagent führt reine
-Testläufe direkt in der lokalen Shell aus. Die folgende Reihenfolge gilt für delegierte Aufträge.
+The [common project rules](../../AGENTS.md#delegation) define when Codex or Claude Code delegates. Claude Code imports them through [CLAUDE.md](../../CLAUDE.md). The main agent runs tests directly in the local shell. The following order applies to delegated assignments.
 
-| Reihenfolge | Worker | Modell | Skript | Bericht |
+| Order | Worker | Model | Script | Report |
 |---|---|---|---|---|
-| 1 (Standard) | Muse Code (Abo des Nutzers) | `muse-ember-1.1`, Aufwand `max` | `run-muse.sh` | `<out>/report.jsonl`, `<out>/result.txt` |
-| 2 (nach zwei Fehlschlägen, Limit erreicht oder ohne Muse-Anmeldung) | Claude Code CLI auf OpenCode Go (Abo des Nutzers) | `deepseek-v4.1-flash`, Aufwand `max` | `run.sh` | `<out>/report.json` |
-| 3 (bei Ausfall oder zwei Fehlschlägen, sofern verfügbar) | Haiku-Subagent in Claude Code | `haiku`, Aufwand `high`, zweiter Versuch `max` | – | Antwort des Subagenten |
+| 1 (standard) | Muse Code (user subscription) | `muse-ember-1.1`, effort `max` | `run-muse.sh` | `<out>/report.jsonl`, `<out>/result.txt` |
+| 2 (after two failures, limit reached or without Muse login) | Claude Code CLI on OpenCode Go (user subscription) | `deepseek-v4.1-flash`, effort `max` | `run.sh` | `<out>/report.json` |
+| 3 (on outage or two failures, if available) | Haiku subagent in Claude Code | `haiku`, effort `high`, second attempt `max` | – | Subagent reply |
 
-## Aufruf
+## Invocation
 
 ```sh
-scripts/worker/run-muse.sh <agent> <brief-datei> <out-ordner> [modell]
-scripts/worker/run.sh <agent> <brief-datei> <out-ordner> [modell]
+scripts/worker/run-muse.sh <agent> <brief-file> <out-folder> [model]
+scripts/worker/run.sh <agent> <brief-file> <out-folder> [model]
 ```
 
-- `agent`: `research` (nur lesen), `build` (ein vollständig beschriebener Schritt mit Tests), `check` (ausdrücklich
-  beauftragte Analyse umfangreicher Testergebnisse, nur berichten); Anweisungen in `agents/<agent>.md`, gemeinsame Regeln in `worker-prompt.md`.
-- `out-ordner`: ein Ordner im Scratchpad, nie im Repository.
-- `TAFEL_WORKER_EFFORT` überschreibt den Aufwand (Standard `max`), `TAFEL_WORKER_STEPS` die Schrittzahl von Muse.
-- Im Hintergrund starten. Die Skripte nicht ändern (und keine Änderung daran ziehen), solange ein Worker läuft: bash
-  liest das Skript während der Ausführung weiter.
+- `agent` is `research` (read only), `build` (one fully described step with tests) or `check` (explicitly commissioned analysis of extensive test results, report only). Instructions are in `agents/<agent>.md` and common rules are in `worker-prompt.md`.
+- `out-folder` is a folder in the scratchpad, never in the repository.
+- `TAFEL_WORKER_EFFORT` overrides the effort (default `max`). `TAFEL_WORKER_STEPS` overrides the step count of Muse.
+- Start in the background. Do not change the scripts (and do not pull a change to them) while a worker is running. Bash keeps reading the script while it runs.
 
-## Rechte
+## Permissions
 
-- Jeder Shell-Befehl läuft ohne Rückfrage, außer den Präfixen in `denylist.txt` (interaktive Shells und Editoren, Git-
-  Befehle, die Verlauf oder Arbeitsstand ändern). Die Liste ist ein Geländer, keine Sandbox. Bei Muse setzt sie der
-  PreToolUse-Hook `muse-deny-hook.py` durch (Exit 2 blockiert), bei Go `--disallowedTools`.
-- `research` und `check` bekommen keine Schreibwerkzeuge, `build` schreibt mit Edit und Write.
-- Worker committen und pushen nie; das macht der Hauptagent nach seiner Prüfung des Diffs.
+- Every shell command runs without asking, except for the prefixes in `denylist.txt` (interactive shells and editors, Git commands that change history or working state). The list is a guardrail, not a sandbox. In Muse, the PreToolUse hook `muse-deny-hook.py` enforces it (Exit 2 blocks). In Go, `--disallowedTools` enforces it.
+- `research` and `check` receive no write tools. `build` writes with Edit and Write.
+- Workers never commit or push. The main agent does that after reviewing the diff.
 
 ## Muse Code
 
-- Installation je Container: `curl -fsSL https://dev.meta.ai/install.sh | bash` (Starter in `~/.local/bin/muse`).
-- Netz: `dev.meta.ai`, `developer.meta.com`, `api.meta.ai`, `lookaside.facebook.com`, `auth.meta.com` müssen in der
-  Cloud-Umgebung erlaubt sein.
-- Anmeldung je Container: `muse login` im Hintergrund, die Gerätecode-URL an den Nutzer geben, auf `Logged in` warten.
-  Die Anmeldung liegt in `~/.config/muse/auth.json` (nie ausgeben, kopieren oder committen). Für `api.meta.ai` darf
-  kein Netzwerk-Geheimnis existieren, sonst ersetzt der Proxy das Login-Token. `muse usage` zeigt das Kontingent.
-- Datenschutz: das Skript setzt `--contributor-mode off`, `--disable-web-tools`, `--no-foreign-personal-context` und
-  schaltet Telemetrie, Feedback und Diagnose-Upload ab.
-- Erfahrung aus cardo: Muse ist schnell, hinterlässt aber mehr Review-Befunde (auch geänderte oder gebrochene
-  bestehende Tests). Diffs entsprechend prüfen.
+- Installation per container with `curl -fsSL https://dev.meta.ai/install.sh | bash` (starter in `~/.local/bin/muse`).
+- The domains `dev.meta.ai`, `developer.meta.com`, `api.meta.ai`, `lookaside.facebook.com` and `auth.meta.com` must be allowed in the cloud environment.
+- Login per container with `muse login` in the background. Give the device code URL to the user and wait for `Logged in`. Muse stores credentials in `~/.config/muse/auth.json` (never print, copy or commit it). No network secret may exist for `api.meta.ai`, otherwise the proxy replaces the login token. `muse usage` shows the quota.
+- For privacy the script sets `--contributor-mode off`, `--disable-web-tools` and `--no-foreign-personal-context` and switches off telemetry, feedback and diagnostic upload.
+- In cardo, Muse sometimes changed or broke existing tests. Review test diffs carefully.
 
 ## OpenCode Go
 
-- Der Go-Schlüssel ist ein Netzwerk-Geheimnis der Cloud-Umgebung für `opencode.ai`; der Proxy setzt ihn ein, das
-  Skript übergibt nur den Platzhalter `proxy-injected`. Auf einem Rechner ohne diesen Proxy:
-  `OPENCODE_API_KEY="$(pass show opencode-go)" scripts/worker/run.sh …` (aus einem Passwortmanager, nie aus einer Datei).
-- Der eigene Konfigurationsordner `~/.tafel-worker` trennt den Worker von der Sitzung des Hauptagenten.
-- Die Warnung `[claude-code:unrecognized_model]` ist harmlos. Einen Lauf ohne Fortschritt über mehrere Minuten abbrechen.
+- The Go key is a network secret of the cloud environment for `opencode.ai`. The proxy inserts it and the script passes only the placeholder `proxy-injected`. On a machine without this proxy use `OPENCODE_API_KEY="$(pass show opencode-go)" scripts/worker/run.sh …` (from a password manager, never from a file).
+- Its own configuration folder `~/.tafel-worker` separates the worker from the session of the main agent.
+- The warning `[claude-code:unrecognized_model]` is harmless. Cancel a run with no progress over several minutes.

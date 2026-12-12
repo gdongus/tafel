@@ -1,23 +1,23 @@
-# Tafel – Übergabe an Codex
+# Tafel handoff to Codex
 
-Stand vom 11. Dezember 2026 auf main, Designstand 324fb3b. Projektregeln und Zuständigkeiten stehen in AGENTS.md.
+This note records the state of `main` on December 11, 2026, at design revision `324fb3b`. See [AGENTS.md](AGENTS.md) for project rules and responsibilities.
 
-## Nächster Schritt
+## Next step at the time of handoff
 
-Der Unterschied zwischen dem alten und dem neuen Design war dem Nutzer zu gering. Besprochen sind drei deutlich verschiedene visuelle Entwürfe vor der nächsten Implementierung. Eine Richtung ist noch nicht ausgewählt.
+The user found the old and new designs too similar. Three distinct visual directions were under discussion before the next implementation. The user had yet to choose one.
 
-- Minimal Premium mit reduzierten Werkzeugen und präziser Typografie
-- Creative Studio mit lebendigen Farben und markanten Frames
-- Modern Professional mit klarer Hierarchie und gruppierten Werkzeugen
+- Minimal Premium with a reduced toolset and precise typography
+- Creative Studio with vivid colors and distinctive frames
+- Modern Professional with a clear hierarchy and grouped tools
 
-Für den Vergleich dasselbe Retro-Board mit drei Spalten, mehreren Notizen und einer Auswahl verwenden. Toolbar, Notizen, Frame-Titel und Kontextleiste sollen sich sichtbar unterscheiden. Miro dient als Referenz für die Bedienung. Die durchgehenden Mittellinien über Objekten sind gewünscht.
+Compare the directions using the same retrospective board with three columns, several notes and one selection. Make the toolbar, notes, frame titles and context bar visibly distinct in each design. Use Miro as the interaction reference. The user wants continuous center guides across objects.
 
-## Aktueller Stand
+## Implementation and verification
 
-D1 bis D9 umfassen Farben, Typografie, Icons, Papierkanten, Auswahl, Übergänge, Raster und Frames, dunkles Design und optionalen Fokusmodus im Board-Menü. Der letzte lokale Build ergab 304.056 Byte als einzelne HTML-Datei. Ziel unter 300 KiB, Obergrenze 310 KiB. Keine neuen Laufzeitabhängigkeiten. Tests und Leistungsmessungen lokal halten, GitHub Pages beibehalten.
+D1 through D9 covered colors, typography, icons, paper edges, selection, transitions, the grid and frames, dark mode and optional focus mode in the board menu. The latest local build produced one 304,056-byte HTML file. Aim for under 300 KiB with a hard limit of 310 KiB. Add no runtime dependencies. Keep testing and benchmarking local and retain GitHub Pages.
 
-128 Unit-Tests bestanden. In Chromium einschließlich iPhone- und Android-Profilen gab es sporadische Fehler beim Erstellen einer zweiten Notiz, die Nachtests bestanden. Live-Synchronisation gelang nur im Diagnoselauf mit lokalem STUN-Server. WebKit war nicht verfügbar. Bei 1.000 Objekten und vierfacher CPU-Drosselung stieg die CPU-Zeit beim Ziehen von 4,55 auf 6,98 ms pro Bild. 60 fps auf echter Hardware sind ungeprüft.
+All 128 unit tests passed. Chromium tests, including iPhone and Android profiles, intermittently failed when creating a second note. Reruns passed. Live synchronization succeeded only in a diagnostic run with a local STUN server. WebKit was unavailable. With 1,000 objects and 4× CPU throttling, CPU time for dragging rose from 4.55 to 6.98 ms per frame. Sustained 60 fps on physical hardware remains unverified.
 
-## Muse in einer neuen Umgebung
+## Muse in a new environment
 
-Codex koordiniert. Der externe Worker scripts/worker/run-muse.sh nutzt standardmäßig muse-ember-1.1 mit Aufwand max über das Muse-Abo. Details stehen in scripts/worker/README.md. Die CLI, ihre Anmeldung und der Netzwerkzugang zu Muse sind umgebungsspezifisch. Bei fehlender Anmeldung ist muse login in der Zielumgebung vorgesehen. Keine Anmeldedaten aus anderen Umgebungen kopieren. Der Wrapper setzt einen isolierten Container voraus, da die eigene Muse-Sandbox und Rückfragen deaktiviert sind.
+Codex coordinates the work. The external worker `scripts/worker/run-muse.sh` defaults to `muse-ember-1.1` at `max` effort using the Muse subscription. See the [worker guide](scripts/worker/README.md). The CLI, login and network access to Muse are specific to each environment. If necessary, run `muse login` in the target environment. Never copy credentials from another environment. The wrapper requires an isolated container because it disables Muse's internal sandbox and approval prompts.

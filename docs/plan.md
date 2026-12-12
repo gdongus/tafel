@@ -1,170 +1,169 @@
-# tafel – Plan
+# tafel project plan
 
-Stand: 2026-12-10, Planung (noch kein Code).
+This plan dates from December 10, 2026, before implementation. Section 9 records what shipped locally that day.
 
-## 1. Ziel
+## 1. Goal
 
-Ein Whiteboard, das sich so leicht und flüssig bedienen lässt wie die besten kommerziellen Whiteboards, aber:
+Build a whiteboard as easy and responsive as leading commercial whiteboards. It should ship as **one HTML file**, require **no dedicated server**, database, backend or account, and support **live collaboration** for small groups of up to about ten people.
 
-- als **eine einzige HTML-Datei** ausgeliefert wird,
-- **ohne eigenen Server** auskommt (keine Datenbank, kein Backend, kein Konto),
-- **live zusammen** bearbeitet werden kann (kleine Gruppen, bis etwa 10 Personen gleichzeitig).
+Use familiar interaction patterns. Give tafel its own name, logo, colors, icons and layout.
 
-Wir übernehmen bewährte Bedienprinzipien, **nicht** Namen, Logo, Farben, Icons oder Layout anderer Produkte. tafel bekommt ein eigenes Aussehen.
+## 2. Decisions
 
-## 2. Entscheidungen
-
-| Thema | Entscheidung | Begründung |
+| Area | Decision | Rationale |
 |---|---|---|
-| Auslieferung | Eine `index.html`, gebaut mit Vite + `vite-plugin-singlefile`; Vite dient **nur als Packer** (minimale Konfiguration, kein Framework-Plugin) | Entwicklung in Modulen mit Tests, Ergebnis trotzdem eine Datei, die ohne Internet lädt |
-| Sprache, UI | TypeScript-Module, Bedienelemente (Werkzeugleiste, Kontextleiste, Anwesende) mit direktem DOM, **kein UI-Framework** (Entscheidung 2026-12-10) | Wenige Bedienelemente; kleinere Datei, weniger Last auf alten Rechnern, weniger Abhängigkeiten |
-| Gestaltung | Eigene CSS-Dateien, getrennt vom Code: `src/styles/theme.css` (alle Farben, Schriften, Abstände, Radien als CSS-Variablen) und `src/styles/ui.css` (Bedienelemente). In der gebauten `index.html` steht das Theme seit 2026-12-11 komprimiert in der Nutzlast (vorher lesbarer `<style id="theme">`-Block, Entscheidung 2026-12-10; geändert zugunsten der Dateigröße) | Aussehen anpassen, ohne Code anzufassen (in `theme.css`, dann neu bauen) |
-| Fläche | **WebGL mit PixiJS v8** (Entscheidung 2026-12-10); Texteingabe über ein DOM-Eingabefeld, das während des Bearbeitens über dem Objekt liegt | Grafikkarte übernimmt das Zeichnen, auch auf alten Rechnern mit integrierter Grafik; große Anbieter setzen ebenfalls auf WebGL; PixiJS spart die eigene Engine (Batching, Texte, Hit-Test). Ohne WebGL zeigt tafel einen Hinweis statt eines leeren Boards |
-| Datenmodell, Konflikte | **Yjs** (CRDT) | Konfliktfreies Zusammenführen ohne zentralen Server, MIT-Lizenz |
-| Live-Verbindung | **y-webrtc**, verschlüsselt mit Schlüssel aus dem Raum-Link | Peer-to-Peer; Signaling-Dienst sieht keine Inhalte |
-| Ausweichweg Verbindung | Verbindungsaufbau per Copy-Paste/QR-Code | Funktioniert ganz ohne Signaling-Dienst |
-| Speicherung | **y-indexeddb** im Browser + Export/Import | Kein Server; Export als Sicherung |
-| Asynchrones Teilen | Board als HTML-Datei speichern (App + Board-Stand in einer Datei); beim Öffnen per CRDT zusammenführen | Weitergeben per Mail oder geteiltem Ordner, ohne Verlust |
-| Bereitstellung | Datei lokal öffnen oder über GitHub Pages | Kein Betrieb; Pages ist der zuverlässige Weg für Live-Zusammenarbeit |
+| Distribution | Build one `index.html` with Vite and `vite-plugin-singlefile`. Use Vite only for bundling, with minimal configuration and no framework plugin. | Develop and test separate modules while delivering a single file that works offline. |
+| Language and UI | Use TypeScript modules and direct DOM controls for the toolbar, context bar and participant list. No UI framework (December 10, 2026). | There are few controls. This keeps the file small, reduces load on older computers and limits dependencies. |
+| Styling | Define colors, fonts, spacing and radii as CSS variables in `src/styles/theme.css`. Keep controls in `src/styles/ui.css`. The December 10 design used a readable `<style id="theme">` block. On December 11 the build began compressing the theme with the app to reduce file size. | Edit the theme and rebuild without changing application code. |
+| Canvas | Use **WebGL with PixiJS v8** (December 10, 2026). Overlay a DOM input on the object while editing text. | WebGL uses the GPU even on older machines with integrated graphics. Major whiteboards also use it. PixiJS handles batching, text and hit testing. If WebGL is unavailable, show an explanation. |
+| Data and conflicts | **Yjs** (CRDT) | Merge changes without a central server. MIT licensed. |
+| Live connections | **y-webrtc** with the encryption key in the room link | Peers exchange data directly. The signaling server cannot read board content. |
+| Alternative connection | Exchange connection details by copy and paste or QR code | Works without a signaling server. |
+| Storage | **y-indexeddb** in the browser, plus import and export | No storage server. Exports serve as backups. |
+| Asynchronous sharing | Save the app and board state together in HTML. Merge states using the CRDT on open. | Share by email or shared folder without losing changes. |
+| Hosting | Open the file locally or use GitHub Pages | No server to operate. Pages is the reliable option for live collaboration. |
 
-## 3. Umfang des ersten Wurfs (MVP)
+## 3. Minimum viable product
 
-1. Unendliche Fläche: verschieben, zoomen, Ausschnitt bleibt lokal (nicht für alle mitbewegt).
-2. Objekte: Haftnotiz, Text, Rechteck, Ellipse, Freihand-Stift, Verbindungslinie (haftet an Objekten).
-3. Bearbeiten: auswählen, Mehrfachauswahl (Rahmen ziehen, Shift), verschieben, Größe ändern, löschen, duplizieren, kopieren/einfügen.
-4. Kontextleiste an der Auswahl: Farbe, Schriftgröße, Ebene nach vorn/hinten.
-5. Rückgängig/Wiederholen **pro Person**.
-6. Zusammenarbeit: Raum-Link teilen, Live-Cursor mit Namen und Farbe, Liste der Anwesenden.
-7. Speichern im Browser, Export/Import als JSON, Export als PNG, Speichern als HTML-Datei mit Board-Stand.
+1. An infinite canvas with pan and zoom. Each person controls their own viewport.
+2. Sticky notes, text, rectangles, ellipses, freehand pen strokes and connectors attached to objects.
+3. Selection, multi-selection by marquee or Shift, moving, resizing, deleting, duplicating, copying and pasting.
+4. A context bar at the selection for color, font size and layer order.
+5. Undo and redo **per person**.
+6. A shareable room link, live cursors with names and colors, and a participant list.
+7. Browser storage, JSON import and export, PNG export and a self-contained HTML copy of the board.
 
-Nicht im MVP: Bilder einfügen, Rahmen/Frames, Vorlagen, Kommentare, Abstimmungen, Präsentationsmodus, Mobilbedienung über Touch hinaus.
+Later work includes images, frames, templates, comments, voting, presentation mode and mobile features beyond basic touch support.
 
-## 4. UX-Leitlinien
+## 4. Interaction guidelines
 
-Warum sich gute Whiteboards leicht anfühlen, und was das für tafel heißt:
+1. **Keep the canvas clear.** Use a narrow toolbar. Show options when the user selects an object.
+2. **Make frequent actions immediate.** Type as soon as a note appears, add its neighbor with the plus handle, drag with Alt to duplicate and draw connectors from handles.
+3. **Choose useful defaults.** Give new objects appropriate sizes, colors and fonts. Shrink note text automatically until it fits.
+4. **Help users align objects.** Show guides and equal spacing during a drag.
+5. **Make navigation predictable.** Pan with two fingers or Space and drag. Pinch to zoom. Zoom toward the pointer with the wheel.
+6. **Keep work moving.** Show changes immediately, save in the background and avoid modal dialogs on the board.
+7. **Use single-letter shortcuts.** V selects, N creates a note, T adds text, R draws a rectangle, O an ellipse, L a line, P a pen stroke and H activates the hand tool.
+8. **Keep interactions consistent.** Use the same handles, selection behavior and context bar across objects.
 
-1. **Fast keine feste Oberfläche.** Schmale Werkzeugleiste, sonst freie Fläche. Optionen erscheinen erst an der Auswahl.
-2. **Ein Schritt statt drei.** Notiz anlegen und sofort tippen; Nachbarnotiz per Plus-Griff; Duplizieren per Alt+Ziehen; Linien direkt aus Griffen ziehen.
-3. **Gute Voreinstellungen.** Neue Objekte haben sofort passende Größe, Farbe, Schrift. Text in Notizen verkleinert sich automatisch, bis er passt.
-4. **Ordnung von selbst.** Hilfslinien und gleiche Abstände beim Verschieben.
-5. **Navigation, die sich physisch anfühlt.** Zwei Finger verschieben, Spreizen zoomt, Leertaste+Ziehen verschiebt, Mausrad zoomt zum Zeiger hin.
-6. **Keine Wartezeiten, keine Unterbrechungen.** Jede Änderung sofort sichtbar, Speichern unsichtbar, keine modalen Dialoge auf dem Board.
-7. **Kürzel mit einem Buchstaben.** V Auswahl, N Notiz, T Text, R Rechteck, O Ellipse, L Linie, P Stift, H Hand.
-8. **Alles verhält sich gleich.** Gleiche Griffe, gleiche Auswahl, gleiche Kontextleiste für alle Objekte.
+### Visual design
 
-### Gestaltung
+- The interactive [design reference](../design/vorlage.html) covers tokens, states, motion and light and dark themes. Its `<style id="theme">` block serves as the draft for `src/styles/theme.css`. The reference takes effect once the project owner approves it.
+- Use a four-unit spacing grid, a fixed type scale with system fonts, OKLCH colors with one accent, a few corner radii, soft layered shadows and a consistent icon set. Avoid glass and blur effects to support older computers.
+- Provide hover, pressed, active, keyboard focus and disabled states for every button. Use appropriate cursors.
+- Animate only position and opacity over 120–260 ms with ease-out. Respect the operating system's reduced motion setting.
+- Regenerate text at the resolution appropriate for the zoom level and pixel density.
+- Include the design system in slice 0. Each slice needs functional and visual criteria covering states, motion and sharpness, plus screenshot tests. Deliver screenshots and a short video for each slice.
 
-- **Design-Vorlage:** [`design/vorlage.html`](../design/vorlage.html) legt Aussehen und Gefühl fest (bedienbares Board, Tokens, Zustände, Bewegung, Hell/Dunkel). Ihr `<style id="theme">`-Block ist der Entwurf für `src/styles/theme.css`. Nach Abnahme durch den Projektinhaber gilt sie als Referenz.
-- **Designsystem:** Abstände im 4er-Raster, feste Schriftstufen mit Systemschrift, OKLCH-Farben mit einem Akzent, wenige Radien, weiche mehrlagige Schatten, ein einheitliches Icon-Set; keine Glas- oder Unschärfe-Effekte (Leistung auf alten Rechnern).
-- **Rückmeldung:** jeder Knopf mit Zuständen für Überfahren, Drücken, Aktiv, Tastaturfokus, Deaktiviert; passende Mauszeiger.
-- **Bewegung:** 120–260 ms, nur Position und Transparenz, weiches Auslaufen; „weniger Bewegung“ im Betriebssystem wird respektiert.
-- **Scharfe Darstellung:** Texte werden je nach Zoomstufe und Pixeldichte in passender Auflösung neu erzeugt.
-- **Ab dem Durchstich:** Das Designsystem ist Teil von Slice 0. Jeder Slice hat neben Funktions- auch Gestaltungskriterien (Zustände, Bewegung, Schärfe) und Screenshot-Tests; Screenshots und ein kurzes Video gehören zum Ergebnis jedes Slices.
+## 5. Acceptance criteria
 
-## 5. Abnahmekriterien
+Automate each criterion with Vitest for logic and Playwright for interaction and performance.
 
-Jedes Kriterium bekommt einen automatischen Test (Vitest für Logik, Playwright für Bedienung und Leistung).
+### Interaction
 
-**Bedienung**
-- Gegeben die Fläche, wenn ich `N` drücke und klicke, dann entsteht eine Notiz und der Cursor steht darin; Tippen schreibt sofort Text.
-- Gegeben eine ausgewählte Notiz, wenn ich auf ihren Plus-Griff klicke, dann entsteht daneben eine gleich große Notiz im Bearbeitungsmodus.
-- Gegeben ein Objekt, wenn ich es mit Alt ziehe, dann bleibt das Original stehen und eine Kopie folgt dem Zeiger.
-- Gegeben eine Auswahl, dann erscheint die Kontextleiste an der Auswahl und nirgends sonst; es öffnet sich kein Dialog.
-- Gegeben ein Objekt nahe an einem anderen, wenn ich es verschiebe, dann erscheinen Hilfslinien und es rastet an Kanten und Mitten ein.
-- Die Werkzeugleiste hat höchstens 8 Werkzeuge, jedes mit Ein-Buchstaben-Kürzel.
-- Rückgängig nimmt nur meine eigenen Änderungen zurück, nie die anderer.
+- Pressing `N` and clicking the canvas creates a note with the caret ready for typing.
+- Clicking a selected note's plus handle creates an adjacent note of the same size in edit mode.
+- Alt-dragging an object leaves the original in place and moves a copy with the pointer.
+- The context bar appears only at the selection. No dialog opens.
+- Moving an object near another shows guides and snaps edges and centers into alignment.
+- The toolbar has at most eight tools, each with a single-letter shortcut.
+- Undo affects only the current user's changes.
 
-**Flüssigkeit**
-- Verschieben und Zoomen mit 1.000 Objekten hält im Playwright-Leistungstest im Mittel 60 fps (Frame-Zeit ≤ 16,7 ms, 95. Perzentil ≤ 25 ms) auf der Referenzmaschine (siehe unten).
-- Eine Eingabe (Ziehen, Tippen) ist im nächsten Frame sichtbar.
-- Die gebaute `index.html` startet ohne Netzwerkzugriff. Größenbudget: höchstens 310 kB (317440 Byte) für die gebaute `dist/index.html`, lokal geprüft (PixiJS ist deutlich größer als Konva; nur benötigte Teile importieren).
+### Responsiveness
 
-**Gestaltung**
-- Ändere ich eine Variable in `theme.css` (z. B. `--note-yellow` oder `--font-ui`), dann ändern sich nach dem Build Bedienelemente **und** Objekte auf der Fläche entsprechend.
-- Ändere ich dieselbe Variable im `<style id="theme">`-Block der gebauten `index.html` und lade neu, dann wirkt die Änderung ebenso, ohne neu zu bauen.
-- Im TypeScript-Code stehen keine festen Farben, Schriften oder Abstände; ein Test prüft das.
+- With 1,000 objects, panning and zooming average 60 fps in the Playwright benchmark on the reference machine. Mean frame time must be at most 16.7 ms and the 95th percentile at most 25 ms.
+- The next frame reflects dragging and typing.
+- The built `index.html` starts offline. Check the 310 KiB (317440 byte) limit for `dist/index.html` locally. PixiJS is substantially larger than Konva, so import only the parts needed.
 
-**Leistungsmessung**
-- **Zielgeräte:** Rechner, die bis zu 7 Jahre alt sind (Entscheidung 2026-12-10), mit aktuellem Browser. Referenzprofil: Notebook von etwa 2019, Intel Core i5 der 8. Generation, integrierte Intel-UHD-620-Grafik, 8 GB RAM, Windows 10/11, aktueller Chrome.
-- **Referenzmessung:** auf dem MacBook des Projektinhabers mit 4× gedrosselter CPU als Annäherung an das Referenzprofil; dort gilt das harte 60-fps-Kriterium. Gemessen wird in Slice 1 und danach bei jedem Slice, der das Zeichnen ändert, von Hand mit dem Playwright-Leistungstest. Die Drosselung simuliert keine schwache Grafik; ist ein echtes Gerät nach Referenzprofil verfügbar, wird zusätzlich dort gemessen und der Faktor danach kalibriert. Modell, Browser-Version, Drosselung und Ergebnis werden in `docs/performance.md` protokolliert.
-- **Leistungstechniken von Anfang an:** nur sichtbare Objekte zeichnen, gleichartige Objekte in wenigen Zeichenaufrufen bündeln, Texte als Texturen zwischenspeichern und nur bei Änderung neu erzeugen, beim Verschieben/Zoomen nur die Kamera-Matrix ändern, Änderungen pro Frame bündeln.
-- **Lokal (von Hand gemessen):** derselbe Test mit 4× gedrosselter CPU (Chrome DevTools Protocol) und großzügigen Grenzwerten. Er erkennt Verschlechterungen gegenüber dem letzten Stand, beweist aber keine 60 fps.
+### Appearance
 
-**Zusammenarbeit**
-- Zwei Browser im selben Raum sehen Änderungen des anderen in unter 500 ms (lokales Netz).
-- Gleichzeitiges Verschieben desselben Objekts endet in beiden Browsern im selben Zustand.
-- Live-Cursor zeigen Namen und Farbe der anderen Teilnehmer.
-- Der Signaling-Dienst sieht nur verschlüsselte Daten (Raum-Schlüssel steht im URL-Fragment `#…`, wird nie gesendet).
-- Ohne Signaling-Dienst gelingt die Verbindung per Copy-Paste.
+- Changing a variable such as `--note-yellow` or `--font-ui` in `theme.css` updates the relevant controls and canvas objects after a rebuild.
+- Under the original plan, editing the same variable in the built file's `<style id="theme">` block and reloading should work without a rebuild. Section 2 records the subsequent compression decision.
+- A test checks that TypeScript contains no hardcoded colors, fonts or spacing.
 
-**Speicherung**
-- Nach Neuladen ist der Board-Stand wieder da.
-- Export als HTML, Öffnen der Datei auf einem anderen Rechner zeigt denselben Stand; Öffnen zweier abweichender Stände führt beide ohne Verlust zusammen.
-- Export/Import als JSON ergibt denselben Board-Stand.
+### Performance testing
 
-## 6. Aufbau
+- Support machines up to seven years old with a current browser (December 10, 2026 decision). The reference profile is a circa-2019 laptop with an eighth-generation Intel Core i5, integrated Intel UHD 620 graphics, 8 GB of RAM, Windows 10 or 11 and current Chrome.
+- Approximate the profile on the project owner's MacBook with 4× CPU throttling. Apply the strict 60 fps criterion there. Manually run the Playwright benchmark in slice 1 and every subsequent slice affecting rendering. CPU throttling cannot simulate a slow GPU. If matching hardware becomes available, benchmark it too and calibrate the slowdown factor. Record model, browser version, throttling and results in [performance.md](performance.md).
+- From the start, draw only visible objects, batch similar objects into a few draw calls, cache text textures until content changes, update only the camera matrix for pan and zoom, and batch changes per frame.
+- For manual local runs, use the same test with 4× throttling via the Chrome DevTools Protocol and generous thresholds. This detects regressions. Confirming 60 fps requires the reference run.
+
+### Collaboration
+
+- Two browsers in the same room on a local network see each other's changes in under 500 ms.
+- Concurrent moves of the same object converge to the same state in both browsers.
+- Live cursors show the other participants' names and colors.
+- The signaling server sees only encrypted payloads. The room key stays in the URL fragment (`#…`) and never goes to the server.
+- Copy and paste can establish a connection without signaling infrastructure.
+
+### Persistence
+
+- Reloading restores the board.
+- Opening an HTML export on another computer restores the same state. Opening divergent copies merges them without losing changes.
+- A JSON export and import round trip preserves the board state.
+
+## 6. Architecture
 
 ```mermaid
 flowchart LR
-  UI["UI (DOM):<br/>Werkzeugleiste, Kontextleiste, Anwesende"] --> Tools
-  Tools["Werkzeuge:<br/>Auswahl, Notiz, Form, Linie, Stift"] --> Model
-  Canvas["Fläche (PixiJS, WebGL):<br/>Rendering, Kamera, Hit-Test"] --> Tools
-  Model["Board-Modell (Yjs-Dokument)"] --> Canvas
-  Model --> IDB["y-indexeddb<br/>(Browser-Speicher)"]
-  Model --> RTC["y-webrtc<br/>(Peers, verschlüsselt)"]
-  Model --> IO["Export/Import:<br/>JSON, PNG, HTML"]
-  RTC -. Verbindungsaufbau .-> Sig["Signaling-Dienst<br/>oder Copy-Paste"]
+  UI["UI (DOM)<br/>Toolbar, context bar, participants"] --> Tools
+  Tools["Tools<br/>Select, note, shape, line, pen"] --> Model
+  Canvas["Canvas (PixiJS, WebGL)<br/>Rendering, camera, hit testing"] --> Tools
+  Model["Board model (Yjs document)"] --> Canvas
+  Model --> IDB["y-indexeddb<br/>(browser storage)"]
+  Model --> RTC["y-webrtc<br/>(encrypted peer connections)"]
+  Model --> IO["Export and import<br/>JSON, PNG, HTML"]
+  RTC -. Connection setup .-> Sig["Signaling server<br/>or copy and paste"]
 ```
 
-Regeln:
-- Das Yjs-Dokument ist die einzige Quelle der Wahrheit für den Board-Inhalt. Ausschnitt, Zoom, Auswahl und Werkzeug sind lokaler Zustand.
-- Rendering liest das Modell und zeichnet nur, was sich geändert hat und sichtbar ist.
-- Jedes Objekt ist eine `Y.Map` (id, typ, x, y, b, h, rotation, farbe, text, z) in einer `Y.Map` nach id; Linien referenzieren Objekte per id.
-- Die Fläche (PixiJS) zeichnet per WebGL und kennt kein CSS: Farben und Schriften liest sie beim Start und bei Theme-Änderungen aus den CSS-Variablen (`getComputedStyle`). So steuert `theme.css` auch die Objekte.
+- The Yjs document is authoritative for board content. Viewport, zoom, selection and tool are local.
+- The renderer reads the model and redraws only visible changes.
+- A `Y.Map` keyed by ID contains one `Y.Map` per object with ID, type, x, y, width, height, rotation, color, text and z-order. Connectors reference objects by ID.
+- PixiJS draws with WebGL. It reads CSS variables for colors and fonts through `getComputedStyle` at startup and on theme changes. This lets `theme.css` control canvas objects too.
 
-## 7. Vorgehen: Durchstich, dann Slices
+## 7. Delivery plan
 
-Zuerst ein **Durchstich**, der alle Schichten einmal echt verbindet, danach **Slices**: jeder eine kleine, sichtbare Funktion, von der Bedienung bis zur Speicherung fertig.
+Begin with an end-to-end prototype connecting all layers. Each subsequent slice delivers a small visible feature from user interaction through persistence.
 
-Ablauf pro Slice:
-1. Abnahmekriterien schreiben, Tests zuerst.
-2. Bauen, bis alle Tests grün sind; Push auf `main`.
-3. Die Pages-Bereitstellung (`.github/workflows/ci.yml`, Name `Pages`, nur Push auf `main`) baut die `index.html` mit `pnpm exec vite build` und veröffentlicht sie auf GitHub Pages.
-4. Der Projektinhaber prüft anhand einer kurzen Prüfliste im Browser.
-5. Feedback fließt in den nächsten Slice oder einen kleinen Korrektur-Slice.
+1. Write acceptance criteria and tests first.
+2. Implement until all tests pass, then push to `main` with approval.
+3. The `Pages` workflow in `.github/workflows/ci.yml` runs only on pushes to `main`. It builds `index.html` with `pnpm exec vite build` and publishes it on GitHub Pages.
+4. The owner checks the result in a browser using a short checklist.
+5. Incorporate feedback in the next slice or a small corrective slice.
 
-| # | Slice | Ergebnis zum Ausprobieren |
+| # | Slice | What to try |
 |---|---|---|
-| 0 | **Durchstich** | Eine `index.html` mit Theme-CSS, gebaut, getestet, auf GitHub Pages; Fläche verschieben/zoomen (Trackpad, Maus); `N` + Klick legt Notiz an, sofort tippen, Notiz verschieben; Stand bleibt nach Neuladen; zwei Browser im selben Raum sehen Notizen, Bewegungen und Cursor live |
-| 1 | **Flüssigkeit** | Leistungstest mit 1.000 Objekten (Referenzmessung), Zoom zum Zeiger, Leertaste+Ziehen, Größenbudget fest |
-| 2 | **Notizen komfortabel** | Automatische Schriftgröße, Farbwahl in der Kontextleiste, Plus-Griff, Alt+Ziehen |
-| 3 | **Auswahl und Bearbeiten** | Mehrfachauswahl, Größe ändern, Löschen, Kopieren/Einfügen, Ebenen |
-| 4 | **Rückgängig pro Person** | Strg/Cmd+Z nimmt nur eigene Schritte zurück |
-| 5 | **Text und Formen** | `T`, `R`, `O` mit gleicher Bedienung wie Notizen |
-| 6 | **Stift** | `P`: freihand zeichnen, geglättete Linien |
-| 7 | **Verbindungslinien** | `L` oder Ziehen aus Griff; Linien folgen den Objekten |
-| 8 | **Ordnung von selbst** | Hilfslinien und Einrasten |
-| 9 | **Zusammenarbeit komplett** | Anwesende, Namen und Farben, Verbindung per Copy-Paste |
-| 10 | **Speichern und Teilen** | JSON-Export/-Import, PNG, Board als HTML-Datei, verlustfreies Zusammenführen |
-| 11 | **Feinschliff** | Letzte Details am Aussehen, letzte Leistungsmessung (das Designsystem selbst kommt schon mit Slice 0) |
+| 0 | **End-to-end prototype** | One tested HTML file with theme CSS on GitHub Pages. Pan and zoom by trackpad or mouse. Press `N`, click, type immediately and drag the note. Reload to restore state. Two browsers in a room see notes, moves and cursors live. |
+| 1 | **Responsiveness** | Benchmark 1,000 objects on the reference machine, zoom toward the pointer, pan with Space and drag, set a size budget |
+| 2 | **Notes** | Automatic font sizing, context bar colors, plus handle, Alt-drag |
+| 3 | **Selection and editing** | Multi-select, resize, delete, copy, paste and reorder layers |
+| 4 | **Per-user undo** | Ctrl/Cmd+Z undoes only your own changes |
+| 5 | **Text and shapes** | Use `T`, `R` and `O` with the same interactions as notes |
+| 6 | **Pen** | Draw smooth freehand strokes with `P` |
+| 7 | **Connectors** | Use `L` or drag from a handle. Lines follow their objects. |
+| 8 | **Alignment** | Guides and snapping |
+| 9 | **Collaboration** | Participant list, names, colors and connection by copy and paste |
+| 10 | **Saving and sharing** | JSON import and export, PNG, self-contained HTML and lossless merging |
+| 11 | **Polish** | Final visual adjustments and benchmark. The design system starts in slice 0. |
 
-Einmalig nötig: GitHub Pages im Repo einschalten (Settings → Pages → Source: GitHub Actions); das kann nur der Projektinhaber.
+Only the owner can enable GitHub Pages for the repository. Under Settings → Pages, select GitHub Actions as the source once.
 
-## 8. Offene Fragen
+## 8. Open questions
 
-- Welcher Signaling-Dienst? Öffentliche Server von y-webrtc oder ein eigener auf einem kostenlosen Dienst.
-- Welche Browser müssen unterstützt werden? Vorschlag: aktuelle Chrome, Firefox, Safari, Edge.
-- Wie groß wird die `index.html` mit PixiJS tatsächlich? Wird im Durchstich gemessen.
-- Funktioniert WebRTC beim direkten Öffnen per `file://` in allen Zielbrowsern? Wird im Durchstich per Browser-Test geklärt; GitHub Pages ist der zuverlässige Weg.
+- Should signaling use public y-webrtc servers or a custom server on a free hosting service?
+- Which browsers should we support? The proposal covers current Chrome, Firefox, Safari and Edge.
+- How large will `index.html` be with PixiJS? Measure the prototype.
+- Does WebRTC work in every target browser over `file://`? Test the prototype in each browser. GitHub Pages is the reliable option.
 
-## 9. Stand (2026-12-10)
+## 9. Status on December 10, 2026
 
-Slices 0–11 sind in einem Zug gebaut (lokal, ohne die Prüfung pro Slice durch den Projektinhaber), über den MVP hinaus nach Miro-Vorbild: Rahmen mit Präsentation, Kommentare, Sticker, Vorlagen, Timer, Abstimmen, Suche, Befehlspalette, Minimap, Folgen-Modus, Hell/Dunkel, Export als PNG, JPG, PDF, HTML und JSON.
+The team built slices 0–11 locally in one pass without individual owner reviews. Additional features inspired by Miro included frames and presentations, comments, stickers, templates, a timer, voting, search, a command palette, a minimap, follow mode, light and dark themes, and PNG, JPG, PDF, HTML and JSON exports.
 
-Abweichungen vom Plan:
-- Die Werkzeugleiste hat mehr als 8 Werkzeuge (Miro-nah, auf Wunsch des Projektinhabers); seltene Varianten liegen in Ausklappmenüs.
-- Einige Farben stehen noch fest im TypeScript (Farben der Anwesenden, Cursor-Kontur) statt im Theme.
-- Die Leistung ist nur in einer Container-Umgebung ohne Grafikkarte gemessen ([`performance.md`](performance.md)); die Messung auf dem MacBook mit 4× Drosselung steht aus.
-- Für automatische Veröffentlichungen muss unter Settings → Pages als Quelle GitHub Actions ausgewählt sein.
+The implementation differed from the plan in several ways.
 
-Geklärt aus den offenen Fragen: Die `index.html` ist rund 294 kB groß (Budget 310 kB = 317440 Byte, lokal geprüft). Zwischen Tabs desselben Browsers synchronisiert tafel ohne Signaling-Server (BroadcastChannel); über das Netz ist WebRTC mit den öffentlichen y-webrtc-Servern noch nicht getestet.
+- At the owner's request, the toolbar contained more than eight tools, with less frequent variants in flyouts.
+- Some colors remained hardcoded in TypeScript, including participant colors and cursor outlines.
+- [Performance testing](performance.md) covered only a container without a GPU. The MacBook run with 4× CPU throttling was still pending.
+- Automatic publishing required GitHub Actions as the source under Settings → Pages.
+
+The local build measured about 294 kB against a 310 KiB (317440 byte) limit. Tabs in the same browser synchronized through BroadcastChannel without a signaling server. Networked WebRTC using public y-webrtc servers remained untested.
