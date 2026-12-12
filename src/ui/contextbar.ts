@@ -8,7 +8,7 @@ import {
 import { closePopover, esc, html, keys, openPopover } from './dom';
 import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
-import { INK_NAMES } from './chrome';
+import { INK_NAMES, NOTE_NAMES } from './chrome';
 import { openCommentPopover } from './comments';
 
 const NOTE_SIZES: Array<[number, string]> = [[0, 'Auto'], [14, 'S'], [20, 'M'], [28, 'L'], [40, 'XL']];
@@ -21,7 +21,7 @@ const FRAME_FORMATS: Array<[string, number, number]> = [
 const SHAPE_TEXT = [12, 14, 16, 20, 28, 36];
 const FILLS: Fill[] = ['none', 'white', ...NOTE_COLORS];
 const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none' ? 'transparent' : `var(--note-${f})`);
-const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : f);
+const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : NOTE_NAMES[f]);
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
 const capIcon = (c: Cap, start: boolean) => (c === 'arrow' ? (start ? 'arrowStart' : 'arrowEnd') : c === 'dot' ? (start ? 'dotStart' : 'dotEnd') : 'noArrow');
 const nextCap = (c: Cap): Cap => (c === 'none' ? 'arrow' : c === 'arrow' ? 'dot' : 'none');
@@ -257,11 +257,11 @@ export class ContextBar {
       case 'note': {
         out.push(html(`<span class="ctx-type">${icon('note', 'sm')}<span>Notiz</span></span>`));
         const color = first.color as NoteColor;
-        out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(NOTE_COLORS, color, c => `var(--note-${c})`, c => c, c => {
+        out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(NOTE_COLORS, color, c => `var(--note-${c})`, c => NOTE_NAMES[c], c => {
           s.noteColor = c;
           s.emit('prefs');
           this.patch(objs, () => ({ color: c }));
-        }, 4))));
+        }, 5))));
         const fs = first.fontSize as number;
         out.push(this.dropdown(NOTE_SIZES.find(([v]) => v === fs)?.[1] ?? `${fs}`, 'Schriftgröße', NOTE_SIZES.map(([v, l]) => [v, l === 'Auto' ? 'Automatisch' : `${l} · ${v}`] as [number, string]), fs, v => this.patch(objs, () => ({ fontSize: v }))));
         out.push(this.alignToggle(objs, first.align as TextAlign));

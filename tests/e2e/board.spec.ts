@@ -132,7 +132,7 @@ test.describe('Board_When_working_with_notes', () => {
     const c = await center(page, n);
     await page.mouse.click(c.x, c.y);
     await page.locator('.ctx .swatch').first().click();
-    await page.locator('.ctx-pop .swatch[aria-label="blue"]').click();
+    await page.locator('.ctx-pop .swatch[aria-label="Blau"]').click();
     await expect.poll(async () => (await byType(page, 'note'))[0].color).toBe('blue');
   });
 

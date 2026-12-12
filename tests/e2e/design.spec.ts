@@ -49,16 +49,16 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     const logo = await box(page, '.topleft .logo');
     expect(Math.abs(logo.width - 33)).toBeLessThanOrEqual(1);
     expect(Math.abs(logo.height - 33)).toBeLessThanOrEqual(1);
-    await expect(page.locator('.topleft .logo')).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
-    await expect(page.locator('.topleft .logo svg')).toHaveCSS('stroke', 'rgb(48, 74, 64)');
+    await expect(page.locator('.topleft .logo')).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.15)');
+    await expect(page.locator('.topleft .logo svg')).toHaveCSS('stroke', 'rgb(28, 48, 63)');
     await expect(page.locator('.topleft .wordmark')).toHaveText('tafel');
     const wordmarkSize = await page.evaluate(() => getComputedStyle(document.querySelector('.topleft .wordmark')!).fontSize);
     expect(wordmarkSize).toBe('24px');
     const share = page.locator('[data-share]');
-    await expect(share).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
-    await expect(share).toHaveCSS('color', 'rgb(48, 74, 64)');
+    await expect(share).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.15)');
+    await expect(share).toHaveCSS('color', 'rgb(28, 48, 63)');
     await share.hover();
-    await expect(share).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.22)');
+    await expect(share).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.22)');
     await expect(page.locator('[data-share]')).toContainText('Teilen');
     await expect(page.locator('[data-share] svg')).toHaveCount(1);
     await expect(page.locator('[data-timer]')).toBeVisible();
@@ -146,9 +146,9 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     const note = page.locator('.toolbar [data-tool="note"]');
     await note.click();
     await expect(note).toHaveAttribute('aria-pressed', 'true');
-    await expect(note).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.22)');
+    await expect(note).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.22)');
     await page.mouse.move(640, 200);
-    await expect(note).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
+    await expect(note).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.15)');
     // Der Rest hängt hinter „Mehr“: Vorlagen, Kommentar, Sticker, Bild.
     await page.locator('.toolbar [data-id="more-tools"]').click();
     await expect(page.locator('.more-fly [data-tool="comment"]')).toBeVisible();
@@ -201,16 +201,23 @@ test.describe('Design_When_on_a_wide_desktop', () => {
         notePink: get('--note-pink'), noteBlue: get('--note-blue'), noteText: get('--note-text'),
       };
     });
-    expect(tokens.canvas).toContain('#f7f6f2');
-    expect(tokens.dot).toContain('#dfded7');
-    expect(tokens.text).toContain('#272621');
+    await page.locator('.toolbar [data-tool="note"]').click();
+    const colors = page.locator('[aria-label="Notizfarbe"] .swatch i');
+    await expect(colors).toHaveCount(10);
+    expect(await colors.evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor))).toEqual([
+      'rgb(245, 235, 120)', 'rgb(235, 201, 150)', 'rgb(239, 152, 179)', 'rgb(185, 215, 243)', 'rgb(64, 175, 226)',
+      'rgb(190, 170, 73)', 'rgb(214, 217, 138)', 'rgb(57, 178, 153)', 'rgb(119, 215, 216)', 'rgb(213, 224, 231)',
+    ]);
+    expect(tokens.canvas).toContain('#f0f8fd');
+    expect(tokens.dot).toContain('#cedbe3');
+    expect(tokens.text).toContain('#1c303f');
     expect(tokens.display).toContain('georgia');
     expect(tokens.radiusNote).toBe('4px');
-    expect(tokens.selection).toContain('#327c76');
-    expect(tokens.noteGreen).toContain('#d9e8d7');
-    expect(tokens.notePink).toContain('#f7dad3');
-    expect(tokens.noteBlue).toContain('#d8e6f4');
-    expect(tokens.noteText).toContain('#272621');
+    expect(tokens.selection).toContain('#3c8db6');
+    expect(tokens.noteGreen).toContain('#39b299');
+    expect(tokens.notePink).toContain('#ef98b3');
+    expect(tokens.noteBlue).toContain('#40afe2');
+    expect(tokens.noteText).toContain('#1c303f');
   });
 });
 
@@ -227,10 +234,10 @@ test.describe('Design_When_selecting_on_a_wide_desktop', () => {
     const bar = await box(page, '.ctx');
     expect(Math.abs(bar.y + bar.height - (900 - 60))).toBeLessThanOrEqual(4);
     expect(Math.abs(bar.x + bar.width / 2 - 720)).toBeLessThanOrEqual(40);
-    // Notiz-Chip in Petrol plus die vorhandenen Funktionen.
+    // Notiz-Chip in Schieferblau plus die vorhandenen Funktionen.
     await expect(page.locator('.ctx .ctx-type')).toContainText('Notiz');
     const chipColor = await page.evaluate(() => getComputedStyle(document.querySelector('.ctx .ctx-type')!).color);
-    expect(chipColor).toBe('rgb(50, 124, 118)');
+    expect(chipColor).toBe('rgb(33, 99, 133)');
     await expect(page.locator('.ctx button[aria-label="Farbe"]')).toBeVisible();
     await expect(page.locator('.ctx button[aria-label="Schriftgröße"]')).toBeVisible();
     await expect(page.locator('.ctx button[aria-label="Ausrichtung"]')).toBeVisible();

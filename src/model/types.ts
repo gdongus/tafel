@@ -1,8 +1,8 @@
 // Datenmodell von tafel. Jedes Objekt liegt als Y.Map im Yjs-Dokument;
 // hier steht seine schlichte JSON-Form, mit der Rendering und Werkzeuge arbeiten.
 
-export type NoteColor = 'yellow' | 'orange' | 'pink' | 'violet' | 'blue' | 'teal' | 'green' | 'gray';
-export const NOTE_COLORS: NoteColor[] = ['yellow', 'orange', 'pink', 'violet', 'blue', 'teal', 'green', 'gray'];
+export type NoteColor = 'yellow' | 'ochre' | 'lime' | 'orange' | 'pink' | 'violet' | 'blue' | 'teal' | 'green' | 'gray';
+export const NOTE_COLORS: NoteColor[] = ['yellow', 'orange', 'pink', 'violet', 'blue', 'ochre', 'lime', 'green', 'teal', 'gray'];
 
 /** Farben für Formen, Text, Linien und Stift: Namen aus theme.css (--ink-*). */
 export type InkColor = 'dark' | 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'white';

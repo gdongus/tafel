@@ -16,16 +16,6 @@
   --text-md: 13px;
   --text-lg: 15px;
   --text-xl: 20px;
-  --text-display: 34px;
-
-  /* Abstände: 4er-Raster */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
 
   /* Ecken */
   --radius-xs: 3px;
@@ -34,51 +24,49 @@
   --radius-lg: 15px;
   --radius-full: 999px;
   --radius-note: 4px;
-  --radius-shape: 9px;
 
   /* Neutrale Flächen und Text */
-  --page: #f1efe8;
-  --canvas: #f7f6f2;
-  --canvas-dot: #dfded7;
+  --page: #e6f0f7;
+  --canvas: #f0f8fd;
+  --canvas-dot: #cedbe3;
   --surface: #ffffff;
-  --surface-hover: #f5f4ef;
-  --surface-pressed: #eceae3;
-  --border: #252b351a;
-  --border-strong: #252b352e;
-  --text: #272621;
-  --text-muted: #6f6d64;
-  --text-faint: #a3a196;
-  --tooltip-bg: #272621;
-  --tooltip-text: #f7f6f2;
+  --surface-hover: #edf5fa;
+  --surface-pressed: #ddebf5;
+  --border: #1c303f1a;
+  --border-strong: #1c303f2e;
+  --text: #1c303f;
+  --text-muted: #536c7d;
+  --text-faint: #859bab;
+  --tooltip-bg: #1c303f;
+  --tooltip-text: #f0f8fd;
 
-  /* Soft green tint for the logo, active controls and Share button. */
-  --accent: #327c76;
-  --accent-hover: #2a6a65;
-  --accent-contrast: #ffffff;
-  --accent-soft: #327c761a;
-  --accent-text: #2a6a65;
-  --active-tool-bg: rgb(73 99 90 / 15%);
-  --active-tool-hover: rgb(73 99 90 / 22%);
-  --active-tool-text: #304a40;
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #327c7680;
+  /* Slate blue tint for the logo, active controls and Share button. */
+  --accent: #3c8db6;
+  --accent-hover: #56a2c9;
+  --accent-contrast: #14201c;
+  --accent-soft: #3c8db61a;
+  --accent-text: #216385;
+  --active-tool-bg: rgb(60 141 182 / 15%);
+  --active-tool-hover: rgb(60 141 182 / 22%);
+  --active-tool-text: #1c303f;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #3c8db680;
 
   /* Objekte auf der Fläche */
-  --note-text: #272621;
-  --note-yellow: #f6e7ae;
-  --note-orange: #fae3cb;
-  --note-pink: #f7dad3;
-  --note-violet: #e3ddf2;
-  --note-blue: #d8e6f4;
-  --note-teal: #d3ece8;
-  --note-green: #d9e8d7;
-  --note-gray: #e9e8e2;
+  --note-text: #1c303f;
+  --note-yellow: #f5eb78;
+  --note-orange: #ebc996;
+  --note-pink: #ef98b3;
+  --note-violet: #b9d7f3;
+  --note-blue: #40afe2;
+  --note-teal: #77d7d8;
+  --note-green: #39b299;
+  --note-ochre: #beaa49;
+  --note-lime: #d6d98a;
+  --note-gray: #d5e0e7;
   --shape-fill: #ffffff;
-  --shape-stroke: #3d3c35;
-  --wire: #8a887d;
-  --pen: #c0503f;
-  --guide: #3478ed;
-  --selection: #327c76;
-  --marquee-fill: #327c7612;
+  --guide: #287eae;
+  --selection: #3c8db6;
+  --marquee-fill: #3c8db612;
 
   /* Teilnehmerfarben (Cursor, Auswahl anderer) */
   --peer-1: oklch(63% 0.19 28);
@@ -91,18 +79,15 @@
   --shadow-sm: 0 1px 2px #1a28400d;
   --shadow-float: 0 0 0 1px var(--border), 0 3px 6px #1a284407, 0 7px 21px #1a28440d;
   --shadow-pop: 0 0 0 1px var(--border), 0 6px 12px #1a28440a, 0 16px 40px #1a284414;
-  --shadow-note: 0 1px 1px oklch(28% 0.018 85 / 0.05), 0 3px 10px -3px oklch(28% 0.018 85 / 0.09);
-  --shadow-note-lifted: 0 2px 4px oklch(28% 0.018 85 / 0.06), 0 24px 48px -14px oklch(28% 0.018 85 / 0.24);
 
   /* Bewegung: ruhig, 100–160 ms, kein Überschwingen */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.34, 1.18, 0.64, 1);
   --dur-press: 100ms;
   --dur-fast: 110ms;
   --dur-med: 140ms;
   --dur-slow: 160ms;
   /* Linien-, Text- und Stiftfarben */
-  --ink-dark: #272621;
+  --ink-dark: #1c303f;
   --ink-gray: oklch(54% 0.012 85);
   --ink-red: oklch(60% 0.2 27);
   --ink-orange: oklch(70% 0.17 55);
@@ -115,8 +100,7 @@
   --ink-white: oklch(100% 0 0);
   /* Frames */
   --frame-fill-alpha: 0.45;
-  --frame-stroke: #252b3521;
-  --frame-title: #6f6d64;
+  --frame-stroke: #1c303f21;
   --highlighter-alpha: 0.38;
 }
 
@@ -135,39 +119,24 @@
   --text-faint: oklch(63% 0.01 240);
   --tooltip-bg: oklch(90% 0.006 240);
   --tooltip-text: oklch(21% 0.012 240);
-  --accent: oklch(71% 0.145 163);
+  --accent: oklch(71% 0.145 235);
   --selection: var(--accent);
-  --accent-hover: oklch(76% 0.14 163);
-  --accent-contrast: oklch(16% 0.03 163);
-  --accent-soft: oklch(71% 0.145 163 / 0.16);
-  --accent-text: oklch(79% 0.12 163);
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(71% 0.145 163 / 0.6);
-  --active-tool-bg: rgb(162 197 181 / 16%);
-  --active-tool-hover: rgb(162 197 181 / 23%);
-  --active-tool-text: #d3e6dc;
-  --note-text: oklch(23% 0.018 240);
-  --note-yellow: oklch(82% 0.09 96);
-  --note-orange: oklch(78% 0.085 64);
-  --note-pink: oklch(78% 0.065 12);
-  --note-violet: oklch(77% 0.065 295);
-  --note-blue: oklch(79% 0.055 240);
-  --note-teal: oklch(79% 0.06 185);
-  --note-green: oklch(80% 0.08 148);
-  --note-gray: oklch(79% 0.006 240);
+  --accent-hover: oklch(76% 0.14 235);
+  --accent-contrast: oklch(16% 0.03 235);
+  --accent-soft: oklch(71% 0.145 235 / 0.16);
+  --accent-text: oklch(79% 0.12 235);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(71% 0.145 235 / 0.6);
+  --active-tool-bg: rgb(125 201 241 / 16%);
+  --active-tool-hover: rgb(125 201 241 / 23%);
+  --active-tool-text: #d5efff;
   --shape-fill: oklch(26% 0.01 240);
-  --shape-stroke: oklch(82% 0.01 240);
-  --wire: oklch(72% 0.01 240);
-  --pen: oklch(68% 0.17 32);
   --guide: #68aaff;
-  --marquee-fill: oklch(71% 0.145 163 / 0.10);
+  --marquee-fill: oklch(71% 0.145 235 / 0.10);
   --shadow-sm: 0 1px 2px oklch(10% 0.01 240 / 0.28);
   --shadow-float: 0 0 0 1px var(--border), 0 2px 4px oklch(10% 0.01 240 / 0.22), 0 10px 28px -4px oklch(10% 0.01 240 / 0.38);
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 4px 8px oklch(10% 0.01 240 / 0.28), 0 18px 44px -8px oklch(10% 0.01 240 / 0.48);
-  --shadow-note: 0 1px 1px oklch(10% 0.01 240 / 0.3), 0 4px 10px -2px oklch(10% 0.01 240 / 0.3);
-  --shadow-note-lifted: 0 2px 4px oklch(10% 0.01 240 / 0.3), 0 22px 44px -10px oklch(10% 0.01 240 / 0.5);
   --ink-dark: oklch(92% 0.006 240);
   --ink-gray: oklch(71% 0.01 240);
   --ink-white: oklch(24% 0.01 240);
   --frame-stroke: oklch(88% 0.012 240 / 0.13);
-  --frame-title: oklch(74% 0.01 240);
 }
