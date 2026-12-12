@@ -198,6 +198,8 @@ test.describe('Board_When_drawing_shapes_lines_and_frames', () => {
     await page.keyboard.press('Escape');
     const [s] = await byType(page, 'shape');
     expect(s.kind).toBe('rect');
+    expect(s.fill).toBe('green');
+    expect(s.strokeWidth).toBe(0);
     expect(s.text).toBe('Start');
     expect(Math.round(s.w)).toBe(200);
   });

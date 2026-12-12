@@ -17,7 +17,7 @@ export function defaults(app: App, type: Obj['type'], x: number, y: number, auth
       return { type, x, y, w: 260, h: 30, text: '', fontSize: 22, bold: false, color: 'dark', align: 'left' };
     case 'shape': {
       const ellipse = s.shapeKind === 'ellipse' || s.shapeKind === 'star' || s.shapeKind === 'hexagon';
-      return { type, x, y, w: ellipse ? 160 : 200, h: ellipse ? 140 : 120, kind: s.shapeKind, fill: 'white', stroke: 'dark', strokeWidth: 2, text: '', fontSize: 16 };
+      return { type, x, y, w: ellipse ? 160 : 200, h: ellipse ? 140 : 120, kind: s.shapeKind, fill: 'green', stroke: 'dark', strokeWidth: 0, text: '', fontSize: 16 };
     }
     case 'frame':
       frameCount = Math.max(frameCount, app.board.all().filter(o => o.type === 'frame').length);
