@@ -47,6 +47,7 @@ export class ContextBar {
       for (const id of app.state.selection) if (changed.has(id)) return this.update();
     });
     app.onCam(() => this.schedulePosition());
+    new ResizeObserver(() => this.schedulePosition()).observe(ctx.layer);
     // Wie bei Miro: Während des Ziehens ist die Leiste weg; sie erscheint erst nach dem Loslassen.
     app.state.on('drag', () => this.hide());
     for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => requestAnimationFrame(() => this.update()));
@@ -110,11 +111,16 @@ export class ContextBar {
     const above = tl.y - h - 16 - (sel.some(o => o.type === 'frame') ? 24 : plus ? 44 : 0);
     const below = br.y + (plus ? 56 : 16);
     const mobile = app.viewW <= 640;
-    const x = mobile ? Math.max(12, (app.viewW - w) / 2) : Math.max(76, Math.min((tl.x + br.x - w) / 2, app.viewW - w - 12));
-    const topSafe = 68, botSafe = app.viewH - (mobile ? 116 : 60);
+    const x = Math.max(12, (app.viewW - w) / 2);
+    const topSafe = mobile ? 68 : app.viewW >= 1160 ? 88 : 152;
+    const bottomGap = mobile ? 116 : app.viewW < 1160 || x < 355 ? 80 : app.viewH < 850 ? 22 : 60;
+    const botSafe = app.viewH - bottomGap;
+    const dock = botSafe - h;
+    const clear = x + w < tl.x - 8 || x > br.x + 8 || botSafe < tl.y - 8 || dock > br.y + (plus ? 50 : 8);
     const fits = (y: number) => y >= topSafe && y + h <= botSafe;
     let y: number;
-    if (fits(above)) y = above;
+    if (!mobile && clear && fits(dock)) y = dock;
+    else if (fits(above)) y = above;
     else if (fits(below)) y = below;
     else {
       // Kein Platz ohne Überlappung: die Seite mit der geringeren Überdeckung der Auswahl wählen.
@@ -129,6 +135,10 @@ export class ContextBar {
   }
 
   // ---------- Bausteine ----------
+
+  private side(): 'top' | 'bottom' {
+    return this.el.getBoundingClientRect().top > innerHeight / 2 ? 'top' : 'bottom';
+  }
 
   private patch(objs: Obj[], fn: (o: Obj) => Partial<Obj> | null): void {
     const { board } = this.ctx.app;
@@ -153,7 +163,7 @@ export class ContextBar {
 
   private colorButton(cssColor: string, tip: string, open: (b: HTMLButtonElement) => HTMLElement): HTMLButtonElement {
     const b = html<HTMLButtonElement>(`<button type="button" class="swatch" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="true"><i style="--c:${cssColor}" class="${cssColor === 'transparent' ? 'none' : ''}"></i></button>`);
-    b.onclick = () => openPopover(this.ctx.root, open(b), b, { side: 'bottom', align: 'center' });
+    b.onclick = () => openPopover(this.ctx.root, open(b), b, { side: this.side(), align: 'center' });
     return b;
   }
 
@@ -196,7 +206,7 @@ export class ContextBar {
         };
         m.append(it);
       }
-      openPopover(this.ctx.root, m, b, { side: 'bottom', align: 'start' });
+      openPopover(this.ctx.root, m, b, { side: this.side(), align: 'start' });
     };
     return b;
   }
@@ -228,6 +238,10 @@ export class ContextBar {
       out.push(this.button(grouped ? 'ungroup' : 'group', grouped ? 'Gruppierung aufheben' : 'Gruppieren', () => this.ctx.run(grouped ? 'arrange.ungroup' : 'arrange.group'), { kbd: grouped ? 'Shift+Mod+G' : 'Mod+G' }));
     }
     if (out.length) sep();
+    if (!allLocked) {
+      out.push(this.button('copy', 'Kopieren', () => this.ctx.run('edit.copy'), { kbd: 'Mod+C' }));
+      out.push(this.button('trash', 'Löschen', () => this.ctx.run('edit.delete'), { kbd: 'Delete', cls: 'danger' }));
+    }
     out.push(this.button(allLocked ? 'lock' : 'unlock', allLocked ? 'Entsperren' : 'Sperren', () => this.ctx.run('arrange.lock'), { pressed: allLocked, kbd: 'Shift+Mod+L' }));
     out.push(this.button('more', 'Mehr', b => this.moreMenu(b)));
     return out;
@@ -240,6 +254,7 @@ export class ContextBar {
     const out: HTMLElement[] = [];
     switch (type) {
       case 'note': {
+        out.push(html(`<span class="ctx-type">${icon('note', 'sm')}<span>Notiz</span></span>`));
         const color = first.color as NoteColor;
         out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(NOTE_COLORS, color, c => `var(--note-${c})`, c => c, c => {
           s.noteColor = c;
@@ -267,7 +282,7 @@ export class ContextBar {
             }, { pressed: k === kind });
             grid.append(it);
           }
-          openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
+          openPopover(this.ctx.root, this.panel(grid), b, { side: this.side(), align: 'center' });
         });
         out.push(kb);
         const fill = first.fill as Fill;
@@ -300,7 +315,7 @@ export class ContextBar {
               this.patch(objs, () => ({ style: st }));
             }, { pressed: st === style }));
           }
-          openPopover(this.ctx.root, this.panel(row), b, { side: 'bottom', align: 'center' });
+          openPopover(this.ctx.root, this.panel(row), b, { side: this.side(), align: 'center' });
         }));
         const sc = first.startCap as Cap, ec = first.endCap as Cap;
         out.push(this.button(capIcon(sc, true), 'Anfang', () => this.patch(objs, () => ({ startCap: nextCap(sc) }))));
@@ -332,7 +347,7 @@ export class ContextBar {
             };
             grid.append(it);
           }
-          openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
+          openPopover(this.ctx.root, this.panel(grid), b, { side: this.side(), align: 'center' });
         };
         out.push(b);
         break;
@@ -368,7 +383,7 @@ export class ContextBar {
         this.label('Stärke'),
         this.widths(widths, width, w => this.patch(objs, () => ({ [widthKey]: w }) as Partial<Obj>)),
       );
-      openPopover(this.ctx.root, p, b, { side: 'bottom', align: 'center' });
+      openPopover(this.ctx.root, p, b, { side: this.side(), align: 'center' });
     };
     return b;
   }
@@ -386,7 +401,7 @@ export class ContextBar {
           grid.append(this.button(a.icon!, a.label, () => this.ctx.run(id), { kbd: a.kbd }));
         }
       }
-      openPopover(this.ctx.root, this.panel(grid), b, { side: 'bottom', align: 'center' });
+      openPopover(this.ctx.root, this.panel(grid), b, { side: this.side(), align: 'center' });
     });
   }
 
@@ -401,7 +416,7 @@ export class ContextBar {
       };
       m.append(b);
     }
-    openPopover(this.ctx.root, m, anchor, { side: 'bottom' });
+    openPopover(this.ctx.root, m, anchor, { side: this.side() });
   }
 
   private moreMenu(anchor: HTMLButtonElement): void {
@@ -426,6 +441,6 @@ export class ContextBar {
     m.append(html('<div class="sep"></div>'));
     add('file.export', 'Auswahl exportieren …');
     add('edit.delete', undefined, true);
-    openPopover(this.ctx.root, m, anchor, { side: 'bottom', align: 'end' });
+    openPopover(this.ctx.root, m, anchor, { side: this.side(), align: 'end' });
   }
 }

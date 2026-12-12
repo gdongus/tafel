@@ -1,0 +1,214 @@
+import { expect, test, type Page } from '@playwright/test';
+import { byType, center, createNote, open, toScreen } from './helpers';
+
+// Abnahmetests für Design 1d (Desktop-Anordnung 1440×900, Auswahlleiste, Werkzeugzugriff).
+
+interface Box { x: number; y: number; width: number; height: number }
+const box = async (page: Page, sel: string): Promise<Box> => {
+  const b = await page.locator(sel).boundingBox();
+  expect(b, sel).not.toBeNull();
+  return b!;
+};
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+const disjoint = (a: Box, b: Box) => !overlaps(a, b);
+
+test.describe('Design_When_on_a_wide_desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('then_three_floating_islands_sit_at_the_top_without_overlap', async ({ page }) => {
+    await open(page);
+    const left = await box(page, '.topleft');
+    const mid = await box(page, '.toolbar');
+    const right = await box(page, '.topright');
+    expect(Math.abs(left.x - 28)).toBeLessThanOrEqual(2);
+    expect(Math.abs(left.y - 22)).toBeLessThanOrEqual(2);
+    expect(Math.abs(mid.y - 22)).toBeLessThanOrEqual(2);
+    expect(Math.abs(mid.x + mid.width / 2 - 720)).toBeLessThanOrEqual(8);
+    expect(Math.abs(right.y - 22)).toBeLessThanOrEqual(2);
+    expect(Math.abs(right.x + right.width - (1440 - 28))).toBeLessThanOrEqual(2);
+    expect(disjoint(left, mid)).toBe(true);
+    expect(disjoint(mid, right)).toBe(true);
+    // Werkzeugleiste ist horizontal: Auswahl und Hand nebeneinander auf gleicher Höhe.
+    const sel = await box(page, '.toolbar [data-tool="select"]');
+    const hand = await box(page, '.toolbar [data-tool="hand"]');
+    const note = await box(page, '.toolbar [data-tool="note"]');
+    expect(Math.abs(sel.y - hand.y)).toBeLessThanOrEqual(2);
+    expect(hand.x).toBeGreaterThan(sel.x + sel.width - 2);
+    expect(note.x).toBeGreaterThan(hand.x + hand.width);
+    expect(mid.width).toBeGreaterThan(mid.height);
+    // Undo/Redo unten links, Zoom unten rechts.
+    const undo = await box(page, '.bottomleft [data-undo]');
+    const redo = await box(page, '.bottomleft [data-redo]');
+    expect(undo.y + undo.height).toBeGreaterThan(900 - 90);
+    expect(redo.x).toBeGreaterThan(undo.x);
+    const zoom = await box(page, '.zoombar');
+    expect(Math.abs(zoom.x + zoom.width - (1440 - 28))).toBeLessThanOrEqual(2);
+    expect(Math.abs(zoom.y + zoom.height - (900 - 22))).toBeLessThanOrEqual(2);
+  });
+
+  test('then_logo_wordmark_and_share_button_match_the_design', async ({ page }) => {
+    await open(page);
+    const logo = await box(page, '.topleft .logo');
+    expect(Math.abs(logo.width - 33)).toBeLessThanOrEqual(1);
+    expect(Math.abs(logo.height - 33)).toBeLessThanOrEqual(1);
+    const logoBg = await page.evaluate(() => getComputedStyle(document.querySelector('.topleft .logo')!).backgroundColor);
+    expect(logoBg).toBe('rgb(36, 39, 35)');
+    await expect(page.locator('.topleft .wordmark')).toHaveText('tafel');
+    const wordmarkSize = await page.evaluate(() => getComputedStyle(document.querySelector('.topleft .wordmark')!).fontSize);
+    expect(wordmarkSize).toBe('24px');
+    const shareBg = await page.evaluate(() => getComputedStyle(document.querySelector('[data-share]')!).backgroundColor);
+    expect(shareBg).toBe('rgb(36, 39, 35)');
+    await expect(page.locator('[data-share]')).toContainText('Teilen');
+    await expect(page.locator('[data-share] svg')).toHaveCount(1);
+    await expect(page.locator('[data-timer]')).toBeVisible();
+    await expect(page.locator('[data-comments]')).toBeVisible();
+  });
+
+  test('then_all_tools_are_reachable_and_the_active_tool_is_anthracite', async ({ page }) => {
+    await open(page);
+    for (const tool of ['select', 'hand', 'note', 'text', 'shape', 'line', 'pen', 'frame']) {
+      await expect(page.locator(`.toolbar [data-tool="${tool}"]`)).toBeVisible();
+    }
+    await expect(page.locator('.toolbar [data-id="more-tools"]')).toBeVisible();
+    await page.locator('.toolbar [data-tool="hand"]').click();
+    await expect(page.locator('.toolbar [data-tool="hand"]')).toHaveAttribute('aria-pressed', 'true');
+    const activeBg = await page.evaluate(() => getComputedStyle(document.querySelector('.toolbar [data-tool="hand"]')!).backgroundColor);
+    expect(activeBg).toBe('rgb(36, 39, 35)');
+    // Der Rest hängt hinter „Mehr“: Vorlagen, Kommentar, Sticker, Bild.
+    await page.locator('.toolbar [data-id="more-tools"]').click();
+    await expect(page.locator('.more-fly [data-tool="comment"]')).toBeVisible();
+    await expect(page.locator('.more-fly [data-id="templates"]')).toBeVisible();
+    await expect(page.locator('.more-fly [data-tool="stamp"]')).toBeVisible();
+    await expect(page.locator('.more-fly [data-id="image"]')).toBeVisible();
+    await page.locator('.more-fly [data-tool="comment"]').click();
+    await expect(page.locator('.toolbar [data-tool="comment"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await page.locator('.toolbar [data-id="more-tools"]').click();
+    await page.locator('.more-fly [data-id="templates"]').click();
+    await expect(page.locator('.templates-fly .menu-item').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+  });
+
+  test('then_a_long_board_name_does_not_overlap_the_toolbar', async ({ page }) => {
+    await open(page);
+    await page.locator('.board-name').fill('Ein wirklich sehr langer Boardname für eine lange Sitzung');
+    const left = await box(page, '.topleft');
+    const mid = await box(page, '.toolbar');
+    const right = await box(page, '.topright');
+    expect(disjoint(left, mid)).toBe(true);
+    expect(disjoint(mid, right)).toBe(true);
+  });
+
+  test('then_intermediate_widths_keep_the_islands_apart', async ({ page }) => {
+    await open(page);
+    await page.locator('.board-name').fill('Eine sehr lange Überschrift für das Board');
+    for (const width of [1280, 1160, 1000, 761, 720, 641]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(150);
+      const left = await box(page, '.topleft');
+      const mid = await box(page, '.toolbar');
+      const right = await box(page, '.topright');
+      expect(disjoint(left, mid), `width ${width}`).toBe(true);
+      expect(disjoint(mid, right), `width ${width}`).toBe(true);
+      expect(disjoint(left, right), `width ${width}`).toBe(true);
+    }
+  });
+
+  test('then_the_theme_tokens_match_the_design', async ({ page }) => {
+    await open(page);
+    const tokens = await page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement);
+      const get = (n: string) => cs.getPropertyValue(n).trim().toLowerCase();
+      return {
+        canvas: get('--canvas'), dot: get('--canvas-dot'), text: get('--text'),
+        display: get('--font-display'), radiusNote: get('--radius-note'),
+        selection: get('--selection'), noteGreen: get('--note-green'),
+        notePink: get('--note-pink'), noteBlue: get('--note-blue'), noteText: get('--note-text'),
+      };
+    });
+    expect(tokens.canvas).toContain('#f7f6f2');
+    expect(tokens.dot).toContain('#dfded7');
+    expect(tokens.text).toContain('#272621');
+    expect(tokens.display).toContain('georgia');
+    expect(tokens.radiusNote).toBe('4px');
+    expect(tokens.selection).toContain('#327c76');
+    expect(tokens.noteGreen).toContain('#d9e8d7');
+    expect(tokens.notePink).toContain('#f7dad3');
+    expect(tokens.noteBlue).toContain('#d8e6f4');
+    expect(tokens.noteText).toContain('#272621');
+  });
+});
+
+test.describe('Design_When_selecting_on_a_wide_desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('then_the_context_bar_sits_centred_near_the_bottom', async ({ page }) => {
+    await open(page);
+    await createNote(page, 720, 450, 'Auswahl');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    await expect(page.locator('.ctx')).toBeVisible();
+    const bar = await box(page, '.ctx');
+    expect(Math.abs(bar.y + bar.height - (900 - 60))).toBeLessThanOrEqual(4);
+    expect(Math.abs(bar.x + bar.width / 2 - 720)).toBeLessThanOrEqual(40);
+    // Notiz-Chip in Petrol plus die vorhandenen Funktionen.
+    await expect(page.locator('.ctx .ctx-type')).toContainText('Notiz');
+    const chipColor = await page.evaluate(() => getComputedStyle(document.querySelector('.ctx .ctx-type')!).color);
+    expect(chipColor).toBe('rgb(50, 124, 118)');
+    await expect(page.locator('.ctx button[aria-label="Farbe"]')).toBeVisible();
+    await expect(page.locator('.ctx button[aria-label="Schriftgröße"]')).toBeVisible();
+    await expect(page.locator('.ctx button[aria-label="Ausrichtung"]')).toBeVisible();
+    await expect(page.locator('.ctx button[aria-label="Kopieren"]')).toBeVisible();
+    await expect(page.locator('.ctx button[aria-label="Löschen"]')).toBeVisible();
+    await expect(page.locator('.ctx button[aria-label="Mehr"]')).toBeVisible();
+    const top = await toScreen(page, n.x, n.y);
+    const bottom = await toScreen(page, n.x + n.w, n.y + n.h);
+    expect(disjoint(bar, { x: top.x, y: top.y, width: bottom.x - top.x, height: bottom.y - top.y })).toBe(true);
+  });
+
+  test('then_the_context_bar_stays_in_view_after_resizing', async ({ page }) => {
+    await open(page);
+    await createNote(page, 720, 450, 'Auswahl');
+    await page.mouse.click(720, 450);
+    await expect(page.locator('.ctx')).toBeVisible();
+    for (const width of [900, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => {
+        const bar = await box(page, '.ctx');
+        return Math.abs(bar.x + bar.width / 2 - width / 2);
+      }).toBeLessThan(2);
+      const bar = await box(page, '.ctx');
+      expect(disjoint(bar, await box(page, '.bottomleft'))).toBe(true);
+      expect(disjoint(bar, await box(page, '.zoombar'))).toBe(true);
+    }
+  });
+
+  test('then_a_short_desktop_keeps_the_canvas_above_the_bottom_controls_clickable', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page);
+    await createNote(page, 640, 400, 'Auswahl');
+    await page.mouse.click(640, 400);
+    await expect(page.locator('.ctx')).toBeVisible();
+    await page.mouse.click(640, 700);
+    await expect(page.locator('.ctx')).toBeHidden();
+  });
+
+  test('then_the_context_bar_moves_when_it_would_cover_the_selection', async ({ page }) => {
+    await open(page);
+    await createNote(page, 720, 800, 'Unten');
+    const [n] = await byType(page, 'note');
+    const c = await center(page, n);
+    await page.mouse.click(c.x, c.y);
+    await expect(page.locator('.ctx')).toBeVisible();
+    const bar = await box(page, '.ctx');
+    const top = await toScreen(page, n.x, n.y);
+    const bottom = await toScreen(page, n.x + n.w, n.y + n.h);
+    expect(disjoint(bar, { x: top.x, y: top.y, width: bottom.x - top.x, height: bottom.y - top.y })).toBe(true);
+    expect(bar.x).toBeGreaterThanOrEqual(0);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(1440);
+    expect(bar.y).toBeGreaterThanOrEqual(0);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(900);
+  });
+});

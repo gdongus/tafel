@@ -29,19 +29,27 @@ export function buildChrome(ctx: Ctx): void {
 function buildToolbar(ctx: Ctx): void {
   const { app } = ctx;
   const s = app.state;
-  const bar = html(`<div class="floating toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="vertical"></div>`);
-  const btn = (id: string, ic: string, tip: string, kbd?: string, flyout = false) => {
+  const bar = html(`<div class="floating toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="horizontal"></div>`);
+  // Untermenüs am dauerhaften Knopf verankern, da „Mehr“ beim Öffnen schließt.
+  const show = (menu: HTMLElement, button: HTMLElement) => {
+    if (!bar.contains(button)) {
+      closePopover();
+      button = moreB;
+    }
+    openPopover(ctx.root, menu, button, { side: innerWidth <= 640 ? 'top' : 'bottom', align: 'center' });
+  };
+  const btn = (id: string, ic: string, tip: string, kbd?: string, flyout = false, parent: HTMLElement = bar) => {
     const b = html<HTMLButtonElement>(`<button type="button" class="btn-icon" data-id="${id}" data-tip="${esc(tip)}" ${kbd ? `data-kbd="${kbd}"` : ''} aria-label="${esc(tip)}">${icon(ic)}${flyout ? '<span class="corner"></span>' : ''}</button>`);
-    bar.append(b);
+    parent.append(b);
     return b;
   };
-  const toolBtn = (tool: Tool, ic: string, tip: string, kbd: string, fly?: (b: HTMLButtonElement) => HTMLElement) => {
-    const b = btn(tool, ic, tip, kbd, !!fly);
+  const toolBtn = (tool: Tool, ic: string, tip: string, kbd: string, fly?: (b: HTMLButtonElement) => HTMLElement, parent: HTMLElement = bar) => {
+    const b = btn(tool, ic, tip, kbd, !!fly, parent);
     b.dataset.tool = tool;
     b.onclick = () => {
       const wasActive = s.tool === tool;
       if (!wasActive) s.setTool(tool);
-      if (fly && (wasActive || tool !== 'select')) openPopover(ctx.root, fly(b), b, { side: 'right' });
+      if (fly && (wasActive || tool !== 'select')) show(fly(b), b);
     };
     b.ondblclick = () => s.setTool(tool, true);
     return b;
@@ -51,8 +59,16 @@ function buildToolbar(ctx: Ctx): void {
   toolBtn('hand', 'hand', 'Hand', 'H');
   bar.append(html('<div class="sep"></div>'));
 
-  const templ = btn('templates', 'template', 'Vorlagen');
-  templ.onclick = () => openPopover(ctx.root, templatesMenu(ctx), templ, { side: 'right' });
+  const makeTemplates = (parent: HTMLElement) => {
+    const b = btn('templates', 'template', 'Vorlagen', undefined, false, parent);
+    b.onclick = () => show(templatesMenu(ctx), b);
+    return b;
+  };
+  const makeComment = (parent: HTMLElement, inFly = false) => {
+    const b = toolBtn('comment', 'comment', 'Kommentar', 'C', undefined, parent);
+    if (inFly) b.onclick = () => { s.setTool('comment'); closePopover(); };
+    return b;
+  };
 
   toolBtn('note', 'note', 'Notiz', 'N', () => {
     const f = html(`<div class="flyout grid4" role="menu" aria-label="Notizfarbe"><div class="label">Notiz</div></div>`);
@@ -98,18 +114,18 @@ function buildToolbar(ctx: Ctx): void {
     }
     return f;
   });
+  bar.append(html('<div class="sep"></div>'));
   const penB = btn('pen', 'pen', 'Stift', 'P', true);
   penB.dataset.tool = 'pen';
   let lastDraw: Tool = 'pen';
   penB.onclick = () => {
     const active = s.tool === 'pen' || s.tool === 'highlighter' || s.tool === 'eraser';
     if (!active) s.setTool(lastDraw);
-    openPopover(ctx.root, penFlyout(ctx), penB, { side: 'right' });
+    show(penFlyout(ctx), penB);
   };
   penB.ondblclick = () => s.setTool(lastDraw, true);
   toolBtn('frame', 'frame', 'Frame', 'F');
-  toolBtn('comment', 'comment', 'Kommentar', 'C');
-  toolBtn('stamp', 'stamp', 'Sticker', 'K', () => {
+  const stampFly = () => {
     const f = html(`<div class="flyout grid5" role="menu" aria-label="Sticker"><div class="label">Sticker</div></div>`);
     for (const e of STAMPS) {
       const b = html<HTMLButtonElement>(`<button type="button" class="emoji-btn" aria-pressed="${s.stamp === e}" aria-label="${e}">${e}</button>`);
@@ -122,41 +138,46 @@ function buildToolbar(ctx: Ctx): void {
       f.append(b);
     }
     return f;
-  });
-  const img = btn('image', 'image', 'Bild', 'Shift+Mod+U');
-  img.onclick = () => ctx.run('insert.image');
-
-  bar.append(html('<div class="sep"></div>'));
-  const undo = btn('undo', 'undo', 'Rückgängig', 'Mod+Z');
-  undo.onclick = () => ctx.run('edit.undo');
-  const redo = btn('redo', 'redo', 'Wiederholen', 'Shift+Mod+Z');
-  redo.onclick = () => ctx.run('edit.redo');
+  };
+  const makeStamp = (parent: HTMLElement) => toolBtn('stamp', 'stamp', 'Sticker', 'K', stampFly, parent);
+  const makeImage = (parent: HTMLElement, closeFirst = false) => {
+    const b = btn('image', 'image', 'Bild', 'Shift+Mod+U', false, parent);
+    b.onclick = () => { if (closeFirst) closePopover(); ctx.run('insert.image'); };
+    return b;
+  };
+  // Übrige Werkzeuge: auf breitem Desktop hinter „Mehr“, auf schmalen Bildschirmen direkt in der Leiste.
+  const appendOverflow = (parent: HTMLElement, inFly = false) => {
+    makeTemplates(parent).classList.add('is-overflow');
+    makeComment(parent, inFly).classList.add('is-overflow');
+    makeStamp(parent).classList.add('is-overflow');
+    makeImage(parent, inFly).classList.add('is-overflow');
+  };
+  appendOverflow(bar);
+  const moreB = btn('more-tools', 'plus', 'Mehr Werkzeuge');
+  moreB.onclick = () => {
+    const f = html(`<div class="flyout grid4 more-fly" role="menu" aria-label="Mehr Werkzeuge"><div class="label">Mehr</div></div>`);
+    appendOverflow(f, true);
+    show(f, moreB);
+    syncTools();
+  };
 
   const syncTools = () => {
     const t = s.tool;
     if (t === 'pen' || t === 'highlighter' || t === 'eraser') lastDraw = t;
-    bar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach(b => {
+    ctx.root.querySelectorAll<HTMLButtonElement>('.toolbar [data-tool], .more-fly [data-tool]').forEach(b => {
       const on = b.dataset.tool === t || (b === penB && (t === 'pen' || t === 'highlighter' || t === 'eraser'));
       b.setAttribute('aria-pressed', String(on));
       b.classList.toggle('sticky', on && s.sticky);
     });
+    moreB.setAttribute('aria-pressed', String(t === 'comment' || t === 'stamp'));
     penB.innerHTML = icon(lastDraw) + '<span class="corner"></span>';
     shapeB.innerHTML = icon(shapeIcon(s.shapeKind)) + '<span class="corner"></span>';
     lineB.innerHTML = icon(s.lineStyle) + '<span class="corner"></span>';
   };
   s.on('tool', syncTools);
   s.on('prefs', syncTools);
-  syncTools();
-
-  const syncUndo = () => {
-    undo.disabled = !app.board.undo.canUndo();
-    redo.disabled = !app.board.undo.canRedo();
-  };
-  app.board.undo.on('stack-item-added', syncUndo);
-  app.board.undo.on('stack-item-popped', syncUndo);
-  app.board.undo.on('stack-cleared', syncUndo);
-  syncUndo();
   ctx.root.append(bar);
+  syncTools();
 }
 
 function penFlyout(ctx: Ctx): HTMLElement {
@@ -219,8 +240,10 @@ function buildTopLeft(ctx: Ctx): void {
   const { app } = ctx;
   const el = html(`<div class="floating topleft">
     <div class="logo" aria-hidden="true">${icon('logo')}</div>
+    <span class="wordmark" aria-hidden="true">tafel</span>
+    <span class="vsep tall"></span>
     <input class="board-name" spellcheck="false" maxlength="80" aria-label="Board-Name" placeholder="Unbenanntes Board">
-    <button type="button" class="btn-icon sm" data-menu aria-label="Menü" data-tip="Menü" aria-haspopup="menu">${icon('menu', 'sm')}</button>
+    <button type="button" class="btn-icon" data-menu aria-label="Menü" data-tip="Menü" aria-haspopup="menu">${icon('chev')}</button>
   </div>`);
   const input = el.querySelector<HTMLInputElement>('.board-name')!;
   const fit = () => {
@@ -274,9 +297,10 @@ function buildTopRight(ctx: Ctx): void {
   const { app, collab } = ctx;
   const el = html(`<div class="floating topright">
     <button type="button" class="timer-chip" data-timer-chip hidden aria-label="Timer">${icon('timer', 'sm')}<span></span></button>
+    <button type="button" class="btn-icon" data-timer data-tip="Timer" aria-label="Timer">${icon('timer')}</button>
+    <button type="button" class="btn-icon" data-comments data-tip="Kommentar" aria-label="Kommentar" aria-pressed="false">${icon('comment')}</button>
     <div class="avatars" role="group" aria-label="Im Board"></div>
-    <button type="button" class="btn-icon sm" data-timer data-tip="Timer" aria-label="Timer">${icon('timer', 'sm')}</button>
-    <button type="button" class="btn-primary" data-share aria-label="Teilen">${icon('share', 'sm')}<span class="label">Teilen</span></button>
+    <button type="button" class="btn-primary" data-share aria-label="Teilen">${icon('link')}<span class="label">Teilen</span></button>
   </div>`);
   const avatars = el.querySelector<HTMLElement>('.avatars')!;
   const renderAvatars = () => {
@@ -317,6 +341,11 @@ function buildTopRight(ctx: Ctx): void {
   share.onclick = () => openShare(ctx, share);
   const timerBtn = el.querySelector<HTMLButtonElement>('[data-timer]')!;
   timerBtn.onclick = () => openTimer(ctx, timerBtn);
+  const commentsBtn = el.querySelector<HTMLButtonElement>('[data-comments]')!;
+  commentsBtn.onclick = () => app.state.setTool('comment');
+  const syncComments = () => commentsBtn.setAttribute('aria-pressed', String(app.state.tool === 'comment'));
+  app.state.on('tool', syncComments);
+  syncComments();
 
   const chip = el.querySelector<HTMLButtonElement>('[data-timer-chip]')!;
   chip.onclick = () => openTimer(ctx, chip);
@@ -402,14 +431,15 @@ function buildZoombar(ctx: Ctx): void {
 function buildBottomLeft(ctx: Ctx): void {
   const { collab } = ctx;
   const el = html(`<div class="floating bottomleft">
+    <button type="button" class="btn-icon sm" data-undo data-tip="Rückgängig" data-kbd="Mod+Z" aria-label="Rückgängig">${icon('undo', 'sm')}</button>
+    <button type="button" class="btn-icon sm" data-redo data-tip="Wiederholen" data-kbd="Shift+Mod+Z" aria-label="Wiederholen">${icon('redo', 'sm')}</button>
+    <span class="vsep"></span>
     <button type="button" class="status" data-status aria-label="Verbindung"><span class="live"></span><span class="txt">Offline</span></button>
     <span class="vsep"></span>
     <button type="button" class="btn-icon sm" data-frames data-tip="Frames" data-kbd="Shift+F" aria-label="Frames">${icon('frame', 'sm')}</button>
     <button type="button" class="btn-icon sm" data-help data-tip="Tastenkürzel" data-kbd="?" aria-label="Tastenkürzel">${icon('keyboard', 'sm')}</button>
-    <button type="button" class="btn-icon sm mobile-only" data-undo aria-label="Rückgängig">${icon('undo', 'sm')}</button>
-    <button type="button" class="btn-icon sm mobile-only" data-redo aria-label="Wiederholen">${icon('redo', 'sm')}</button>
   </div>`);
-  // Auf schmalen Bildschirmen sitzen Rückgängig/Wiederholen hier statt am Ende der Werkzeugleiste.
+  // Rückgängig/Wiederholen sitzen unten links statt am Ende der Werkzeugleiste.
   const mUndo = el.querySelector<HTMLButtonElement>('[data-undo]')!;
   const mRedo = el.querySelector<HTMLButtonElement>('[data-redo]')!;
   mUndo.onclick = () => ctx.run('edit.undo');

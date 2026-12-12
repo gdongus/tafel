@@ -8,6 +8,7 @@
 
   /* Schrift: Systemschrift, kein Download, offline */
   --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
   --font-note: var(--font-ui);
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --text-xs: 11px;
@@ -29,52 +30,54 @@
   /* Ecken */
   --radius-xs: 3px;
   --radius-sm: 5px;
-  --radius-md: 8px;
-  --radius-lg: 11px;
+  --radius-md: 10px;
+  --radius-lg: 15px;
   --radius-full: 999px;
-  --radius-note: 3px;
+  --radius-note: 4px;
   --radius-shape: 9px;
 
   /* Neutrale Flächen und Text */
-  --page: oklch(96.2% 0.012 88);
-  --canvas: oklch(98.4% 0.01 90);
-  --canvas-dot: oklch(91% 0.01 90);
-  --surface: oklch(99.6% 0.004 90);
-  --surface-hover: oklch(96.8% 0.008 90);
-  --surface-pressed: oklch(94.2% 0.009 90);
-  --border: oklch(28% 0.014 85 / 0.1);
-  --border-strong: oklch(28% 0.014 85 / 0.17);
-  --text: oklch(19.5% 0.012 80);
-  --text-muted: oklch(47% 0.012 85);
-  --text-faint: oklch(63% 0.01 88);
-  --tooltip-bg: oklch(20% 0.012 80);
-  --tooltip-text: oklch(98.5% 0.004 90);
+  --page: #f1efe8;
+  --canvas: #f7f6f2;
+  --canvas-dot: #dfded7;
+  --surface: #ffffff;
+  --surface-hover: #f5f4ef;
+  --surface-pressed: #eceae3;
+  --border: #252b351a;
+  --border-strong: #252b352e;
+  --text: #272621;
+  --text-muted: #6f6d64;
+  --text-faint: #a3a196;
+  --tooltip-bg: #272621;
+  --tooltip-text: #f7f6f2;
 
-  /* Akzent: Tafelgrün */
-  --accent: oklch(43% 0.115 168);
-  --accent-hover: oklch(38.5% 0.11 168);
-  --accent-contrast: oklch(99% 0.002 90);
-  --accent-soft: oklch(43% 0.115 168 / 0.1);
-  --accent-text: oklch(36% 0.11 168);
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(43% 0.115 168 / 0.5);
+  /* Akzent: Petrol; aktives Werkzeug, Logo und Teilen-Button anthrazit */
+  --accent: #327c76;
+  --accent-hover: #2a6a65;
+  --accent-contrast: #ffffff;
+  --accent-soft: #327c761a;
+  --accent-text: #2a6a65;
+  --active-tool-bg: #242723;
+  --active-tool-text: #ffffff;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #327c7680;
 
   /* Objekte auf der Fläche */
-  --note-text: oklch(22% 0.012 80);
-  --note-yellow: oklch(95% 0.1 95);
-  --note-orange: oklch(91% 0.085 62);
-  --note-pink: oklch(91% 0.065 8);
-  --note-violet: oklch(90% 0.06 305);
-  --note-blue: oklch(92% 0.05 245);
-  --note-teal: oklch(92.5% 0.055 190);
-  --note-green: oklch(93.5% 0.085 150);
-  --note-gray: oklch(95% 0.008 90);
-  --shape-fill: oklch(99.6% 0.004 90);
-  --shape-stroke: oklch(27% 0.014 85);
-  --wire: oklch(38% 0.014 85);
-  --pen: oklch(60% 0.19 30);
+  --note-text: #272621;
+  --note-yellow: #f6e7ae;
+  --note-orange: #fae3cb;
+  --note-pink: #f7dad3;
+  --note-violet: #e3ddf2;
+  --note-blue: #d8e6f4;
+  --note-teal: #d3ece8;
+  --note-green: #d9e8d7;
+  --note-gray: #e9e8e2;
+  --shape-fill: #ffffff;
+  --shape-stroke: #3d3c35;
+  --wire: #8a887d;
+  --pen: #c0503f;
   --guide: #3478ed;
-  --selection: var(--accent);
-  --marquee-fill: oklch(43% 0.115 168 / 0.07);
+  --selection: #327c76;
+  --marquee-fill: #327c7612;
 
   /* Teilnehmerfarben (Cursor, Auswahl anderer) */
   --peer-1: oklch(63% 0.19 28);
@@ -84,9 +87,9 @@
   --online: oklch(66% 0.17 150);
 
   /* Schatten: weich und mehrlagig statt harter Ränder */
-  --shadow-sm: 0 1px 2px oklch(28% 0.018 85 / 0.05), 0 1px 3px oklch(28% 0.018 85 / 0.03);
-  --shadow-float: 0 0 0 1px var(--border), 0 2px 6px oklch(28% 0.018 85 / 0.03), 0 12px 32px -12px oklch(28% 0.018 85 / 0.12);
-  --shadow-pop: 0 0 0 1px var(--border), 0 4px 10px oklch(28% 0.018 85 / 0.04), 0 20px 48px -16px oklch(28% 0.018 85 / 0.18);
+  --shadow-sm: 0 1px 2px #1a28400d;
+  --shadow-float: 0 0 0 1px var(--border), 0 3px 6px #1a284407, 0 7px 21px #1a28440d;
+  --shadow-pop: 0 0 0 1px var(--border), 0 6px 12px #1a28440a, 0 16px 40px #1a284414;
   --shadow-note: 0 1px 1px oklch(28% 0.018 85 / 0.05), 0 3px 10px -3px oklch(28% 0.018 85 / 0.09);
   --shadow-note-lifted: 0 2px 4px oklch(28% 0.018 85 / 0.06), 0 24px 48px -14px oklch(28% 0.018 85 / 0.24);
 
@@ -98,7 +101,7 @@
   --dur-med: 140ms;
   --dur-slow: 160ms;
   /* Linien-, Text- und Stiftfarben */
-  --ink-dark: oklch(22% 0.012 80);
+  --ink-dark: #272621;
   --ink-gray: oklch(54% 0.012 85);
   --ink-red: oklch(60% 0.2 27);
   --ink-orange: oklch(70% 0.17 55);
@@ -111,8 +114,8 @@
   --ink-white: oklch(100% 0 0);
   /* Frames */
   --frame-fill-alpha: 0.45;
-  --frame-stroke: oklch(28% 0.014 85 / 0.13);
-  --frame-title: oklch(43% 0.012 85);
+  --frame-stroke: #252b3521;
+  --frame-title: #6f6d64;
   --highlighter-alpha: 0.38;
 }
 
@@ -132,11 +135,14 @@
   --tooltip-bg: oklch(90% 0.006 240);
   --tooltip-text: oklch(21% 0.012 240);
   --accent: oklch(71% 0.145 163);
+  --selection: var(--accent);
   --accent-hover: oklch(76% 0.14 163);
   --accent-contrast: oklch(16% 0.03 163);
   --accent-soft: oklch(71% 0.145 163 / 0.16);
   --accent-text: oklch(79% 0.12 163);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(71% 0.145 163 / 0.6);
+  --active-tool-bg: #e9e7e0;
+  --active-tool-text: #242723;
   --note-text: oklch(23% 0.018 240);
   --note-yellow: oklch(82% 0.09 96);
   --note-orange: oklch(78% 0.085 64);
