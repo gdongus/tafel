@@ -147,8 +147,13 @@ test.describe('FocusMode_When_leaving_with_Escape', () => {
     await open(page);
     await enable(page);
     await page.locator('[data-menu]').click();
-    await page.locator('.popover.menu .menu-item', { hasText: 'Tastenkürzel' }).click();
+    await page.locator('.popover.menu .menu-item', { hasText: 'Keyboard shortcuts' }).click();
     await expect(page.locator('.dialog-backdrop .dialog')).toBeVisible();
+    const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(shortcuts).toHaveAttribute('lang', 'en');
+    await expect(shortcuts).toContainText('Undo');
+    await expect(shortcuts).toContainText('Pan the canvas');
+    await expect(shortcuts).not.toContainText(/Strg|Umschalt|Werkzeuge/);
     await page.keyboard.press('Escape');
     await expect(page.locator('.dialog-backdrop .dialog')).toBeHidden();
     await expect.poll(() => hasClass(page, 'focus-mode')).toBe(true);

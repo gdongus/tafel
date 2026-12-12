@@ -2,7 +2,7 @@ import { formatHash, recentBoards } from '../collab/session';
 import { defaults, NOTE_SIZE } from '../commands';
 import { objBounds } from '../model/geom';
 import type { Frame, NewObj, Obj } from '../model/types';
-import { anchorOf, closePopover, esc, html, keys, openDialog, openPopover, toast } from './dom';
+import { anchorOf, closePopover, esc, html, isMac, keys, openDialog, openPopover, toast } from './dom';
 import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
 import { focusModeOn, setFocusMode, templatesMenu } from './chrome';
@@ -113,13 +113,15 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
   };
   el.append(foc);
   el.append(actionItem(ctx, 'help.shortcuts'), actionItem(ctx, 'help.palette', 'Alle Befehle'));
-  const priv = item('Datenschutz', '');
+  const priv = item('Privacy', '');
+  priv.lang = 'en';
   priv.onclick = () => {
     closePopover();
     openPrivacy(ctx);
   };
   el.append(priv);
-  const lic = item('Lizenzen', '');
+  const lic = item('Licenses', '');
+  lic.lang = 'en';
   lic.onclick = () => {
     closePopover();
     openLicenses(ctx);
@@ -257,43 +259,68 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
   input.focus();
 }
 
-// ---------- Datenschutz ----------
+// ---------- Privacy and keyboard reference ----------
 
 export function openPrivacy(ctx: Ctx): void {
   const sig = esc(ctx.collab.signalingUrls.join(', '));
-  const el = html(`<div class="dialog privacy" role="dialog" aria-label="Datenschutz"><header><h2>Datenschutz</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body">
-    <p>tafel speichert Boards nur in deinem Browser und in Dateien, die du selbst exportierst. Es gibt kein Konto, keine Cookies und keine Auswertung.</p>
-    <p>Live-Zusammenarbeit ist für jedes Board aus, bis du sie einschaltest. Dann verbindet sich dein Browser mit dem Vermittlungsdienst (${sig}), der den Verbindungsaufbau vermittelt, mit den STUN-Servern stun.l.google.com (Google) und global.stun.twilio.com (Twilio, beide USA), die deine öffentliche IP-Adresse ermitteln, und direkt mit den anderen Teilnehmern. Die Inhalte sind zwischen den Browsern Ende-zu-Ende verschlüsselt: Der Zugangsschlüssel steht nur im Link hinter dem # und geht nie an einen Server, sodass der Vermittlungsdienst den Board-Inhalt nicht lesen kann. Er sieht aber deine IP-Adresse und eine Raumkennung, die aus der Board-ID abgeleitet ist; auch die STUN-Server und die anderen Teilnehmer sehen deine IP-Adresse. Name und Farbe, die du unter „Teilen“ wählst, sehen die anderen Teilnehmer.</p>
-    <p>Der Webserver, von dem du tafel lädst (zum Beispiel GitHub Pages), sieht deine IP-Adresse und protokolliert sie beim Laden der Seite.</p>
+  const el = html(`<div class="dialog privacy" role="dialog" lang="en" aria-label="Privacy"><header><h2>Privacy</h2>
+    <button type="button" class="btn-icon" aria-label="Close">${icon('x')}</button></header><div class="body">
+    <p>tafel stores boards only in your browser and in files you export. It uses no accounts, cookies or analytics.</p>
+    <p>Live collaboration is off until you enable it for a board. Your browser then contacts the signaling server (${sig}) to set up connections and the STUN servers stun.l.google.com (Google) and global.stun.twilio.com (Twilio), both in the US, to discover your public IP address. It connects directly to other participants.</p>
+    <p>Board content is end-to-end encrypted between browsers. The access key appears only in the link after the # and is never sent to a server. The signaling server cannot read your board. It sees your IP address and a room identifier derived from the board ID. STUN servers and other participants also see your IP address. Participants see the name and color you choose when sharing.</p>
+    <p>The web host serving tafel, such as GitHub Pages, sees your IP address and logs it when you load the page.</p>
     </div></div>`);
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
 }
 
-// ---------- Tastenkürzel ----------
+// Use the registered shortcuts so the reference follows changes to key bindings.
+const shortcutLabels: Partial<Record<ActionId, string>> = {
+  'tool.select': 'Select', 'tool.hand': 'Hand', 'tool.note': 'Note', 'tool.text': 'Text',
+  'tool.shape': 'Shape', 'tool.line': 'Connector', 'tool.pen': 'Pen', 'tool.highlighter': 'Highlighter',
+  'tool.eraser': 'Eraser', 'tool.frame': 'Frame', 'tool.comment': 'Comment', 'tool.stamp': 'Sticker',
+  'tool.rect': 'Rectangle', 'tool.ellipse': 'Ellipse', 'insert.image': 'Insert image',
+  'edit.undo': 'Undo', 'edit.redo': 'Redo', 'edit.copy': 'Copy', 'edit.cut': 'Cut', 'edit.paste': 'Paste',
+  'edit.duplicate': 'Duplicate', 'edit.delete': 'Delete', 'edit.selectAll': 'Select all',
+  'edit.text': 'Edit text', 'format.bold': 'Bold',
+  'arrange.front': 'Bring to front', 'arrange.back': 'Send to back', 'arrange.group': 'Group',
+  'arrange.ungroup': 'Ungroup', 'arrange.lock': 'Lock or unlock',
+  'align.left': 'Align left', 'align.hcenter': 'Center horizontally', 'align.right': 'Align right',
+  'align.top': 'Align top', 'align.vcenter': 'Center vertically', 'align.bottom': 'Align bottom',
+  'distribute.h': 'Distribute horizontally', 'distribute.v': 'Distribute vertically',
+  'view.zoomIn': 'Zoom in', 'view.zoomOut': 'Zoom out', 'view.fit': 'Fit all',
+  'view.zoom100': 'Zoom to 100%', 'view.zoomSelection': 'Zoom to selection',
+  'view.minimap': 'Toggle minimap', 'view.frames': 'Frames',
+  'file.save': 'Save as file', 'file.export': 'Export image or PDF', 'file.open': 'Open file',
+  'help.palette': 'Commands', 'help.search': 'Search board', 'help.shortcuts': 'Keyboard shortcuts',
+};
 
 export function openShortcuts(ctx: Ctx): void {
-  const el = html(`<div class="dialog" role="dialog" aria-label="Tastenkürzel"><header><h2>Tastenkürzel</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body"><div class="shortcuts"></div></div></div>`);
+  const el = html(`<div class="dialog" role="dialog" lang="en" aria-label="Keyboard shortcuts"><header><h2>Keyboard shortcuts</h2>
+    <button type="button" class="btn-icon" aria-label="Close">${icon('x')}</button></header><div class="body"><div class="shortcuts"></div></div></div>`);
   const grid = el.querySelector('.shortcuts')!;
   const groups = new Map<string, Array<[string, string]>>();
+  const titles: Record<string, string> = {
+    Werkzeuge: 'Tools', Einfügen: 'Insert', Bearbeiten: 'Edit', Anordnen: 'Arrange', Ansicht: 'View', Hilfe: 'Help',
+  };
+  const key = (k: string) => isMac ? keys(k) : k.replace('Mod', 'Ctrl');
   for (const a of ctx.actions.values()) {
     if (!a.kbd) continue;
-    if (!groups.has(a.group)) groups.set(a.group, []);
-    groups.get(a.group)!.push([a.label, keys(a.kbd)]);
+    const title = titles[a.group] ?? a.group;
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title)!.push([shortcutLabels[a.id] ?? a.label, key(a.kbd)]);
   }
-  groups.set('Fläche', [
-    ['Verschieben der Ansicht', `${isMacLabel('Leertaste')} + Ziehen`],
-    ['Zoomen', `${keys('Mod')} + Scrollen`],
-    ['Objekte schieben', 'Pfeiltasten (⇧ = 10×)'],
-    ['Größe der Auswahl ändern', `${keys('Alt')} + Pfeiltasten (⇧ = 10×)`],
-    ['Kopie ziehen', `${keys('Alt')} + Ziehen`],
-    ['Ohne Einrasten ziehen', `${keys('Mod')} + Ziehen`],
-    ['Seitenverhältnis halten', `${keys('Shift')} + Griff`],
-    ['Notiz anlegen', 'Doppelklick'],
-    ['Nächste Notiz beim Schreiben', 'Tab'],
-    ['Werkzeug behalten', 'Doppelklick auf Werkzeug'],
+  groups.set('Canvas', [
+    ['Pan the canvas', 'Space + drag'],
+    ['Zoom', `${key('Mod')} + scroll`],
+    ['Move objects', 'Arrows (⇧ = 10×)'],
+    ['Resize selection', `${key('Alt')} + arrows (⇧ = 10×)`],
+    ['Drag a copy', `${key('Alt')} + drag`],
+    ['Drag without snapping', `${key('Mod')} + drag`],
+    ['Keep proportions', `${key('Shift')} + drag handle`],
+    ['Create a note', 'Double-click'],
+    ['Next note while typing', 'Tab'],
+    ['Keep tool active', 'Double-click tool'],
   ]);
   for (const [g, rows] of groups) {
     grid.append(html(`<h4>${esc(g)}</h4>`));
@@ -301,10 +328,6 @@ export function openShortcuts(ctx: Ctx): void {
   }
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
-}
-
-function isMacLabel(s: string): string {
-  return s;
 }
 
 // ---------- Frames und Präsentation ----------

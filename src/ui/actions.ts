@@ -281,5 +281,5 @@ export function registerActions(ctx: Ctx): void {
   // ---------- Hilfe ----------
   add({ id: 'help.palette', label: 'Befehle', group: 'Hilfe', kbd: 'Mod+K', icon: 'search', run: () => openPalette(ctx, ''), hidden: true });
   add({ id: 'help.search', label: 'Auf dem Board suchen', group: 'Hilfe', kbd: 'Mod+F', icon: 'search', run: () => openPalette(ctx, 'find') });
-  add({ id: 'help.shortcuts', label: 'Tastenkürzel', group: 'Hilfe', kbd: '?', icon: 'keyboard', run: () => openShortcuts(ctx) });
+  add({ id: 'help.shortcuts', label: 'Keyboard shortcuts', group: 'Hilfe', kbd: '?', icon: 'keyboard', run: () => openShortcuts(ctx) });
 }

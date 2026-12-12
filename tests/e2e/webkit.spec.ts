@@ -28,13 +28,13 @@ test.describe('WebKit_When_opening_tafel', () => {
     await expect.poll(async () => (await byType(page, 'note')).map(n => n.text)).toEqual(['WebKit-Notiz']);
 
     await page.locator('.topleft [data-menu]').click();
-    await page.getByRole('menuitem', { name: 'Lizenzen' }).click();
-    const licenses = page.locator('[aria-label="Lizenzen"]');
+    await page.getByRole('menuitem', { name: 'Licenses' }).click();
+    const licenses = page.locator('[aria-label="Licenses"]');
     await expect(licenses).toBeVisible();
     const licenseText = await licenses.locator('pre').innerText();
     expect(licenseText.length).toBeGreaterThan(100);
     expect(licenseText).toContain('MIT');
-    await licenses.getByRole('button', { name: 'Schließen' }).click();
+    await licenses.getByRole('button', { name: 'Close' }).click();
     await expect(licenses).toBeHidden();
 
     const dl = await exportHtml(page);

@@ -21,8 +21,10 @@ test('Typography_When_reopening_an_export_then_Roboto_and_its_license_are_availa
       return fonts.map(f => f.status);
     })).toContain('loaded');
     await local.locator('[data-menu]').click();
-    await local.getByRole('menuitem', { name: 'Lizenzen' }).click();
+    await local.getByRole('menuitem', { name: 'Licenses' }).click();
     const licenses = local.locator('.dialog.licenses pre');
+    await expect(local.getByRole('dialog', { name: 'Licenses' })).toHaveAttribute('lang', 'en');
+    await expect(licenses).toContainText('tafel is licensed under the MIT License');
     await expect(licenses).toContainText('Roboto Project Authors');
     await expect(licenses).toContainText('SIL OPEN FONT LICENSE Version 1.1');
   } finally {

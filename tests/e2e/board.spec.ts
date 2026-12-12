@@ -165,7 +165,7 @@ test.describe('Board_When_reading_the_licenses', () => {
   test('then_the_menu_shows_the_notices_of_all_bundled_libraries', async ({ page }) => {
     await open(page);
     await page.locator('.topleft [data-menu]').click();
-    await page.locator('.popover.menu .menu-item', { hasText: 'Lizenzen' }).click();
+    await page.locator('.popover.menu .menu-item', { hasText: 'Licenses' }).click();
     const text = await page.locator('.dialog.licenses pre').innerText();
     for (const lib of ['pixi.js', 'yjs', 'y-webrtc', 'y-indexeddb', 'lib0']) expect(text).toContain(lib);
     expect(text).toContain('Permission is hereby granted');

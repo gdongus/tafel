@@ -53,15 +53,8 @@ function pixiWebglOnly(): Plugin {
 }
 
 /**
- * Lizenzhinweise aller mitgelieferten Bibliotheken (MIT, BSD, ISC verlangen sie in jeder Kopie).
- * Sie stehen als Kommentar direkt nach <meta charset="utf-8"> im <head> – so erkennt der Browser
- * die Kodierung auch bei der Base122-Nutzlast –, reisen in exportierte Boards mit, und das
- * Menü „Lizenzen“ zeigt sie an.
- */
-/**
- * Pakete, die als fertig gebündelte Datei eingebunden werden: ihre Abhängigkeiten stecken darin,
- * tauchen aber nicht als eigene Module auf. simple-peer bringt zusätzlich die Browserify-Ersatzmodule
- * für events und process mit, die nicht installiert sind.
+ * Prebuilt bundles include dependencies that do not appear as separate modules.
+ * simple-peer also ships Browserify shims for events and process without installing them.
  */
 const PREBUILT: Record<string, Array<{ name: string; license: string; notice: string }>> = {
   'simple-peer': [
@@ -70,7 +63,7 @@ const PREBUILT: Record<string, Array<{ name: string; license: string; notice: st
   ],
 };
 
-/** Paketordner samt aller Laufzeit-Abhängigkeiten (pnpm legt sie neben das Paket). */
+/** Collect the package and its runtime dependencies from the pnpm layout. */
 function withDependencies(dir: string, seen: Set<string>): void {
   const real = realpathSync(dir);
   if (seen.has(real)) return;
@@ -80,6 +73,10 @@ function withDependencies(dir: string, seen: Set<string>): void {
   for (const dep of Object.keys(pkg.dependencies ?? {})) withDependencies(join(base, dep), seen);
 }
 
+/**
+ * Keep notices for MIT, BSD and ISC libraries after the charset declaration.
+ * The Licenses dialog and exported boards both read this comment.
+ */
 function licenseNotice(): Plugin {
   const dirs = new Set<string>();
   return {
@@ -96,11 +93,11 @@ function licenseNotice(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler: html => {
-        // Gleiche Lizenztexte nur einmal: Copyright-Zeilen sammeln, Lizenztext je Gruppe einmal ausgeben.
+        // Group identical license terms and keep every copyright notice.
         const groups = new Map<string, { names: string[]; copyrights: Set<string>; text: string }>();
         const all = new Set<string>();
         const extras: Array<{ name: string; license: string; notice: string }> = [];
-        // tafel selbst zuerst (MIT, LICENSE im Projektordner), danach die Bibliotheken.
+        // Start with the project MIT license, then collect the libraries.
         all.add(realpathSync('.'));
         for (const dir of dirs) {
           const name = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string }).name;
@@ -112,17 +109,17 @@ function licenseNotice(): Plugin {
         for (const dir of all) {
           const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string; author?: string | { name: string } };
           const file = readdirSync(dir).find(f => /^(licen[cs]e|copying)(\.|$)/i.test(f));
-          // Streng: Ohne Lizenzdatei braucht das Paket Lizenz-Eintrag samt Autor, sonst bricht der Build ab.
+          // Fail if a package has neither a license file nor complete license and author metadata.
           const problem = licenseProblem(pkg, !!file);
-          if (problem) throw new Error(`tafel-licenses: ${problem} (Ordner: ${dir})`);
+          if (problem) throw new Error(`tafel-licenses: ${problem} (directory: ${dir})`);
           if (!file) {
-            // Ohne Lizenzdatei: Hinweis aus der package.json, Lizenztext wie bei den anderen Paketen derselben Lizenz.
+            // Use the author from package.json and the matching license text from another package.
             const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
             extras.push({ name: `${pkg.name} ${pkg.version}`, license: pkg.license ?? '?', notice: `Copyright (c) ${author ?? pkg.name}` });
             continue;
           }
           const raw = file ? readFileSync(join(dir, file), 'utf8').replace(/\r\n/g, '\n') : '';
-          // Lizenztext ab "Permission …" (MIT, ISC) bzw. "Redistribution …" (BSD); davor steht der Copyright-Hinweis.
+          // The copyright notice precedes "Permission" (MIT, ISC) or "Redistribution" (BSD).
           const start = raw.search(/^(Permission is hereby|Permission to use|Redistribution and use)/m);
           const text = start < 0 ? `License: ${pkg.license ?? '?'}` : raw.slice(start).trim();
           const notice = (start < 0 ? raw : raw.slice(0, start)).split('\n').map(l => l.trim())
@@ -135,15 +132,15 @@ function licenseNotice(): Plugin {
         }
         for (const e of extras) {
           const g = [...groups.entries()].filter(([k]) => k.startsWith(e.license + '|')).sort((a, b) => b[1].names.length - a[1].names.length)[0]?.[1];
-          if (!g) throw new Error(`Kein ${e.license}-Lizenztext für ${e.name}`);
+          if (!g) throw new Error(`Missing ${e.license} license text for ${e.name}`);
           g.names.push(e.name);
           g.copyrights.add(e.notice);
         }
         const parts = [...groups.entries()].map(([key, g]) =>
           [`${key.split('|')[0]}: ${g.names.sort().join(', ')}`, ...[...g.copyrights].sort(), '', g.text].join('\n'));
-        // "--" darf in einem HTML-Kommentar nicht vorkommen.
-        const body = ['tafel is licensed under the MIT License (Copyright (c) 2026 tafel authors; full text below under MIT).\nThe licenses of the bundled libraries follow.', ...parts].join('\n\n' + '='.repeat(40) + '\n\n').replace(/--/g, '- -');
-        if (!html.includes('<meta charset="utf-8">')) throw new Error('tafel-licenses: <meta charset="utf-8"> in index.html nicht gefunden');
+        // HTML comments cannot contain "--".
+        const body = ['tafel is licensed under the MIT License.', ...parts].join('\n\n===\n\n').replace(/--/g, '- -');
+        if (!html.includes('<meta charset="utf-8">')) throw new Error('tafel-licenses: <meta charset="utf-8"> missing from index.html');
         return html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8"><!--LICENSES\n${body}\n-->`);
       },
     },

@@ -437,7 +437,7 @@ function buildBottomLeft(ctx: Ctx): void {
     <button type="button" class="status" data-status aria-label="Verbindung"><span class="live"></span><span class="txt">Offline</span></button>
     <span class="vsep"></span>
     <button type="button" class="btn-icon sm" data-frames data-tip="Frames" data-kbd="Shift+F" aria-label="Frames">${icon('frame', 'sm')}</button>
-    <button type="button" class="btn-icon sm" data-help data-tip="Tastenkürzel" data-kbd="?" aria-label="Tastenkürzel">${icon('keyboard', 'sm')}</button>
+    <button type="button" class="btn-icon sm" data-help data-tip="Keyboard shortcuts" data-kbd="?" aria-label="Keyboard shortcuts">${icon('keyboard', 'sm')}</button>
   </div>`);
   // Rückgängig/Wiederholen sitzen unten links statt am Ende der Werkzeugleiste.
   const mUndo = el.querySelector<HTMLButtonElement>('[data-undo]')!;

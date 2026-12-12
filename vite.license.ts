@@ -1,22 +1,18 @@
-/** Lizenzangaben eines Pakets aus seiner package.json (nur die hier geprüften Felder). */
+/** Package metadata used by the build to check licenses. */
 export interface LicensePkg {
   name: string;
   license?: string;
   author?: string | { name?: string };
 }
 
-/** Name des Autors aus der package.json: String oder Objekt mit `name`. */
+/** Read the author from either a string or an object with a `name` field. */
 export function authorName(pkg: LicensePkg): string | undefined {
   return typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
 }
 
-/**
- * Strenge Lizenzprüfung für den Build: Ein Paket braucht eine Lizenzdatei oder
- * einen Lizenz-Eintrag samt Autor in der package.json. Rückgabe ist eine
- * Fehlermeldung mit Paketname oder null, wenn alles vorliegt.
- */
+/** Require a license file or both a license and an author in package.json. */
 export function licenseProblem(pkg: LicensePkg, hasLicenseFile: boolean): string | null {
   if (hasLicenseFile) return null;
   if (pkg.license && authorName(pkg)) return null;
-  return `${pkg.name}: weder Lizenzdatei noch Lizenz-Eintrag samt Autor in package.json`;
+  return `${pkg.name}: provide a license file or specify both license and author in package.json`;
 }

@@ -114,20 +114,20 @@ test.describe('Privacy_When_reading_the_privacy_notice', () => {
     await setup(page);
     await gotoTafel(page, '/');
     await page.locator('.topleft [data-menu]').click();
-    await page.getByRole('menuitem', { name: 'Datenschutz' }).click();
-    const dialog = page.locator('[aria-label="Datenschutz"]');
+    await page.getByRole('menuitem', { name: 'Privacy' }).click();
+    const dialog = page.locator('[aria-label="Privacy"]');
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('ws://127.0.0.1:9');
     await expect(dialog).toContainText('stun.l.google.com');
     await expect(dialog).toContainText('global.stun.twilio.com');
     await expect(dialog).toContainText('GitHub Pages');
-    // Board-Inhalt Ende-zu-Ende verschlüsselt, Zugangsschlüssel nur im Link, Verbindungsdaten getrennt benannt.
-    await expect(dialog).toContainText('zwischen den Browsern Ende-zu-Ende verschlüsselt');
-    await expect(dialog).toContainText('nur im Link hinter dem #');
-    await expect(dialog).toContainText('nie an einen Server');
-    await expect(dialog).toContainText('Raumkennung, die aus der Board-ID abgeleitet ist');
-    await expect(dialog).toContainText('die STUN-Server und die anderen Teilnehmer sehen deine IP-Adresse');
-    await expect(dialog).toContainText('protokolliert sie beim Laden der Seite');
+    // Check encryption, key handling and connection metadata separately.
+    await expect(dialog).toContainText('end-to-end encrypted between browsers');
+    await expect(dialog).toContainText('only in the link after the #');
+    await expect(dialog).toContainText('never sent to a server');
+    await expect(dialog).toContainText('room identifier derived from the board ID');
+    await expect(dialog).toContainText('STUN servers and other participants also see your IP address');
+    await expect(dialog).toContainText('logs it when you load the page');
   });
 });
 

@@ -88,14 +88,14 @@ export function openForeignBoard(ctx: Ctx): Promise<'own' | 'insert' | null> {
   });
 }
 
-// ---------- Lizenzen ----------
+// ---------- Licenses ----------
 
-/** Lizenzhinweise der mitgelieferten Bibliotheken (vom Build als Kommentar in den <head> gesetzt). */
+/** The build inserts bundled library notices as a comment in the document head. */
 export function openLicenses(ctx: Ctx): void {
-  let text = 'Lizenzhinweise sind nur in der gebauten Datei enthalten.';
+  let text = 'Library notices are available in the production build.';
   for (const n of [...document.childNodes, ...document.head.childNodes]) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
-  const el = html(`<div class="dialog licenses" role="dialog" aria-label="Lizenzen"><header><h2>Lizenzen</h2>
-    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
+  const el = html(`<div class="dialog licenses" lang="en" role="dialog" aria-label="Licenses"><header><h2>Licenses</h2>
+    <button type="button" class="btn-icon" aria-label="Close">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
   el.querySelector('pre')!.textContent = text + '\n\nRoboto 350\n' + robotoLicense;
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;

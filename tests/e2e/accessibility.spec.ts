@@ -62,7 +62,7 @@ test.describe('Accessibility_When_a_dialog_is_open', () => {
   test('then_tab_cycles_inside_the_privacy_dialog_and_escape_returns_focus_to_the_trigger', async ({ page }) => {
     await open(page);
     await page.locator('[data-menu]').click();
-    await page.locator('.popover.menu .menu-item', { hasText: 'Datenschutz' }).click();
+    await page.locator('.popover.menu .menu-item', { hasText: 'Privacy' }).click();
     const dialog = page.locator('.dialog-backdrop .dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute('aria-modal', 'true');

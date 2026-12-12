@@ -15,7 +15,7 @@ export function captureOriginalHtml(): void {
   originalHtml = serializeDocument();
 }
 
-/** Ganzes Dokument samt Kommentaren (der Lizenzhinweis steht im <head> nach dem Charset). */
+/** Keep the full document including the license comment after the charset declaration. */
 function serializeDocument(): string {
   let out = '<!DOCTYPE html>\n';
   for (const n of document.childNodes) {
