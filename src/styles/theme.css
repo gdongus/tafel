@@ -53,16 +53,16 @@
 
   /* Objekte auf der Fläche */
   --note-text: #1c303f;
-  --note-yellow: #f5eb78;
-  --note-orange: #ebc996;
-  --note-pink: #ef98b3;
-  --note-violet: #b9d7f3;
-  --note-blue: #40afe2;
-  --note-teal: #77d7d8;
-  --note-green: #39b299;
-  --note-ochre: #beaa49;
-  --note-lime: #d6d98a;
-  --note-gray: #d5e0e7;
+  --note-blue: #5dbbe6;
+  --note-gray: #dbe5eb;
+  --note-green: #57bea8;
+  --note-lime: #dcdf9c;
+  --note-ochre: #c8b764;
+  --note-orange: #eed1a6;
+  --note-pink: #f1a7be;
+  --note-teal: #8bddde;
+  --note-violet: #c4ddf5;
+  --note-yellow: #f6ee8c;
   --shape-fill: #ffffff;
   --guide: #287eae;
   --selection: #3c8db6;

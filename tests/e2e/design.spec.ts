@@ -205,8 +205,8 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     const colors = page.locator('[aria-label="Notizfarbe"] .swatch i');
     await expect(colors).toHaveCount(10);
     expect(await colors.evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor))).toEqual([
-      'rgb(245, 235, 120)', 'rgb(235, 201, 150)', 'rgb(239, 152, 179)', 'rgb(185, 215, 243)', 'rgb(64, 175, 226)',
-      'rgb(190, 170, 73)', 'rgb(214, 217, 138)', 'rgb(57, 178, 153)', 'rgb(119, 215, 216)', 'rgb(213, 224, 231)',
+      'rgb(246, 238, 140)', 'rgb(238, 209, 166)', 'rgb(241, 167, 190)', 'rgb(196, 221, 245)', 'rgb(93, 187, 230)',
+      'rgb(200, 183, 100)', 'rgb(220, 223, 156)', 'rgb(87, 190, 168)', 'rgb(139, 221, 222)', 'rgb(219, 229, 235)',
     ]);
     expect(tokens.canvas).toContain('#f0f8fd');
     expect(tokens.dot).toContain('#cedbe3');
@@ -214,9 +214,9 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     expect(tokens.display).toContain('georgia');
     expect(tokens.radiusNote).toBe('4px');
     expect(tokens.selection).toContain('#3c8db6');
-    expect(tokens.noteGreen).toContain('#39b299');
-    expect(tokens.notePink).toContain('#ef98b3');
-    expect(tokens.noteBlue).toContain('#40afe2');
+    expect(tokens.noteGreen).toContain('#57bea8');
+    expect(tokens.notePink).toContain('#f1a7be');
+    expect(tokens.noteBlue).toContain('#5dbbe6');
     expect(tokens.noteText).toContain('#1c303f');
   });
 });
