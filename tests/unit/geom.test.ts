@@ -88,6 +88,13 @@ describe('Line_When_its_ends_have_fixed_anchors', () => {
     expect(after[3]).toBeCloseTo(450);
   });
 
+  it('then_center_points_switch_sides_when_the_target_moves_below', () => {
+    const from = { id: 'a', x: 50, y: 50, ax: 0.5, ay: 0.5 };
+    const line = { from, to: { ...from, id: 'b' }, style: 'straight' as const };
+    expect(linePoints(line, get)).toEqual([106, 50, 294, 50]);
+    expect(linePoints(line, id => id === 'b' ? note('b', 0, 300) : objs.a)).toEqual([50, 106, 50, 294]);
+  });
+
   it('then_the_side_facing_the_other_end_is_chosen', () => {
     expect(sideAnchor(objs.a, { x: 500, y: 60 })).toEqual({ ax: 1, ay: 0.5 });
     expect(sideAnchor(objs.a, { x: 40, y: -300 })).toEqual({ ax: 0.5, ay: 0 });

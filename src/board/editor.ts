@@ -43,6 +43,7 @@ export class Editor {
       if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         this.el.blur();
+        if (e.key === 'Escape' && app.state.sticky) app.state.setTool('select');
       }
       if (e.key === 'Tab' && this.id) {
         if (e.shiftKey) {

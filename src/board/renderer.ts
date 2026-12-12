@@ -908,7 +908,7 @@ function dashPoly(g: Graphics, p: number[], dash: number, gap: number): void {
   }
 }
 
-function drawCap(g: Graphics, p: number[], atEnd: boolean, cap: Cap, width: number, color: number): void {
+export function drawCap(g: Graphics, p: number[], atEnd: boolean, cap: Cap, width: number, color: number): void {
   if (cap === 'none' || p.length < 4) return;
   const n = p.length;
   const [tx, ty, fx, fy] = atEnd ? [p[n - 2], p[n - 1], p[n - 4], p[n - 3]] : [p[0], p[1], p[2], p[3]];

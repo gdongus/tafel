@@ -70,7 +70,7 @@ export interface Endpoint {
   /** Freier Punkt in Weltkoordinaten (oder letzter bekannter Punkt). */
   x: number;
   y: number;
-  /** Fester Anker am gebundenen Objekt, relativ zu seiner Box (0…1); fehlt bei älteren Linien. */
+  /** Relativer Anker (0…1). Die Mitte (0.5, 0.5) wählt die zugewandte Seite automatisch. */
   ax?: number;
   ay?: number;
 }

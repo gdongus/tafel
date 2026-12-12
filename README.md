@@ -7,6 +7,8 @@ tafel is an infinite whiteboard for small teams. Draw, take notes, connect shape
 ## Using a board
 
 - Press `N`, click the canvas and start typing. Use the plus handle to add a nearby note. Press `?` for **Keyboard shortcuts**.
+- Double-click a tool to keep placing shapes, notes, text, stickers or arrows. A lock marks the active tool. Press `Esc` to return to selection. Hold Space and drag to pan outside text editing.
+- Press `L` and click the start and end of an arrow, or drag between them. Press `Esc` to cancel the preview. The four edge dots keep a fixed anchor. The center dot automatically chooses the side facing the other end.
 - Open **Menü → Farbschema** to choose Porzellan, Lagune, Aprikose, Dämmerung, Sonne, Plakat, Herbst or Sorbet. Each has four families of five shades. **Klassisch** restores the original ten colors. The browser remembers this setting locally, so collaborators can use different schemes on the same board.
 - In the selection tool, click or tap an object to select it. Pan with a trackpad, Space and drag, or a right-button drag. On touchscreens, drag the empty canvas to pan and pinch to zoom.
 - Browse the scrollable emoji grid in the sticker picker. For variants such as skin tones or flags, enter one emoji using your device's emoji keyboard or paste it into the field.

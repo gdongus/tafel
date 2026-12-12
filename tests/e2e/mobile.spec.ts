@@ -246,3 +246,14 @@ test('Mobile_When_placing_a_custom_sticker_then_the_emoji_stays_intact', async (
   await page.touchscreen.tap(200, 200);
   await expect.poll(async () => (await byType(page, 'stamp'))[0]?.emoji).toBe('👩🏽‍🚀');
 });
+
+test('Mobile_When_tapping_arrow_ends_then_only_the_second_tap_creates_a_line', async ({ page }) => {
+  await open(page);
+  await page.locator('.toolbar [data-tool="line"]').tap();
+  await page.locator('.flyout[aria-label="Linien"] button').first().tap();
+  await page.touchscreen.tap(70, 180);
+  expect(await byType(page, 'line')).toHaveLength(0);
+  await page.touchscreen.tap(270, 230);
+  expect(await byType(page, 'line')).toHaveLength(1);
+  await expect(page.locator('[data-tool="select"]')).toHaveAttribute('aria-pressed', 'true');
+});

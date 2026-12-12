@@ -1,3 +1,4 @@
+import { drawCap } from './renderer';
 import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
@@ -12,7 +13,7 @@ const EDGE_TOL = 12;
 const LONG_PRESS_MS = 450;
 /** Touch: Bewegung in px, bis zu der eine Berührung als Antippen gilt. */
 const TAP_SLOP = 8;
-const DOT_ANCHORS = [{ ax: 0.5, ay: 0 }, { ax: 1, ay: 0.5 }, { ax: 0.5, ay: 1 }, { ax: 0, ay: 0.5 }];
+const DOT_ANCHORS = [{ ax: 0.5, ay: 0 }, { ax: 1, ay: 0.5 }, { ax: 0.5, ay: 1 }, { ax: 0, ay: 0.5 }, { ax: 0.5, ay: 0.5 }];
 import { hitObj, hitRect, hitTest, setHitSlop } from './hit';
 
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
@@ -36,6 +37,8 @@ const DOT_OFFSET = 14;
 
 /** Zeiger-, Rad- und Touch-Bedienung der Fläche sowie das Overlay (Auswahl, Griffe, Hilfslinien). */
 export class Interaction {
+  // Between two clicks the preview is local, with no open undo transaction.
+  private pendingLine: Extract<Drag, { kind: 'line' }> | null = null;
   private drag: Drag | null = null;
   private hover: Obj | null = null;
   private hoverDot: { id: string; side: number } | null = null;
@@ -106,6 +109,10 @@ export class Interaction {
     });
     app.renderer.overlayFn = (g, cam) => this.drawOverlay(g, cam);
     app.state.on('tool', () => {
+      if (app.state.tool !== 'line') {
+        this.pendingLine = null;
+        if (this.drag?.kind === 'line') this.cancelDrag();
+      }
       this.updateCursor();
       app.renderer.requestRender();
     });
@@ -216,9 +223,17 @@ export class Interaction {
         this.drag = { kind: 'create', start: w, cur: w };
         return;
       case 'line': {
-        const target = this.connectTarget(w);
         this.beginDragAction();
-        this.drag = { kind: 'line', from: target ? { id: target.id, x: w.x, y: w.y } : { x: w.x, y: w.y }, cur: w, target: null, moved: false };
+        if (this.pendingLine) {
+          this.drag = this.pendingLine;
+          this.pendingLine = null;
+          this.previewLine(this.drag, w);
+          return;
+        }
+        const dot = this.dotAt(s);
+        const target = this.connectTarget(w);
+        const from = dot ? { ...w, id: dot.id, ...DOT_ANCHORS[dot.side] } : target ? { ...w, id: target.id } : w;
+        this.drag = { kind: 'line', from, cur: w, target: null, moved: false };
         return;
       }
       case 'pen': case 'highlighter':
@@ -356,6 +371,7 @@ export class Interaction {
     this.lastPointer = s;
     const d = this.drag;
     if (!d) {
+      if (this.pendingLine) return this.previewLine(this.pendingLine, w);
       this.updatePlusNear(s);
       this.updateHover(s, w);
       return;
@@ -423,18 +439,13 @@ export class Interaction {
         app.renderer.requestRender();
         return;
       }
-      case 'line':
-        d.cur = w;
-        d.moved = d.moved || Math.hypot((w.x - d.from.x) * this.z, (w.y - d.from.y) * this.z) > 4;
-        d.target = this.connectTarget(w, d.from.id);
-        app.renderer.requestRender();
-        return;
+      case 'line': return this.previewLine(d, w);
       case 'endpoint': {
         const line = app.board.get(d.id) as Line | undefined;
         if (!line) return;
         const other = d.end === 'from' ? line.to.id : line.from.id;
         d.cur = w;
-        d.target = this.connectTarget(w, other);
+        d.target = this.connectionCandidate(w, other);
         const ep: Endpoint = d.target ? this.bind(d.target, w, this.endPoint(d.end === 'from' ? line.to : line.from)) : { x: w.x, y: w.y };
         this.schedule(() => app.board.update(d.id, { [d.end]: ep } as Partial<Line>));
         app.renderer.requestRender();
@@ -525,6 +536,8 @@ export class Interaction {
     }
     this.flush();
     const w = this.world(e);
+    // Hit-test the release while the target dots are still visible.
+    if (d.kind === 'line' && e.type !== 'pointercancel') this.previewLine(d, w);
     this.drag = null;
     app.interacting = false;
     this.guides.update(performance.now());
@@ -548,7 +561,9 @@ export class Interaction {
         break;
       case 'resize': break;
       case 'create': this.finishCreate(d); break;
-      case 'line': this.finishLine(d); break;
+      case 'line':
+        if (e.type !== 'pointercancel') this.finishLine(d);
+        break;
       case 'endpoint': break;
       case 'pen': this.finishPen(d); break;
       case 'erase': break;
@@ -659,29 +674,44 @@ export class Interaction {
       // Frame unter vorhandene Objekte legen, die er umschließt.
       app.board.update(id, { z: app.board.minZ() - 1 });
     }
-    this.afterCreate(id, tool === 'shape');
+    this.afterCreate(id, tool === 'shape' && !app.state.sticky);
+  }
+
+  private previewLine(d: Extract<Drag, { kind: 'line' }>, w: { x: number; y: number }): void {
+    d.cur = w;
+    d.moved = Math.hypot(w.x - d.from.x, w.y - d.from.y) * this.z > 4;
+    d.target = this.connectionCandidate(w, d.from.id);
+    this.app.renderer.requestRender();
   }
 
   private finishLine(d: Extract<Drag, { kind: 'line' }>): void {
     const app = this.app;
-    let from = d.from;
-    const fromObj = from.id ? app.board.get(from.id) : undefined;
-    // Ohne festen Startanker zielt das Ende auf den Startpunkt der Geste, sonst auf den Anker.
-    const fromPoint = fromObj && from.ax === undefined ? { x: from.x, y: from.y } : this.endPoint(from);
-    let to: Endpoint = d.target ? this.bind(d.target, d.cur, fromPoint) : { x: d.cur.x, y: d.cur.y };
-    if (fromObj && from.ax === undefined) from = this.bind(fromObj, { x: from.x, y: from.y }, this.endPoint(to));
     if (!d.moved) {
-      if (app.state.tool !== 'line') return;
-      // Klick ohne Ziehen: Linie in Standardlänge
-      from = { x: d.from.x, y: d.from.y };
-      to = { x: d.from.x + 160, y: d.from.y };
+      if (app.state.tool === 'select' && d.from.ax !== undefined) app.state.setTool('line');
+      if (app.state.tool === 'line') {
+        app.state.clearSelection();
+        this.pendingLine = d;
+      }
+      return;
     }
     const id = app.board.create({
-      type: 'line', x: 0, y: 0, w: 0, h: 0, from, to,
-      style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+      type: 'line', x: 0, y: 0, w: 0, h: 0, ...this.lineGeometry(d),
+      startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
     });
     app.state.select([id]);
     if (app.state.tool === 'line' && !app.state.sticky) app.state.setTool('select');
+  }
+
+  private lineGeometry(d: Extract<Drag, { kind: 'line' }>) {
+    const app = this.app;
+    let from = d.from;
+    if (from.id && !app.board.get(from.id)) from = { x: from.x, y: from.y };
+    const fromObj = from.id ? app.board.get(from.id) : undefined;
+    // Ohne festen Startanker zielt das Ende auf den Startpunkt der Geste, sonst auf den Anker.
+    const fromPoint = fromObj && from.ax === undefined ? { x: from.x, y: from.y } : this.endPoint(from);
+    const to: Endpoint = d.target ? this.bind(d.target, d.cur, fromPoint) : { x: d.cur.x, y: d.cur.y };
+    if (fromObj && from.ax === undefined) from = this.bind(fromObj, { x: from.x, y: from.y }, this.endPoint(to));
+    return { from, to, style: app.state.lineStyle };
   }
 
   private finishPen(d: Extract<Drag, { kind: 'pen' }>): void {
@@ -800,7 +830,9 @@ export class Interaction {
   private updateHover(s: { x: number; y: number }, w: { x: number; y: number }): void {
     const app = this.app;
     if (app.state.tool === 'select') {
-      this.hoverDot = this.dotAt(s);
+      const dot = this.dotAt(s);
+      if (dot?.side !== this.hoverDot?.side) app.renderer.requestRender();
+      this.hoverDot = dot;
       const h = this.handleAt(s);
       if (h) {
         this.setCursor(h === 'e' || h === 'w' ? 'ew-resize' : h === 'n' || h === 's' ? 'ns-resize' : h === 'nw' || h === 'se' ? 'nwse-resize' : 'nesw-resize');
@@ -817,7 +849,7 @@ export class Interaction {
       if (!hit && this.hover && this.nearDots(this.hover, s)) return;
       this.setHover(hit);
     } else if (app.state.tool === 'line') {
-      this.setHover(this.connectTarget(w) ?? null);
+      this.connectionCandidate(w);
     } else this.setHover(null);
   }
 
@@ -883,21 +915,29 @@ export class Interaction {
     return null;
   }
 
-  /** Verbindungspunkte (vier Seiten) des einzeln ausgewählten Objekts. */
+  /** Only offer a center connection while drawing or reconnecting. */
   private dots(): Array<{ id: string; side: number; x: number; y: number }> {
     const app = this.app;
-    if (app.state.tool !== 'select' || this.drag) return [];
+    const connecting = this.drag?.kind === 'line' || this.drag?.kind === 'endpoint';
+    if (!connecting && (this.drag || !['select', 'line'].includes(app.state.tool))) return [];
     const sel = app.selected();
-    // Verbindungspunkte am ausgewählten Objekt, sonst (wie Miro) am Objekt unter dem Zeiger.
-    const o = sel.length === 1 ? sel[0] : sel.length === 0 && !this.touch ? this.hover : null;
+    const o = connecting || app.state.tool === 'line' ? this.hover ?? (this.pendingLine ? null : sel[0])
+      : sel.length === 1 ? sel[0] : sel.length === 0 && !this.touch ? this.hover : null;
+    return this.pointsFor(o, connecting || app.state.tool === 'line');
+  }
+
+  private pointsFor(o: Obj | null | undefined, includeCenter = true) {
+    const app = this.app;
     if (!o || o.locked || o.type === 'line' || o.type === 'pen' || o.type === 'comment' || o.type === 'frame' || app.editingId) return [];
     const p0 = worldToScreen(app.cam, o.x, o.y), p1 = worldToScreen(app.cam, o.x + o.w, o.y + o.h);
     if (p1.x - p0.x < 24 || p1.y - p0.y < 24) return [];
     const cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2;
-    return [
+    const points = [
       { id: o.id, side: 0, x: cx, y: p0.y - DOT_OFFSET }, { id: o.id, side: 1, x: p1.x + DOT_OFFSET, y: cy },
       { id: o.id, side: 2, x: cx, y: p1.y + DOT_OFFSET }, { id: o.id, side: 3, x: p0.x - DOT_OFFSET, y: cy },
     ];
+    if (includeCenter) points.push({ id: o.id, side: 4, x: cx, y: cy });
+    return points;
   }
 
   private nearDots(o: Obj, s: { x: number; y: number }): boolean {
@@ -911,9 +951,24 @@ export class Interaction {
     return null;
   }
 
+  // Keep the dots reachable across the gap between the border and the dot.
+  private connectionCandidate(w: { x: number; y: number }, exclude?: string): Obj | null {
+    const s = worldToScreen(this.app.cam, w.x, w.y);
+    const prev = this.hover;
+    const dot = this.dotAt(s);
+    const hit = dot && dot.id !== exclude ? this.app.board.get(dot.id) : this.connectTarget(w, exclude);
+    this.setHover(hit ?? (prev && prev.id !== exclude && this.nearDots(prev, s) ? prev : null));
+    const next = this.dotAt(s);
+    if (next?.side !== this.hoverDot?.side) this.app.renderer.requestRender();
+    this.hoverDot = next;
+    return hit ?? null;
+  }
+
   /** Gebundener Endpunkt mit festem Anker: am Rand, wenn dort losgelassen, sonst an der Seitenmitte zum Gegenüber. */
   private bind(o: Obj, p: { x: number; y: number }, toward: { x: number; y: number }): Endpoint {
-    return { id: o.id, x: p.x, y: p.y, ...anchorFor(o, p, toward, EDGE_TOL / this.z) };
+    const q = worldToScreen(this.app.cam, p.x, p.y);
+    const dot = this.pointsFor(o).find(d => Math.hypot(d.x - q.x, d.y - q.y) <= 5 + this.slop());
+    return { id: o.id, x: p.x, y: p.y, ...(dot ? DOT_ANCHORS[dot.side] : anchorFor(o, p, toward, EDGE_TOL / this.z)) };
   }
 
   /** Weltpunkt eines Endpunkts: Anker, sonst Mitte des Objekts, sonst der freie Punkt. */
@@ -1002,10 +1057,11 @@ export class Interaction {
         }
       }
       // Bei Notizen folgen die Verbindungspunkte den Plus-Griffen.
-      const quiet = sel.length === 1 && sel[0].type === 'note' && !this.el.classList.contains('plus-near');
+      const quiet = !this.drag && app.state.tool === 'select' && sel.length === 1 && sel[0].type === 'note' && !this.el.classList.contains('plus-near');
       for (const d of quiet ? [] : this.dots()) {
-        const active = this.hoverDot && this.hoverDot.side === d.side;
+        const active = this.hoverDot?.id === d.id && this.hoverDot.side === d.side;
         g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.25, color: accent });
+        if (d.side === 4) g.circle(d.x, d.y, 2).fill(active ? surface : accent);
       }
     }
 
@@ -1042,7 +1098,7 @@ export class Interaction {
     });
     if (animating) app.renderer.requestRender();
 
-    const d = this.drag;
+    const d = this.drag ?? this.pendingLine;
     if (!d) return;
     if (d.kind === 'marquee') {
       const r = rectS(normRect(d.start.x, d.start.y, d.cur.x, d.cur.y));
@@ -1061,18 +1117,28 @@ export class Interaction {
         // Künftiger Ankerpunkt als Punkt am Rand
         const cur = d.cur;
         const toward = d.kind === 'line' ? this.endPoint(d.from) : this.otherEnd(d);
-        if (cur && toward) {
+        if (cur && toward && this.hoverDot?.side !== 4) {
           const p = this.endPoint(this.bind(d.target, cur, toward));
           const q = toS(p.x, p.y);
           g.circle(q.x, q.y, 5).fill(surface).stroke({ width: 2, color: accent });
         }
       }
     }
+    if (d.kind === 'line' && this.pendingLine) {
+      const p = toS(d.from.x, d.from.y);
+      g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 2, color: accent });
+    }
     if (d.kind === 'line' && d.moved) {
-      const a = this.endPoint(d.from);
-      const pa = toS(a.x, a.y), pb = toS(d.cur.x, d.cur.y);
-      g.moveTo(pa.x, pa.y).lineTo(pb.x, pb.y).stroke({ width: 2, color: accent, cap: 'round' });
-      g.circle(pb.x, pb.y, 4).fill(accent);
+      const path = polyOf(this.lineGeometry(d), id => app.board.get(id));
+      for (let i = 0; i < path.length; i += 2) {
+        const p = toS(path[i], path[i + 1]);
+        path[i] = p.x;
+        path[i + 1] = p.y;
+        if (i === 0) g.moveTo(p.x, p.y);
+        else g.lineTo(p.x, p.y);
+      }
+      g.stroke({ width: 2, color: accent, cap: 'round', join: 'round' });
+      drawCap(g, path, true, 'arrow', 2, accent);
     }
     if (d.kind === 'pen' && d.points.length >= 2) {
       const hl = app.state.tool === 'highlighter';

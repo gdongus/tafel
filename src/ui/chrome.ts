@@ -58,7 +58,13 @@ function buildToolbar(ctx: Ctx): void {
       if (!wasActive) s.setTool(tool);
       if (fly && (wasActive || tool !== 'select')) show(fly(b), b);
     };
-    b.ondblclick = () => s.setTool(tool, true);
+    if (tool !== 'select') {
+      b.dataset.tip = tip + ' · Doppelklick zum Feststellen';
+      b.ondblclick = () => {
+        closePopover();
+        s.setTool(tool, !s.sticky);
+      };
+    }
     return b;
   };
 
@@ -83,7 +89,7 @@ function buildToolbar(ctx: Ctx): void {
       sw.onclick = () => {
         s.noteColor = c;
         s.emit('prefs');
-        s.setTool('note');
+        s.setTool('note', s.sticky);
         closePopover();
       };
       f.append(sw);
@@ -98,7 +104,7 @@ function buildToolbar(ctx: Ctx): void {
       b.onclick = () => {
         s.shapeKind = k;
         s.emit('prefs');
-        s.setTool('shape');
+        s.setTool('shape', s.sticky);
         closePopover();
       };
       f.append(b);
@@ -113,7 +119,7 @@ function buildToolbar(ctx: Ctx): void {
       b.onclick = () => {
         s.lineStyle = st;
         s.emit('prefs');
-        s.setTool('line');
+        s.setTool('line', s.sticky);
         closePopover();
       };
       row.append(b);
@@ -133,11 +139,23 @@ function buildToolbar(ctx: Ctx): void {
   toolBtn('frame', 'frame', 'Frame', 'F');
   const makeStamp = (parent: HTMLElement) => {
     const button = toolBtn('stamp', 'stamp', 'Sticker', 'K', undefined, parent);
-    button.onclick = () => pickSticker(ctx.root, s.stamp, emoji => {
+    // The modal would otherwise intercept the second click.
+    let timer = 0;
+    const choose = () => pickSticker(ctx.root, s.stamp, emoji => {
       s.stamp = emoji;
       s.emit('prefs');
-      s.setTool('stamp');
+      s.setTool('stamp', s.tool === 'stamp' && s.sticky);
     });
+    button.onclick = e => {
+      clearTimeout(timer);
+      if (!e.detail) choose();
+      else timer = window.setTimeout(() => { if (button.isConnected) choose(); }, 320);
+    };
+    button.ondblclick = () => {
+      clearTimeout(timer);
+      closePopover();
+      s.setTool('stamp', !(s.tool === 'stamp' && s.sticky));
+    };
     return button;
   };
   const makeImage = (parent: HTMLElement, closeFirst = false) => {
@@ -170,9 +188,12 @@ function buildToolbar(ctx: Ctx): void {
       b.classList.toggle('sticky', on && s.sticky);
     });
     moreB.setAttribute('aria-pressed', String(t === 'comment' || t === 'stamp'));
+    moreB.classList.toggle('sticky', s.sticky && (t === 'stamp' || t === 'comment'));
     penB.innerHTML = icon(lastDraw) + '<span class="corner"></span>';
     shapeB.innerHTML = icon(shapeIcon(s.shapeKind)) + '<span class="corner"></span>';
     lineB.innerHTML = icon(s.lineStyle) + '<span class="corner"></span>';
+    bar.querySelectorAll('.tool-lock').forEach(el => el.remove());
+    bar.querySelectorAll('.sticky').forEach(b => b.append(html(`<span class="tool-lock" aria-label="Festgestellt, Esc zum Beenden">${icon('lock')}</span>`)));
   };
   s.on('tool', syncTools);
   s.on('prefs', syncTools);

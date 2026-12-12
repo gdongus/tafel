@@ -147,8 +147,10 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
     const o = e.id ? get(e.id) : undefined;
     if (!o) return { x: e.x, y: e.y, side: null as null | 'h' | 'v' };
     if (e.ax !== undefined && e.ay !== undefined) {
-      const p = anchorPoint(o, e as Anchor);
-      const nx = e.ax - 0.5, ny = e.ay - 0.5;
+      // A center connection follows the facing side without crossing the object.
+      const anchor = e.ax === 0.5 && e.ay === 0.5 ? sideAnchor(o, toward) : e as Anchor;
+      const p = anchorPoint(o, anchor);
+      const nx = anchor.ax - 0.5, ny = anchor.ay - 0.5;
       if (Math.abs(nx) >= Math.abs(ny)) return { x: p.x + Math.sign(nx) * GAP, y: p.y, side: 'h' as const };
       return { x: p.x, y: p.y + Math.sign(ny) * GAP, side: 'v' as const };
     }
