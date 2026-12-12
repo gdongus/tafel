@@ -226,6 +226,7 @@ test.describe('Mobile_When_opening_an_empty_board', () => {
         expect(bounds).not.toBeNull();
         expect(bounds!.x).toBeGreaterThanOrEqual(12);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width - 12);
+        await expect(button.locator('svg')).toBeVisible();
         await button.tap({ trial: true });
       }
       await templates.last().tap();

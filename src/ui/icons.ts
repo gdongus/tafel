@@ -15,7 +15,7 @@ const P: Record<string, string> = {
   line: '<path d="M5 18.8c5.8 0 8.5-2.7 8.5-8.5V6"/><path d="M9.8 9.3 13.5 6l3.7 3.3"/>',
   straight: '<path d="M5 19 19 5m-7 0h7v7"/>',
   elbow: '<path d="M4 19h8V5h8m-4-4 4 4-4 4"/>',
-  curve: '<path d="M4 19c0-9 16-5 16-14m-5 3 5-3 2 5"/>',
+  curve: '<path d="M4 19c6 0 11-4 11-11V5"/><path d="M11 9l4-4 4 4"/>',
   pen: '<path d="m14 6 4 4M4 20l5-1 11-11a1.4 1.4 0 0 0 0-2l-2-2a1.4 1.4 0 0 0-2 0L5 15Z"/>',
   highlighter: '<path d="m9.3 14.8 6.9-9.9a1.8 1.8 0 0 1 2.6-.2l.5.5a1.8 1.8 0 0 1 .2 2.6L11 15.3"/><path d="m9.3 14.8-1.6 3.1h4.1L11 15.3M3.8 20.4h9.4"/>',
   eraser: '<path d="m7.2 20.4-3.1-3.1a1.8 1.8 0 0 1 0-2.5L14.4 4.5a1.8 1.8 0 0 1 2.5 0l3.1 3.1a1.8 1.8 0 0 1 0 2.5l-9.5 10.3Z"/><path d="m9.2 9.7 4.9 4.9M13.5 20.4h7"/>',
@@ -24,6 +24,11 @@ const P: Record<string, string> = {
   stamp: '<circle cx="12" cy="12" r="8"/><path d="M8.8 14.4a3.8 3.8 0 0 0 6.4 0"/><path d="M9.3 9.9h.01M14.7 9.9h.01" stroke-width="2.6"/>',
   image: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1"/><path d="m6 17 4-3 2 2 4-5 4 5"/>',
   template: '<rect x="4" y="4" width="6.7" height="6.7" rx="1.6"/><rect x="13.3" y="4" width="6.7" height="6.7" rx="1.6"/><rect x="4" y="13.3" width="6.7" height="6.7" rx="1.6"/><rect x="13.3" y="13.3" width="6.7" height="6.7" rx="1.6"/>',
+  // Vorlagen-Vorschauen auf der leeren Fläche (48×28, Klasse prev): Spalten, Warteschlangen, Ideenfeld, Quadranten.
+  retro: '<path d="M16 3v22M32 3v22M4 8h9v14H4Z M20 8h9v14H20Z M36 8h9v14H36Z"/>',
+  kanban: '<path d="M16 3v22M32 3v22M4 5h9M20 5h9M36 5h9M4 11h9M4 16h9M4 21h9M20 11h9M36 11h9M36 16h9"/>',
+  brainstorm: '<path d="M3 3h10v6H3Z M35 3h10v6H35Z M3 19h10v6H3Z M35 19h10v6H35Z"/><circle cx="24" cy="14" r="6"/>',
+  swot: '<path d="M5 3h38v22H5Z M24 3v22M5 14h38M9 8h11M28 8h11M9 19h11M28 19h11"/>',
   undo: '<path d="m9.2 14.8-4.7-4.8 4.7-4.8"/><path d="M4.8 10H14a5.2 5.2 0 0 1 0 10.4h-3.2"/>',
   redo: '<path d="m14.8 14.8 4.7-4.8-4.7-4.8"/><path d="M19.2 10H10a5.2 5.2 0 0 0 0 10.4h3.2"/>',
   minus: '<path d="M6 12h12"/>',
@@ -36,7 +41,6 @@ const P: Record<string, string> = {
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   unlock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2"/>',
   share: '<path d="M14.5 19.5v-.8a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v.8"/><circle cx="8.8" cy="7.8" r="3.3"/><path d="M18.5 8v6M15.5 11h6"/>',
-  layers: '<path d="m12 4.5 8 4-8 4-8-4Z"/><path d="m4 12.5 8 4 8-4"/><path d="m4 16.5 8 4 8-4"/>',
   front: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 5.5V5a1.5 1.5 0 0 0-1.5-1.5h-9A1.5 1.5 0 0 0 4 5v9a1.5 1.5 0 0 0 1.5 1.5H6"/>',
   back: '<rect x="4" y="4" width="11" height="11" rx="2"/><path d="M18 8.5h.5A1.5 1.5 0 0 1 20 10v8.5a1.5 1.5 0 0 1-1.5 1.5H10A1.5 1.5 0 0 1 8.5 18.5V18" stroke-dasharray="2 2.2"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
@@ -82,15 +86,13 @@ const P: Record<string, string> = {
   board: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9h17"/>',
   keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/>',
   file: '<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z"/><path d="M14 3.5V8h4.5"/>',
-  user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
   wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a5 5 0 0 1 6.4 0"/><path d="M12 19.5h.01" stroke-width="2.6"/>',
   minimap: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><rect x="12" y="11" width="6" height="6" rx="1"/>',
-  grid: '<path d="M8 4v16M16 4v16M4 8h16M4 16h16" stroke-dasharray="0.1 4"/>',
   logo: '<path d="M6.5 15.5c2.5-5 5.5-7 11-7.2"/>',
 };
 
-/** SVG-Icon als HTML-Text. */
+/** SVG-Icon als HTML-Text. Die Klasse „prev“ schaltet auf das breite Vorschau-Raster (48×28) um. */
 export function icon(name: keyof typeof P | string, cls = ''): string {
-  return `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] ?? P.more}</svg>`;
+  return `<svg class="i ${cls}" viewBox="0 0 ${cls === 'prev' ? '48 28' : '24 24'}" aria-hidden="true">${P[name] ?? P.more}</svg>`;
 }

@@ -289,17 +289,16 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
   color: var(--text-muted); display: grid; gap: 10px; justify-items: center; animation: fade var(--dur-slow) var(--ease-out);
 }
 .empty-hint b { font-size: var(--text-xl); color: var(--text); font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; }
-.empty-hint .keys { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; font-size: var(--text-md); }
-.empty-hint .keys span { display: inline-flex; gap: 6px; align-items: center; }
 .empty-hint .templates { display: flex; gap: 8px; pointer-events: auto; margin-top: 6px; }
 
 .empty-hint .templates button {
-  height: 44px; padding: 0 10px 0 12px; justify-content: space-between;
+  height: auto; min-height: 44px; padding: 6px 12px; flex-direction: column; gap: 4px;
   background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm);
 }
 .empty-hint .templates button:hover { background: var(--surface-hover); border-color: var(--accent); }
 .empty-hint .templates button:focus-visible { box-shadow: var(--focus-ring); }
-.empty-hint .templates svg { flex: none; color: var(--text-muted); }
+.empty-hint .templates svg { flex: none; width: 48px; height: 28px; color: var(--accent-text); }
+.templates .prev { fill: var(--accent-soft); }
 
 /* Kommentare */
 .comment-pop { width: 320px; padding: 0; overflow: hidden; }

@@ -70,7 +70,9 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     const button = page.getByRole('button', { name: 'Retrospektive' });
     await expect(button).toHaveCSS('border-top-style', 'solid');
     await expect(button).toHaveCSS('border-top-width', '1px');
-    await expect(button).toHaveCSS('height', '44px');
+    const btnBox = await button.boundingBox();
+    expect(btnBox, 'template button box').not.toBeNull();
+    expect(btnBox!.height).toBeGreaterThanOrEqual(44);
     await expect(button.locator('svg')).toHaveAttribute('aria-hidden', 'true');
     const restShadow = await button.evaluate(el => getComputedStyle(el).boxShadow);
     await button.focus();
@@ -78,6 +80,61 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     await expect(button).not.toHaveCSS('box-shadow', restShadow);
     await page.keyboard.press('Enter');
     await expect(page.locator('.empty-hint')).toBeHidden();
+  });
+
+  test('then_empty_board_shows_distinct_template_previews_without_the_shortcut_row', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('.empty-hint .keys')).toHaveCount(0);
+    await expect(page.locator('.empty-hint kbd')).toHaveCount(0);
+    await expect(page.locator('.empty-hint')).toContainText('Doppelklick legt eine Notiz an');
+    const buttons = page.locator('.empty-hint .templates button');
+    await expect(buttons).toHaveCount(4);
+    const names = (await buttons.allInnerTexts()).map(t => t.trim());
+    expect(names).toEqual(['Retrospektive', 'Kanban', 'Brainstorming', 'SWOT-Analyse']);
+    const previews = await page.$$eval('.empty-hint .templates svg', els => els.map(e => ({ html: e.innerHTML, vb: e.getAttribute('viewBox') })));
+    expect(previews).toHaveLength(4);
+    expect(new Set(previews.map(p => p.html)).size).toBe(4);
+    expect(previews.map(p => p.vb)).toEqual(['0 0 48 28', '0 0 48 28', '0 0 48 28', '0 0 48 28']);
+    for (const button of await buttons.all()) {
+      const svg = button.locator('svg');
+      await expect(svg).toHaveAttribute('aria-hidden', 'true');
+      await expect(svg).toBeVisible();
+      const b = await button.boundingBox();
+      const s = await svg.boundingBox();
+      expect(b!.height).toBeGreaterThanOrEqual(44);
+      expect(s!.width).toBeGreaterThan(s!.height);
+    }
+    // Der Doppelklick-Hinweis bleibt wirksam: Doppelklick legt eine Notiz an.
+    await createNote(page, 320, 650, 'Hinweis');
+    expect(await byType(page, 'note')).toHaveLength(1);
+    await expect(page.locator('.empty-hint')).toBeHidden();
+  });
+
+  test('then_toolbar_connector_glyphs_are_distinct_with_a_straight_terminal_curve', async ({ page }) => {
+    await open(page);
+    const lineBtn = page.locator('.toolbar [data-tool="line"]');
+    const shaft = await lineBtn.locator('svg path').first().getAttribute('d');
+    const head = await lineBtn.locator('svg path').nth(1).getAttribute('d');
+    // Kurve: Kurve mit geradem Endstück (V5) und separater, symmetrischer Pfeilspitze zur Senkrechten.
+    expect(shaft).toMatch(/V5$/);
+    expect(head).toBe('M11 9l4-4 4 4');
+    const defaultIcon = await lineBtn.locator('svg').innerHTML();
+    await lineBtn.click();
+    const opt = (name: string) => page.locator(`.flyout button[aria-label="${name}"]`);
+    const icons: Record<string, string> = {};
+    for (const name of ['Gerade', 'Rechtwinklig', 'Kurve']) icons[name] = await opt(name).locator('svg').innerHTML();
+    expect(new Set(Object.values(icons)).size).toBe(3);
+    expect(icons['Kurve']).toBe(defaultIcon);
+    await opt('Gerade').click();
+    await expect(opt('Gerade')).toBeHidden();
+    await expect(lineBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(await lineBtn.locator('svg').innerHTML()).toBe(icons['Gerade']);
+    await lineBtn.click();
+    await opt('Rechtwinklig').click();
+    expect(await lineBtn.locator('svg').innerHTML()).toBe(icons['Rechtwinklig']);
+    await lineBtn.click();
+    await opt('Kurve').click();
+    expect(await lineBtn.locator('svg').innerHTML()).toBe(defaultIcon);
   });
 
   test('then_all_tools_are_reachable_and_the_active_tool_has_a_soft_tint', async ({ page }) => {

@@ -502,13 +502,12 @@ function buildEmptyHint(ctx: Ctx): void {
   const { app } = ctx;
   const el = html(`<div class="empty-hint" hidden>
     <b>Leeres Board</b>
-    <div class="keys"><span><kbd>N</kbd> Notiz</span><span><kbd>T</kbd> Text</span><span><kbd>S</kbd> Form</span><span><kbd>F</kbd> Frame</span></div>
     <div>Doppelklick legt eine Notiz an</div>
     <div class="templates"></div>
   </div>`);
   const host = el.querySelector('.templates')!;
   for (const t of TEMPLATES.slice(0, 4)) {
-    const b = html<HTMLButtonElement>(`<button type="button" class="btn-secondary">${esc(t.name)}${icon('chevRight', 'sm')}</button>`);
+    const b = html<HTMLButtonElement>(`<button type="button" class="btn-secondary">${icon(t.id, 'prev')}${esc(t.name)}</button>`);
     b.onclick = () => insertTemplate(app, t);
     host.append(b);
   }
