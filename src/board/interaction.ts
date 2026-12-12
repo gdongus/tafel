@@ -915,15 +915,12 @@ export class Interaction {
     return null;
   }
 
-  /** Only offer a center connection while drawing or reconnecting. */
-  private dots(): Array<{ id: string; side: number; x: number; y: number }> {
-    const app = this.app;
-    const connecting = this.drag?.kind === 'line' || this.drag?.kind === 'endpoint';
-    if (!connecting && (this.drag || !['select', 'line'].includes(app.state.tool))) return [];
-    const sel = app.selected();
-    const o = connecting || app.state.tool === 'line' ? this.hover ?? (this.pendingLine ? null : sel[0])
-      : sel.length === 1 ? sel[0] : sel.length === 0 && !this.touch ? this.hover : null;
-    return this.pointsFor(o, connecting || app.state.tool === 'line');
+  /** Only the object under a connector or a moving endpoint offers anchors. */
+  private dots() {
+    const connecting = this.drag
+      ? this.drag.kind === 'line' || this.drag.kind === 'endpoint'
+      : this.app.state.tool === 'line';
+    return connecting ? this.pointsFor(this.hover) : [];
   }
 
   private pointsFor(o: Obj | null | undefined, includeCenter = true) {
@@ -947,7 +944,12 @@ export class Interaction {
   }
 
   private dotAt(s: { x: number; y: number }): { id: string; side: number } | null {
-    for (const d of this.dots()) if (Math.hypot(s.x - d.x, s.y - d.y) <= 5 + this.slop()) return d;
+    // Preserve the edge shortcut on an unselected object without drawing
+    // permanent handles or taking clicks away from a selected object's grips.
+    const state = this.app.state;
+    const points = !this.drag && state.tool === 'select' && !state.selection.size && !this.touch
+      ? this.pointsFor(this.hover, false) : this.dots();
+    for (const d of points) if (Math.hypot(s.x - d.x, s.y - d.y) <= 5 + this.slop()) return d;
     return null;
   }
 
@@ -1056,9 +1058,7 @@ export class Interaction {
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
         }
       }
-      // Bei Notizen folgen die Verbindungspunkte den Plus-Griffen.
-      const quiet = !this.drag && app.state.tool === 'select' && sel.length === 1 && sel[0].type === 'note' && !this.el.classList.contains('plus-near');
-      for (const d of quiet ? [] : this.dots()) {
+      for (const d of this.dots()) {
         const active = this.hoverDot?.id === d.id && this.hoverDot.side === d.side;
         g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.25, color: accent });
         if (d.side === 4) g.circle(d.x, d.y, 2).fill(active ? surface : accent);

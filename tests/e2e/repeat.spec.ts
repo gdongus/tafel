@@ -101,3 +101,42 @@ test('Lines_When_dragging_between_dots_then_releasing_outside_the_target_keeps_t
     from: { id: a.id, ax: 1, ay: 0.5 }, to: { id: b.id, ax: 0.5, ay: 0 },
   }]);
 });
+
+test('Lines_When_moving_a_shape_then_connection_points_only_appear_for_a_connector', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('r');
+  await page.mouse.click(350, 260);
+  await page.keyboard.press('Escape');
+  // Count the actual circles drawn by the overlay, independently of the paper theme.
+  const dots = () => page.evaluate(() => {
+    const { renderer } = window.tafel;
+    const draw = renderer.overlayFn!;
+    let count = 0;
+    renderer.overlayFn = (g, cam) => {
+      const circle = g.circle;
+      g.circle = function (x, y, radius) {
+        if (radius === 4.5 || radius === 6) count++;
+        return circle.call(g, x, y, radius);
+      };
+      try { draw(g, cam); } finally { g.circle = circle; }
+    };
+    try { renderer.renderNow(); } finally { renderer.overlayFn = draw; }
+    return count;
+  });
+  await page.mouse.click(350, 260);
+  expect(await dots()).toBe(0);
+  await page.mouse.down();
+  await page.mouse.move(520, 300, { steps: 5 });
+  expect(await dots()).toBe(0);
+  await page.mouse.up();
+  expect(await dots()).toBe(0);
+  await page.mouse.click(850, 200);
+  await page.mouse.move(520, 300);
+  expect(await dots()).toBe(0);
+  await page.keyboard.press('l');
+  await page.mouse.click(850, 200);
+  await page.mouse.move(520, 300);
+  expect(await dots()).toBe(5);
+  await page.keyboard.press('Escape');
+  expect(await dots()).toBe(0);
+});
