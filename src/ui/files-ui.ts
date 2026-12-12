@@ -1,3 +1,4 @@
+import robotoLicense from '../fonts/OFL.txt?raw';
 import { DELETED_KEY, forgetBoard, formatHash, newSession } from '../collab/session';
 import { exportHtml, exportImage, exportJson, exportPdf } from '../io/files';
 import { esc, html, openDialog, toast } from './dom';
@@ -95,7 +96,7 @@ export function openLicenses(ctx: Ctx): void {
   for (const n of [...document.childNodes, ...document.head.childNodes]) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
   const el = html(`<div class="dialog licenses" role="dialog" aria-label="Lizenzen"><header><h2>Lizenzen</h2>
     <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
-  el.querySelector('pre')!.textContent = text;
+  el.querySelector('pre')!.textContent = text + '\n\nRoboto 350\n' + robotoLicense;
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
 }

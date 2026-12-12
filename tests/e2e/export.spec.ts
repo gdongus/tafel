@@ -171,12 +171,17 @@ test.describe('Export_When_saving_the_selection', () => {
       [0.58, 0.5],
     ]);
     expect(mid.some(isPink), `Mitte=${JSON.stringify(mid)}`).toBe(false);
+    // Die Mittellinie schneidet je nach Schrift einzelne Buchstaben.
+    // Papier ober- und unterhalb der Schrift und beide Beschriftungen getrennt prüfen.
     const sides = await samplePng(page, bytes, [
-      [0.15, 0.5],
-      [0.85, 0.5],
+      [0.15, 0.3], [0.15, 0.7],
+      [0.85, 0.3], [0.85, 0.7],
     ]);
-    // Beide gelben Notizen sind da (helles Gelb: viel Rot/Gruenanteil, wenig Blau).
     for (const rgb of sides) expect(rgb[0] > 200 && rgb[2] < 210, `Seite=${JSON.stringify(sides)}`).toBe(true);
+    for (const x of [0.15, 0.85]) {
+      const strip = await samplePng(page, bytes, Array.from({ length: 41 }, (_, i) => [x + (i - 20) / 1000, 0.5]));
+      expect(strip.some(([r]) => r < 160), `Beschriftung bei ${x}`).toBe(true);
+    }
   });
 
   test('then_a_selected_frames_contents_are_in_the_image', async ({ page }) => {

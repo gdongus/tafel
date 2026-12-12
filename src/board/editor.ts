@@ -1,8 +1,8 @@
 import type { App } from '../app';
 import { mergeText } from '../model/board';
 import { shapeTextBox, worldToScreen } from '../model/geom';
-import type { Frame, Note, Shape, TextObj } from '../model/types';
-import { layoutText, NOTE_PAD } from './text';
+import type { Frame, Note, TextObj } from '../model/types';
+import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 
 /**
  * Texteingabe direkt auf dem Objekt: ein Eingabefeld (DOM) liegt während des Bearbeitens
@@ -245,23 +245,23 @@ export class Editor {
     const s = this.el.style;
     const th = this.app.theme;
     let box = { x: o.x, y: o.y, w: o.w, h: o.h };
-    let fontSize = 16, weight = 500, family = th.font('--font-note'), color = th.raw('--note-text'), align = 'center', justify = 'center';
+    let fontSize = 16, weight = NOTE_WEIGHT, spacing = NOTE_SPACING, family = th.font('--font-note'), color = th.raw('--note-text'), align = 'center', justify = 'center';
     const v = this.value();
     if (o.type === 'note') {
       box = { x: o.x + NOTE_PAD, y: o.y + NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 };
-      fontSize = layoutText(v, box.w, box.h, o.fontSize, family, 500).fontSize;
+      fontSize = layoutText(v, box.w, box.h, o.fontSize, family, weight, false, spacing).fontSize;
       align = o.align;
       if (align === 'left') justify = 'flex-start';
     } else if (o.type === 'shape') {
       const tb = shapeTextBox(o.kind, o.w, o.h);
       box = { x: o.x + tb.x, y: o.y + tb.y, w: tb.w, h: tb.h };
-      family = th.font('--font-ui');
-      fontSize = layoutText(v, box.w, box.h, (o as Shape).fontSize, family, 500).fontSize;
+      fontSize = layoutText(v, box.w, box.h, o.fontSize, family, weight, false, spacing).fontSize;
       color = o.fill === 'none' || o.fill === 'white' ? th.raw('--text') : th.raw('--note-text');
     } else if (o.type === 'text') {
       family = th.font(o.heading ? '--font-display' : '--font-ui');
       fontSize = o.fontSize;
       weight = o.bold ? 700 : 400;
+      spacing = 0;
       color = th.raw(`--ink-${o.color}`);
       align = o.align;
       justify = 'flex-start';
@@ -270,7 +270,7 @@ export class Editor {
       const p = worldToScreen(cam, o.x, o.y);
       Object.assign(s, {
         left: `${p.x - 4}px`, top: `${p.y - 29}px`, width: `${Math.max(120, Math.min(o.w * z, 320))}px`, height: '22px',
-        fontSize: '21px', fontWeight: '500', fontFamily: th.font('--font-display'), color: th.raw('--text'), textAlign: 'left',
+        fontSize: '21px', fontWeight: '500', fontFamily: th.font('--font-display'), letterSpacing: 'normal', color: th.raw('--text'), textAlign: 'left',
         justifyContent: 'flex-start', alignItems: 'center', lineHeight: '22px', padding: '0 4px', transform: 'none',
       });
       return;
@@ -286,6 +286,8 @@ export class Editor {
       fontSize: `${fontSize}px`,
       fontWeight: String(weight),
       fontFamily: family,
+      // Board-Einheiten vor scale(z): visuell wächst die Laufweite mit dem Zoom wie auf der Fläche.
+      letterSpacing: spacing ? `${spacing}px` : 'normal',
       lineHeight: `${Math.round(fontSize * 1.3)}px`,
       color,
       textAlign: align,

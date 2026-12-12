@@ -1,4 +1,5 @@
 import './styles/ui.css';
+import roboto from './fonts/roboto-350.woff2?inline';
 import * as Y from 'yjs';
 import { captureOriginalHtml } from './io/files';
 
@@ -11,7 +12,7 @@ import { Interaction } from './board/interaction';
 import { Renderer } from './board/renderer';
 import { Theme } from './board/theme';
 import { Collab, isLive, loadSignaling } from './collab/collab';
-import { applyEmbedded, deleteBoardDatabase, persist, readEmbedded } from './collab/persist';
+import { applyEmbedded, deleteBoardDatabase, fromBase64, persist, readEmbedded } from './collab/persist';
 import { DELETED_KEY, formatHash, FROM_FILE_KEY, loadUser, newSession, parseHash, recentBoards, rememberBoard, resolveKey, validBoardId, type Session } from './collab/session';
 import { Board } from './model/board';
 import { linePoints, viewRect } from './model/geom';
@@ -30,6 +31,13 @@ import { generateDemo } from './perf';
 
 async function main(): Promise<void> {
   initThemeMode();
+  // Vor der ersten Textmessung laden, auch offline und ohne zusätzliche CSP-Freigaben.
+  try {
+    const face = new FontFace('Tafel Roboto', fromBase64(roboto.split(',')[1]), { weight: '350' });
+    document.fonts.add(await face.load());
+  } catch {
+    // Ohne Unterstützung bleibt die Systemschrift verfügbar.
+  }
   const params = new URLSearchParams(location.search);
   const perfN = Number(params.get('perf') || 0);
   // Nur das leere ?sig= (Tests und Messungen) schaltet den Vermittlungsdienst ab; jeder

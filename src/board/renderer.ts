@@ -2,7 +2,7 @@ import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Spr
 import type { Board } from '../model/board';
 import { clamp, contains, flattenCurve, intersects, linePoints, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
-import { layoutText, NOTE_PAD } from './text';
+import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 import type { Theme } from './theme';
 
 interface Node {
@@ -532,13 +532,14 @@ export class Renderer {
     return this.theme.color(`--ink-${c}`);
   }
 
-  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string, balance = false): { t: Text; size: number; height: number } {
-    const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight, balance);
+  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string, balance = false, letterSpacing = 0): { t: Text; size: number; height: number } {
+    const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight, balance, letterSpacing);
     // Gleiche Schriftstile teilen sich ein TextStyle-Objekt (weniger Speicher bei vielen Notizen).
-    const key = `${family}|${lay.fontSize}|${weight}|${color}|${lay.lineHeight}|${align}`;
+    // Pixis Typen erlauben nur Hunderterschritte, Canvas unterstützt auch 350.
+    const key = `${family}|${lay.fontSize}|${weight}|${color}|${lay.lineHeight}|${align}|${letterSpacing}`;
     let style = this.styles.get(key);
     if (!style) {
-      style = new TextStyle({ fontFamily: family, fontSize: lay.fontSize, fontWeight: String(weight) as '500', fill: color, lineHeight: lay.lineHeight, align, padding: 2 });
+      style = new TextStyle({ fontFamily: family, fontSize: lay.fontSize, fontWeight: String(weight) as TextStyle['fontWeight'], fill: color, lineHeight: lay.lineHeight, align, padding: 2, letterSpacing });
       if (this.styles.size > 2000) this.styles.clear();
       this.styles.set(key, style);
     }
@@ -589,7 +590,7 @@ export class Renderer {
       n.c.scale.set(1.025);
     }
     const family = this.theme.font('--font-note');
-    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color('--note-text'), 500, o.align, family, true);
+    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color('--note-text'), NOTE_WEIGHT, o.align, family, true, NOTE_SPACING);
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, o.align === 'left' ? NOTE_PAD : Math.max(NOTE_PAD, (o.h - height) / 2));
     n.c.addChild(t);
@@ -628,9 +629,9 @@ export class Renderer {
     n.c.addChild(g);
     if (o.text) {
       const box = shapeTextBox(o.kind, o.w, o.h);
-      const family = this.theme.font('--font-ui');
+      const family = this.theme.font('--font-note');
       const color = o.fill === 'none' || o.fill === 'white' ? this.theme.color('--text') : this.theme.color('--note-text');
-      const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, 500, 'center', family);
+      const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, NOTE_WEIGHT, 'center', family, false, NOTE_SPACING);
       t.anchor.set(0.5, 0);
       t.position.set(box.x + box.w / 2, box.y + Math.max(0, (box.h - height) / 2));
       n.c.addChild(t);
