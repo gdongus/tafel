@@ -28,7 +28,7 @@ export function hitTest(board: Board, x: number, y: number, z: number, opts: { s
 
 /** Trifft der Punkt den Titel oder Rand eines Frames? (Die Fläche innen bleibt frei für den Auswahlrahmen.) */
 export function hitFrame(o: Obj, x: number, y: number, z: number, tol: number): boolean {
-  const titleH = 24 / z, titleW = Math.min(o.w, 260 / z);
+  const titleH = 30 / z, titleW = Math.min(o.w, 260 / z);
   if (x >= o.x && x <= o.x + titleW && y >= o.y - titleH && y <= o.y) return true;
   const inOuter = x >= o.x - tol && x <= o.x + o.w + tol && y >= o.y - tol && y <= o.y + o.h + tol;
   const inInner = x > o.x + tol && x < o.x + o.w - tol && y > o.y + tol && y < o.y + o.h - tol;

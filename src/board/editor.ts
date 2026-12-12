@@ -2,9 +2,7 @@ import type { App } from '../app';
 import { mergeText } from '../model/board';
 import { shapeTextBox, worldToScreen } from '../model/geom';
 import type { Frame, Note, Shape, TextObj } from '../model/types';
-import { layoutText } from './text';
-
-const NOTE_PAD = 16;
+import { layoutText, NOTE_PAD } from './text';
 
 /**
  * Texteingabe direkt auf dem Objekt: ein Eingabefeld (DOM) liegt während des Bearbeitens
@@ -184,7 +182,7 @@ export class Editor {
     if (merged !== cur) {
       const patch: Partial<Note> = { text: merged };
       if (o.type === 'text') {
-        const lay = layoutText(merged || ' ', o.w, 100000, o.fontSize, this.app.theme.font('--font-ui'), o.bold ? 700 : 400);
+        const lay = layoutText(merged || ' ', o.w, 100000, o.fontSize, this.app.theme.font(o.heading ? '--font-display' : '--font-ui'), o.bold ? 700 : 400);
         (patch as Partial<TextObj>).h = Math.max(lay.height, o.fontSize * 1.3);
       }
       this.writing = true;
@@ -253,6 +251,7 @@ export class Editor {
       box = { x: o.x + NOTE_PAD, y: o.y + NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 };
       fontSize = layoutText(v, box.w, box.h, o.fontSize, family, 500).fontSize;
       align = o.align;
+      if (align === 'left') justify = 'flex-start';
     } else if (o.type === 'shape') {
       const tb = shapeTextBox(o.kind, o.w, o.h);
       box = { x: o.x + tb.x, y: o.y + tb.y, w: tb.w, h: tb.h };
@@ -260,7 +259,7 @@ export class Editor {
       fontSize = layoutText(v, box.w, box.h, (o as Shape).fontSize, family, 500).fontSize;
       color = o.fill === 'none' || o.fill === 'white' ? th.raw('--text') : th.raw('--note-text');
     } else if (o.type === 'text') {
-      family = th.font('--font-ui');
+      family = th.font(o.heading ? '--font-display' : '--font-ui');
       fontSize = o.fontSize;
       weight = o.bold ? 700 : 400;
       color = th.raw(`--ink-${o.color}`);
@@ -270,8 +269,8 @@ export class Editor {
     } else if (o.type === 'frame') {
       const p = worldToScreen(cam, o.x, o.y);
       Object.assign(s, {
-        left: `${p.x - 4}px`, top: `${p.y - 26}px`, width: `${Math.max(120, Math.min(o.w * z, 320))}px`, height: '22px',
-        fontSize: '13px', fontWeight: '600', fontFamily: th.font('--font-ui'), color: th.raw('--text'), textAlign: 'left',
+        left: `${p.x - 4}px`, top: `${p.y - 29}px`, width: `${Math.max(120, Math.min(o.w * z, 320))}px`, height: '22px',
+        fontSize: '21px', fontWeight: '500', fontFamily: th.font('--font-display'), color: th.raw('--text'), textAlign: 'left',
         justifyContent: 'flex-start', alignItems: 'center', lineHeight: '22px', padding: '0 4px', transform: 'none',
       });
       return;

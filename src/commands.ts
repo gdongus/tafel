@@ -12,7 +12,7 @@ export function defaults(app: App, type: Obj['type'], x: number, y: number, auth
   const s = app.state;
   switch (type) {
     case 'note':
-      return { type, x, y, w: NOTE_SIZE, h: NOTE_SIZE, color: s.noteColor, text: '', fontSize: 0, align: 'center', author };
+      return { type, x, y, w: NOTE_SIZE, h: NOTE_SIZE, color: s.noteColor, text: '', fontSize: 0, align: 'left', author };
     case 'text':
       return { type, x, y, w: 260, h: 30, text: '', fontSize: 22, bold: false, color: 'dark', align: 'left' };
     case 'shape': {

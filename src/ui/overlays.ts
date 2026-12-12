@@ -11,8 +11,40 @@ const hexNum = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 
 /** Live-Cursor, fremde Auswahl, Folgen, Plus-Griffe und Minikarte. */
 export function initOverlays(ctx: Ctx): void {
   initPlusHandles(ctx);
+  initColumnMenus(ctx);
   initPresence(ctx);
   initMinimap(ctx);
+}
+
+// Die Menüknöpfe gehören zur Bedienoberfläche und erscheinen nicht im Bildexport.
+function initColumnMenus({ app, layer }: Ctx): void {
+  const buttons: HTMLButtonElement[] = [];
+  app.renderer.onAfterRender(() => {
+    let count = 0;
+    for (const f of app.renderer.columnMenus()) {
+      if (app.editingId === f.id || app.state.tool !== 'select') continue;
+      const p = worldToScreen(app.cam, f.x + f.w, f.y);
+      if (p.x < 32 || p.x > app.viewW || p.y < 32 || p.y > app.viewH) continue;
+      let button = buttons[count++];
+      if (!button) {
+        button = html<HTMLButtonElement>(`<button type="button" class="btn-icon sm column-menu" aria-haspopup="menu">${icon('more')}</button>`);
+        button.onpointerdown = e => e.stopPropagation();
+        button.onclick = () => {
+          const frame = app.board.get(button.dataset.id!);
+          if (!frame) return;
+          const rect = button.getBoundingClientRect();
+          app.state.select(app.withGroups([frame.id]));
+          app.openContextMenu({ x: rect.left, y: rect.bottom }, frame);
+        };
+        layer.append(button);
+        buttons.push(button);
+      }
+      button.dataset.id = f.id;
+      button.setAttribute('aria-label', 'Frame-Menü ' + f.title);
+      button.style.transform = `translate(${p.x - 32}px,${p.y - 34}px)`;
+    }
+    while (buttons.length > count) buttons.pop()!.remove();
+  });
 }
 
 // ---------- Plus-Griffe: nächste Notiz oder verbundene Form mit einem Klick ----------

@@ -1,11 +1,9 @@
 import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
-import { clamp, flattenCurve, intersects, linePoints, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
+import { clamp, contains, flattenCurve, intersects, linePoints, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
-import { layoutText } from './text';
+import { layoutText, NOTE_PAD } from './text';
 import type { Theme } from './theme';
-
-const NOTE_PAD = 16;
 
 interface Node {
   id: string;
@@ -46,6 +44,7 @@ export class Renderer {
   private readonly overlayLayer = new Container();
   private grid!: TilingSprite;
   private readonly nodes = new Map<string, Node>();
+  private readonly counters = new Map<string, { label: Text; notes: Set<string> }>();
   private readonly linesByObj = new Map<string, Set<string>>();
   private readonly lineEnds = new Map<string, string[]>();
   private readonly hidden = new Set<string>();
@@ -175,23 +174,22 @@ export class Renderer {
       const x = cv.getContext('2d')!;
       x.scale(dpr, dpr);
       x.shadowColor = `rgba(20,24,40,${this.theme.dark ? alpha * 2.2 : alpha})`;
-      x.shadowBlur = blur;
-      x.shadowOffsetY = offY;
-      x.fillStyle = '#000';
+      x.shadowBlur = blur * dpr;
+      // Nur den Schatten ins Bild schieben. So bleibt unter der gefalteten
+      // Ecke ein weicher Verlauf ohne ausgestanzte rechteckige Kante.
+      x.shadowOffsetX = 2 * s * dpr;
+      x.shadowOffsetY = offY * dpr;
       x.beginPath();
-      x.roundRect(inset, inset, s - inset * 2, s - inset * 2, 4);
-      x.fill();
-      // Inneren Bereich ausstanzen: der Schatten soll nicht durch helle Notizen scheinen.
-      x.globalCompositeOperation = 'destination-out';
-      x.shadowColor = 'transparent';
+      x.roundRect(inset - 2 * s, inset, s - inset * 2, s - inset * 2, [4, 4, 22, 4]);
       x.fill();
       const t = Texture.from(cv);
       t.source.resolution = dpr;
+      t.update(); // Auch den Texturrahmen für die 9-Slice-Ränder auf CSS-Pixel umstellen.
       return t;
     };
     this.shadowTex?.destroy(true);
     this.shadowLiftTex?.destroy(true);
-    this.shadowTex = mk(8, 2, 0.13);
+    this.shadowTex = mk(7, 3, 0.13);
     this.shadowLiftTex = mk(24, 10, 0.24);
   }
 
@@ -368,11 +366,42 @@ export class Renderer {
       const o = this.board.get(id);
       if (o) this.upsert(o);
     }
+    // Nur Retro-Spalten zählen Notizen. Bei einer verschobenen Spalte alle prüfen,
+    // bei einer verschobenen Notiz nur deren Zugehörigkeit aktualisieren.
+    for (const [id, { label, notes }] of this.counters) {
+      const frame = this.board.get(id)!;
+      if (changed.has(id)) {
+        this.countNotes(frame, notes);
+      } else {
+        for (const key of removed) notes.delete(key);
+        for (const key of changed) {
+          const note = this.board.get(key);
+          if (note?.type === 'note' && contains(frame, note)) notes.add(key);
+          else notes.delete(key);
+        }
+      }
+      label.text = String(notes.size);
+    }
     // Sichtbarkeit der geänderten Objekte setzt upsert selbst; kein Durchlauf über alle nötig.
     this.requestRender();
   }
 
+  /** Nur sichtbare Spalten mit Platz zwischen Überschrift und Menü. */
+  *columnMenus(): Iterable<Frame> {
+    for (const id of this.counters.keys()) {
+      const n = this.nodes.get(id)!;
+      const f = this.board.get(id);
+      if (f?.type === 'frame' && n.c.visible && f.w * this.cam.z > f.w / n.titleScaleLimit! + 32) yield f;
+    }
+  }
+
+  private countNotes(frame: Rect, notes: Set<string>): void {
+    notes.clear();
+    for (const o of this.board.all()) if (o.type === 'note' && contains(frame, o)) notes.add(o.id);
+  }
+
   private drop(id: string): void {
+    this.counters.delete(id);
     const n = this.nodes.get(id);
     if (!n) return;
     n.c.destroy({ children: true });
@@ -450,7 +479,7 @@ export class Renderer {
     }
     n.sig = sig;
     n.shapeSig = shapeSig;
-    n.c.removeChildren().forEach(ch => ch.destroy());
+    n.c.removeChildren().forEach(ch => ch.destroy({ children: true }));
     n.text = undefined;
     n.counterScale = undefined;
     n.titleScaleLimit = undefined;
@@ -528,14 +557,14 @@ export class Renderer {
       const draw = (g: GraphicsContext | Graphics) => {
         const fill = this.theme.rgba(`--note-${color}`);
         const r = Math.min(this.theme.num('--radius-note', 4), w / 2, h / 2);
-        g.roundRect(0, 0, w, h, r).fill(fill);
-        if (w < 4 || h < 4 || r < 1) return g;
-        // Papierkante in der geteilten Geometrie: helle Oberkante, dunklere Unterkante.
-        const dark = this.theme.dark;
-        if (w > 2 * r) {
-          g.rect(r, 0, w - 2 * r, 1).fill({ color: 0xffffff, alpha: dark ? 0.08 : 0.2 });
-          g.rect(r, h - 1, w - 2 * r, 1).fill({ color: 0, alpha: dark ? 0.125 : 0.09 });
-        }
+        // Matte, leicht asymmetrische Falte. Die Ecke bleibt selbst auf farbigen Frames frei.
+        const f = Math.min(w, h) / 10;
+        if (f < 2) return g.roundRect(0, 0, w, h, r).fill(fill);
+        const x = w - f, y = h - f * 0.72;
+        g.moveTo(r, 0).lineTo(w - r, 0).quadraticCurveTo(w, 0, w, r)
+          .lineTo(w, y).lineTo(x, h).lineTo(r, h).quadraticCurveTo(0, h, 0, h - r)
+          .lineTo(0, r).quadraticCurveTo(0, 0, r, 0).closePath().fill(fill);
+        g.poly([x, h, x + f * 0.3, y, w, y]).fill({ color: 0x28251c, alpha: 0.12 });
         return g;
       };
       // Sehr viele verschiedene Größen: eigene Geometrie, die mit dem Objekt freigegeben wird.
@@ -562,7 +591,7 @@ export class Renderer {
     const family = this.theme.font('--font-note');
     const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color('--note-text'), 500, o.align, family, true);
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
-    t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, Math.max(NOTE_PAD, (o.h - height) / 2));
+    t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, o.align === 'left' ? NOTE_PAD : Math.max(NOTE_PAD, (o.h - height) / 2));
     n.c.addChild(t);
     n.text = t;
     n.fontSize = size;
@@ -577,7 +606,7 @@ export class Renderer {
   }
 
   private drawText(n: Node, o: TextObj): void {
-    const family = this.theme.font('--font-ui');
+    const family = this.theme.font(o.heading ? '--font-display' : '--font-ui');
     const { t, size } = this.makeText(o.text || ' ', o.w, 100000, o.fontSize, this.ink(o.color), o.bold ? 700 : 400, o.align, family);
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? 0 : o.align === 'right' ? o.w : o.w / 2, 0);
@@ -656,16 +685,40 @@ export class Renderer {
     n.c.addChild(g);
     // Titel beim Herauszoomen auf die Framebreite begrenzen.
     const cs = new Container();
-    const t = new Text({ text: o.title || 'Frame', resolution: 2, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 14, fontWeight: '700', fill: this.theme.color('--frame-title') } });
-    t.position.set(0, -22);
+    this.counters.delete(o.id);
+    const t = new Text({ text: o.title || 'Frame', resolution: 2, style: {
+      fontFamily: this.theme.font('--font-display'), fontSize: 21, fontWeight: '500', fill: this.theme.color('--text'),
+    } });
+    t.anchor.set(0, 0.5);
+    t.position.set(0, -18);
     cs.addChild(t);
-    const tw = t.width || (o.title || 'Frame').length * 8;
-    const th = t.height || 18;
-    const surface = this.theme.rgba('--surface');
-    const pill = new Graphics().roundRect(-8, -25, tw + 16, th + 6, 6).fill({ color: surface.color, alpha: surface.alpha * 0.9 });
-    if (stroke.alpha > 0) pill.stroke({ width: 1, color: stroke.color, alpha: stroke.alpha * 0.7, pixelLine: true });
-    cs.addChildAt(pill, 0);
-    n.titleScaleLimit = o.w / (tw + 16);
+    if (o.marker === 'check' || o.marker === 'warning' || o.marker === 'arrow') {
+      const icon = new Graphics();
+      if (o.marker === 'check') {
+        icon.circle(9, 9, 8).moveTo(5, 9).lineTo(8, 12).lineTo(13, 6);
+      } else if (o.marker === 'warning') {
+        icon.poly([1, 16, 9, 2, 17, 16]);
+      } else {
+        icon.moveTo(3, 15).lineTo(15, 3).moveTo(4, 3).lineTo(15, 3).lineTo(15, 14);
+      }
+      const ink = o.marker === 'check' ? 'green' : o.marker === 'warning' ? 'red' : 'blue';
+      icon.stroke({ width: 1.7, color: this.ink(ink), join: 'round', cap: 'round' });
+      icon.position.set(0, -27);
+      t.x = 28;
+      const notes = new Set<string>();
+      this.countNotes(o, notes);
+      const label = new Text({ text: String(notes.size), resolution: 2, style: {
+        fontFamily: this.theme.font('--font-ui'), fontSize: 12, fontWeight: '600', fill: this.theme.color('--text-muted'),
+      } });
+      label.label = 'note-count';
+      label.anchor.set(0.5);
+      label.position.set(t.x + t.width + 24, -18);
+      const badge = new Graphics().roundRect(label.x - 15, -28, 30, 20, 5).fill(this.theme.rgba('--surface-pressed'));
+      cs.addChild(icon, badge, label);
+      this.counters.set(o.id, { label, notes });
+    }
+    n.titleScaleLimit = o.w / (cs.width + 12);
+    cs.visible = !this.hidden.has(o.id + ':text');
     cs.scale.set(Math.min(1 / this.cam.z, n.titleScaleLimit));
     n.c.addChild(cs);
     n.counterScale = cs;
@@ -730,6 +783,10 @@ export class Renderer {
 
   /** Blendet ein Objekt aus (z. B. während es bearbeitet wird). `id:text` blendet nur den Text aus. */
   setHidden(key: string, hidden: boolean): void {
+    if (key.endsWith(':text')) {
+      const node = this.nodes.get(key.slice(0, -5));
+      if (node?.type === 'frame' && node.counterScale) node.counterScale.visible = !hidden;
+    }
     if (hidden) this.hidden.add(key);
     else this.hidden.delete(key);
     this.requestRender(true);

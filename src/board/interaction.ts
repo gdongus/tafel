@@ -791,7 +791,10 @@ export class Interaction {
         }
       }
     }
-    this.el.classList.toggle('plus-near', near);
+    if (near !== this.el.classList.contains('plus-near')) {
+      this.el.classList.toggle('plus-near', near);
+      app.renderer.requestRender();
+    }
   }
 
   private updateHover(s: { x: number; y: number }, w: { x: number; y: number }): void {
@@ -966,7 +969,7 @@ export class Interaction {
         return;
       }
       const r = rectS(objBounds(o, id => app.board.get(id)));
-      const pad = o.type === 'pen' ? 4 : 2;
+      const pad = o.type === 'pen' || o.type === 'note' ? 4 : 2;
       g.rect(r.x - pad, r.y - pad, r.w + pad * 2, r.h + pad * 2).stroke({ width, color, alpha });
     };
 
@@ -998,7 +1001,9 @@ export class Interaction {
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
         }
       }
-      for (const d of this.dots()) {
+      // Bei Notizen folgen die Verbindungspunkte den Plus-Griffen.
+      const quiet = sel.length === 1 && sel[0].type === 'note' && !this.el.classList.contains('plus-near');
+      for (const d of quiet ? [] : this.dots()) {
         const active = this.hoverDot && this.hoverDot.side === d.side;
         g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.25, color: accent });
       }

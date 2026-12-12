@@ -1,6 +1,6 @@
 import type { App } from '../app';
 import { NOTE_SIZE } from '../commands';
-import type { NewObj, NoteColor } from '../model/types';
+import type { Frame, NewObj, NoteColor } from '../model/types';
 
 export interface Template {
   id: string;
@@ -13,16 +13,16 @@ export interface Template {
 const N = NOTE_SIZE, G = 16, STEP = N + G;
 const COL_W = 3 * N + 4 * G, COL_H = 5 * N + 6 * G, GAP = 40;
 
-const note = (x: number, y: number, text: string, color: NoteColor = 'yellow'): NewObj => ({ type: 'note', x, y, w: N, h: N, color, text, fontSize: 0, align: 'center' });
-const frame = (x: number, y: number, w: number, h: number, title: string): NewObj => ({ type: 'frame', x, y, w, h, title, fill: 'white' });
+const note = (x: number, y: number, text: string, color: NoteColor = 'yellow'): NewObj => ({ type: 'note', x, y, w: N, h: N, color, text, fontSize: 0, align: 'left' });
+const frame = (x: number, y: number, w: number, h: number, title: string, marker?: Frame['marker']): NewObj => ({ type: 'frame', x, y, w, h, title, fill: 'white', marker });
 // Überschrift mit Abstand über den Rahmen: Rahmentitel stehen in fester Bildschirmgröße darüber.
-const heading = (x: number, y: number, text: string, size = 28, w = 520): NewObj => ({ type: 'text', x, y: y - 200, w, h: Math.round(size * 1.3), text, fontSize: size, bold: true, color: 'dark', align: 'left' });
+const heading = (x: number, y: number, text: string, size = 40, w = 520): NewObj => ({ type: 'text', x, y: y - 200, w, h: Math.round(size * 1.3), text, fontSize: size, heading: true, bold: false, color: 'dark', align: 'left' });
 
-function columns(x: number, y: number, titles: Array<[string, NoteColor, string[]]>): NewObj[] {
+function columns(x: number, y: number, titles: Array<[string, NoteColor, string[], Frame['marker']?]>): NewObj[] {
   const out: NewObj[] = [];
-  titles.forEach(([title, color, notes], i) => {
+  titles.forEach(([title, color, notes, marker], i) => {
     const fx = x + i * (COL_W + GAP);
-    out.push(frame(fx, y, COL_W, COL_H, title));
+    out.push(frame(fx, y, COL_W, COL_H, title, marker));
     notes.forEach((t, j) => out.push(note(fx + G + (j % 3) * STEP, y + G + Math.floor(j / 3) * STEP, t, color)));
   });
   return out;
@@ -38,9 +38,9 @@ export const TEMPLATES: Template[] = [
     build: (x, y) => [
       heading(x, y, 'Retrospektive'),
       ...columns(x, y, [
-        ['Gut gelaufen', 'green', ['Was hat uns geholfen?']],
-        ['Verbessern', 'pink', ['Was hat gebremst?']],
-        ['Maßnahmen', 'blue', ['Was ändern wir konkret?']],
+        ['Gut gelaufen', 'green', ['Was hat uns geholfen?'], 'check'],
+        ['Verbessern', 'pink', ['Was hat gebremst?'], 'warning'],
+        ['Maßnahmen', 'blue', ['Was ändern wir konkret?'], 'arrow'],
       ]),
     ],
   },

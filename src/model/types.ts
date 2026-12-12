@@ -49,6 +49,7 @@ export interface TextObj extends Base {
   text: string;
   fontSize: number;
   bold: boolean;
+  heading?: boolean;
   color: InkColor;
   align: TextAlign;
 }
@@ -98,6 +99,7 @@ export interface Pen extends Base {
 export interface Frame extends Base {
   type: 'frame';
   title: string;
+  marker?: 'check' | 'warning' | 'arrow';
   fill: Fill;
 }
 

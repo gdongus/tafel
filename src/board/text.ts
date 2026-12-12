@@ -1,5 +1,7 @@
 import { autoFontMax, fitFontSize, LINE_HEIGHT, wrap, type Measure } from '../model/textfit';
 
+export const NOTE_PAD = 13;
+
 let ctx: CanvasRenderingContext2D | null = null;
 const widthCache = new Map<string, number>();
 

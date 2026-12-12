@@ -31,10 +31,8 @@ export function parseColor(css: string): Rgba {
   ctx.fillStyle = key;
   ctx.fillRect(0, 0, 1, 1);
   const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-  // Vormultipliziertes Alpha rückgängig machen.
-  const alpha = a / 255;
-  const un = (v: number) => (alpha > 0 ? Math.min(255, Math.round(v / alpha)) : 0);
-  const res = { color: (un(r) << 16) | (un(g) << 8) | un(b), alpha };
+  // getImageData liefert bereits unvormultiplizierte Farbkanäle.
+  const res = { color: (r << 16) | (g << 8) | b, alpha: a / 255 };
   cache.set(key, res);
   return res;
 }
