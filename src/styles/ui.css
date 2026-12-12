@@ -546,7 +546,9 @@ button.scheme-picker::after { content: '▾'; }
 .color-picker input::-webkit-slider-thumb {
   appearance: none; width: 18px; height: 18px; border-radius: 50%; border: 3px solid white; box-shadow: 0 1px 5px #0008;
 }
-.tones { display: grid; grid-template-columns: 44px 1fr; column-gap: 16px; align-items: center; }
+.tones { display: grid; grid-template-columns: 44px 1fr 36px; column-gap: 10px; align-items: center; }
+.tones input:first-of-type { grid-column: span 2; }
+.tones output { text-align: right; font-size: 13px; }
 .tones button {
   grid-row: span 2; width: 44px; height: 44px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border);
   overflow: hidden;

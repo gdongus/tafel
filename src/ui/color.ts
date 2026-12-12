@@ -40,7 +40,7 @@ function picker(ctx: Ctx, original: string, pick: (c: Hex) => void, field?: stri
     <div class="sv" tabindex="0" aria-label="Sättigung und Helligkeit"><i></i></div>
     <div class="tones"><button class="btn-icon" aria-label="Ausgangsfarbe" data-tip="Ausgangsfarbe"><i></i></button>
     <input type="range" min="0" max="360" aria-label="Farbton">
-    <input type="range" min="0" max="255" aria-label="Deckkraft">
+    <input type="range" min="0" max="255" aria-label="Deckkraft"><output></output>
     </div><div class="actions">
     <button class="btn-icon" aria-label="Pipette" data-tip="Farbe von der Tafel aufnehmen">${icon('crosshair')}</button>
     <input class="field" aria-label="HEX" maxlength="9" spellcheck="false">
@@ -73,6 +73,7 @@ function picker(ctx: Ctx, original: string, pick: (c: Hex) => void, field?: stri
     box.style.setProperty('--h', `hsl(${h} 100% 50%)`);
     box.style.setProperty('--rgb', base);
     sv.firstElementChild!.setAttribute('style', `left:${s*100}%;top:${(1-v)*100}%`);
+    box.querySelector("output")!.value = Math.round(opacity.valueAsNumber * 100 / 255) + "%";
     before.style.setProperty('--old', start);
     before.querySelector('i')!.style.background = c;
     done.disabled = false;

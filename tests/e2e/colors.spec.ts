@@ -130,3 +130,16 @@ test('Colors_When_opening_fill_then_named_custom_action_and_large_tiles_are_visi
   await grid.locator('.rainbow').click();
   await expect(page.getByLabel('HEX', { exact: true })).toBeVisible();
 });
+
+test('Colors_When_adjusting_alpha_then_percentage_tracks_hex_and_slider', async ({ page }) => {
+  await open(page);
+  await createNote(page, 400, 300, 'A');
+  const hex = await picker(page);
+  const percent = page.locator('.tones output');
+  await expect(percent).toHaveText('100%');
+  await hex.fill('#99336680');
+  await expect(percent).toHaveText('50%');
+  await page.getByLabel('Deckkraft', { exact: true }).press('Home');
+  await expect(percent).toHaveText('0%');
+  await expect(hex).toHaveValue('#99336600');
+});
