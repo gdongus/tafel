@@ -294,6 +294,14 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 .empty-hint .keys span { display: inline-flex; gap: 6px; align-items: center; }
 .empty-hint .templates { display: flex; gap: 8px; pointer-events: auto; margin-top: 6px; }
 
+.empty-hint .templates button {
+  height: 44px; padding: 0 10px 0 12px; justify-content: space-between;
+  background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm);
+}
+.empty-hint .templates button:hover { background: var(--surface-hover); border-color: var(--accent); }
+.empty-hint .templates button:focus-visible { box-shadow: var(--focus-ring); }
+.empty-hint .templates svg { flex: none; color: var(--text-muted); }
+
 /* Kommentare */
 .comment-pop { width: 320px; padding: 0; overflow: hidden; }
 .comment-pop .entries { max-height: 260px; overflow: auto; padding: 12px 12px 4px; display: grid; gap: 12px; }

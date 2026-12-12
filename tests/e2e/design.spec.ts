@@ -68,6 +68,21 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     await expect(page.locator('[data-comments]')).toBeVisible();
   });
 
+  test('then_startup_templates_have_visible_button_edges_and_keyboard_focus', async ({ page }) => {
+    await open(page);
+    const button = page.getByRole('button', { name: 'Retrospektive' });
+    await expect(button).toHaveCSS('border-top-style', 'solid');
+    await expect(button).toHaveCSS('border-top-width', '1px');
+    await expect(button).toHaveCSS('height', '44px');
+    await expect(button.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+    const restShadow = await button.evaluate(el => getComputedStyle(el).boxShadow);
+    await button.focus();
+    await expect(button).toBeFocused();
+    await expect(button).not.toHaveCSS('box-shadow', restShadow);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.empty-hint')).toBeHidden();
+  });
+
   test('then_all_tools_are_reachable_and_the_active_tool_has_a_soft_tint', async ({ page }) => {
     await open(page);
     for (const tool of ['select', 'hand', 'note', 'text', 'shape', 'line', 'pen', 'frame']) {

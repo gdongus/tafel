@@ -514,7 +514,7 @@ function buildEmptyHint(ctx: Ctx): void {
   </div>`);
   const host = el.querySelector('.templates')!;
   for (const t of TEMPLATES.slice(0, 4)) {
-    const b = html<HTMLButtonElement>(`<button type="button" class="btn-secondary">${esc(t.name)}</button>`);
+    const b = html<HTMLButtonElement>(`<button type="button" class="btn-secondary">${esc(t.name)}${icon('chevRight', 'sm')}</button>`);
     b.onclick = () => insertTemplate(app, t);
     host.append(b);
   }
