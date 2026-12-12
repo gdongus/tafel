@@ -33,7 +33,7 @@ These rules apply to Codex and Claude Code as main agents. The user has authoriz
 
 ## Git
 
-- Work directly on `main`. Make small Conventional Commits and stage files individually by path. Never force-push or open pull requests. Push only with user approval.
+- Work directly on `main`. Make small Conventional Commits and stage files individually by path. Never force-push or open pull requests. Push completed changes directly to `origin/main` after verification unless the user asks to keep them local.
 
 ## Security
 
