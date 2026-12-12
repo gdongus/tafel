@@ -26,10 +26,12 @@ import { initOverlays } from './ui/overlays';
 import { openCanvasMenu } from './ui/panels';
 import { openCommentPopover } from './ui/comments';
 import { openSharedBoard } from './ui/share';
+import { initScheme, defaultPaper } from './ui/schemes';
 import { initThemeMode, onThemeChange } from './ui/themeMode';
 import { generateDemo } from './perf';
 
 async function main(): Promise<void> {
+  initScheme();
   initThemeMode();
   // Vor der ersten Textmessung laden, auch offline und ohne zusätzliche CSP-Freigaben.
   try {
@@ -85,6 +87,7 @@ async function main(): Promise<void> {
   // Die Zeichenfläche liegt unter der DOM-Ebene.
   boardEl.insertBefore(renderer.app.canvas, layer);
   const app = new App(board, renderer, theme, root);
+  app.state.noteColor = defaultPaper();
   const user = loadUser();
   app.me = { id: user.id, name: user.name, color: user.color };
   new Interaction(app, boardEl);

@@ -6,6 +6,7 @@ import { anchorOf, closePopover, esc, html, isMac, keys, openDialog, openPopover
 import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
 import { focusModeOn, setFocusMode, templatesMenu } from './chrome';
+import { schemePicker, defaultPaper } from './schemes';
 import { themeMode, type ThemeMode } from './themeMode';
 import { openDeleteBoard, openLicenses } from './files-ui';
 
@@ -103,7 +104,12 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
     };
     themeRow.append(b);
   }
-  el.append(themeRow);
+  const row = html('<label class="menu-item"><span class="grow">Farbschema</span></label>');
+  row.append(schemePicker(() => {
+    ctx.app.state.noteColor = defaultPaper();
+    ctx.app.theme.refresh();
+  }));
+  el.append(themeRow, row);
   const foc = item('Fokusmodus', 'eye', focusModeOn() ? 'Esc' : '');
   foc.setAttribute('role', 'menuitemcheckbox');
   foc.setAttribute('aria-checked', String(focusModeOn()));

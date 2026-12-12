@@ -52,6 +52,8 @@
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #3c8db680;
 
   /* Objekte auf der Fläche */
+  --paper-black: #000;
+  --paper-white: #fff;
   --note-text: #1c303f;
   --note-blue: #5dbbe6;
   --note-gray: #dbe5eb;
@@ -139,4 +141,19 @@
   --ink-gray: oklch(71% 0.01 240);
   --ink-white: oklch(24% 0.01 240);
   --frame-stroke: oklch(88% 0.012 240 / 0.13);
+}
+
+/* The last shade family supplies the UI accent. */
+:root[data-scheme] {
+  --scheme-active: 1;
+  --accent: var(--note-p9);
+  --accent-hover: color-mix(in srgb, var(--accent), black 12%);
+  --accent-contrast: #fff;
+  --selection: var(--accent);
+  --active-tool-bg: color-mix(in srgb, var(--accent) 15%, transparent);
+  --active-tool-hover: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+:root[data-scheme][data-theme="dark"] {
+  --accent: var(--note-p6);
+  --accent-contrast: #111;
 }

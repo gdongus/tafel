@@ -43,6 +43,8 @@ function pixiWebglOnly(): Plugin {
     name: 'tafel-pixi-webgl-only',
     enforce: 'pre',
     async resolveId(source, importer, options) {
+      // No sprite sheets are loaded by tafel. Skip Pixi's side-effect registration.
+      if (source === './spritesheet/init.mjs' && importer?.replaceAll('\\', '/').endsWith('/pixi.js/lib/index.mjs')) return '\0tafel-pixi-unused';
       // Nur die dynamischen Importe ersetzen; die Klassen bleiben als Exporte von pixi.js erhalten.
       if (!importer || !/pixi\.js\/lib\/.*\/(autoDetectRenderer|browserExt|webworkerExt)\.mjs$/.test(importer.replace(/\\/g, '/'))) return null;
       const r = await this.resolve(source, importer, { ...options, skipSelf: true });

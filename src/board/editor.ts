@@ -245,9 +245,10 @@ export class Editor {
     const s = this.el.style;
     const th = this.app.theme;
     let box = { x: o.x, y: o.y, w: o.w, h: o.h };
-    let fontSize = 16, weight = NOTE_WEIGHT, spacing = NOTE_SPACING, family = th.font('--font-note'), color = th.raw('--note-text'), align = 'center', justify = 'center';
+    let fontSize = 16, weight = NOTE_WEIGHT, spacing = NOTE_SPACING, family = th.font('--font-note'), color = '', align = 'center', justify = 'center';
     const v = this.value();
     if (o.type === 'note') {
+      color = th.raw(th.paperText(o.color));
       box = { x: o.x + NOTE_PAD, y: o.y + NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 };
       fontSize = layoutText(v, box.w, box.h, o.fontSize, family, weight, false, spacing).fontSize;
       align = o.align;
@@ -256,7 +257,7 @@ export class Editor {
       const tb = shapeTextBox(o.kind, o.w, o.h);
       box = { x: o.x + tb.x, y: o.y + tb.y, w: tb.w, h: tb.h };
       fontSize = layoutText(v, box.w, box.h, o.fontSize, family, weight, false, spacing).fontSize;
-      color = o.fill === 'none' || o.fill === 'white' ? th.raw('--text') : th.raw('--note-text');
+      color = o.fill === 'none' || o.fill === 'white' ? th.raw('--text') : th.raw(th.paperText(o.fill));
     } else if (o.type === 'text') {
       family = th.font(o.heading ? '--font-display' : '--font-ui');
       fontSize = o.fontSize;

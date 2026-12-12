@@ -75,6 +75,17 @@ export class Theme {
     return this.rgba(name).color;
   }
 
+  paperText(slot: string): string {
+    const css = this.raw('--note-' + slot);
+    if (!this.raw('--scheme-active')) return '--note-text';
+    const rgb = parseColor(css).color;
+    const luminance = [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const v = ((rgb >> (16 - 8 * i)) & 255) / 255;
+      return sum + weight * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    }, 0);
+    return luminance > .179 ? '--paper-black' : '--paper-white';
+  }
+
   num(name: string, fallback: number): number {
     const v = parseFloat(this.raw(name));
     return Number.isFinite(v) ? v : fallback;

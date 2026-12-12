@@ -7,6 +7,7 @@ tafel is an infinite whiteboard for small teams. Draw, take notes, connect shape
 ## Using a board
 
 - Press `N`, click the canvas and start typing. Use the plus handle to add a nearby note. Press `?` for **Keyboard shortcuts**.
+- Open **Menü → Farbschema** to choose Porzellan, Lagune, Aprikose, Dämmerung, Sonne, Plakat, Herbst or Sorbet. Each has four families of five shades. **Klassisch** restores the original ten colors. The browser remembers this setting locally, so collaborators can use different schemes on the same board.
 - In the selection tool, click or tap an object to select it. Pan with a trackpad, Space and drag, or a right-button drag. On touchscreens, drag the empty canvas to pan and pinch to zoom.
 - Browse the scrollable emoji grid in the sticker picker. For variants such as skin tones or flags, enter one emoji using your device's emoji keyboard or paste it into the field.
 - The browser saves your board in IndexedDB. To keep a backup or share a copy, save the board as **HTML**. The file includes the app and board content. Opening copies of the same board merges their changes.
@@ -18,7 +19,7 @@ tafel is an infinite whiteboard for small teams. Draw, take notes, connect shape
 | Area | Features |
 |---|---|
 | Canvas | Pan with a trackpad, Space and drag, the middle mouse button or touch. Zoom toward the pointer, navigate with the minimap and resume each board at its last viewport. |
-| Objects | Notes with automatic text sizing, eight colors and voting. Text, eight shapes with labels, straight, elbow and curved connectors that attach to objects, pen, highlighter, eraser, frames, images, comments and stickers. Add images by inserting, dragging or pasting. |
+| Objects | Notes with automatic text sizing, up to twenty colors and voting. Text, eight shapes with labels, straight, elbow and curved connectors that attach to objects, pen, highlighter, eraser, frames, images, comments and stickers. Add images by inserting, dragging or pasting. |
 | Editing | Context bar for the selection, plus handles for adjacent notes and connected shapes, guides, snapping, multi-selection, grouping, alignment, distribution, locking, layer order, duplication, copy and paste. Undo affects only your own changes. |
 | Collaboration | Live cursors, other people's selections, typing indicators, follow mode, shared timer and manual connection by copy and paste without a signaling server. |
 | Organization | Retrospective, Kanban, brainstorming, SWOT and flowchart templates, frame list, frame-by-frame presentations, command palette (`Ctrl/⌘+K`) and text search (`Ctrl/⌘+F`). |

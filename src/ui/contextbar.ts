@@ -1,14 +1,15 @@
+import { papers } from './schemes';
 import { pickSticker } from './stickers';
 import { toggleVote } from '../commands';
 import { worldToScreen } from '../model/geom';
 import {
-  INK_COLORS, NOTE_COLORS, SHAPE_KINDS,
+  INK_COLORS, SHAPE_KINDS,
   type Cap, type Fill, type InkColor, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
 } from '../model/types';
 import { closePopover, esc, html, keys, openPopover } from './dom';
 import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
-import { INK_NAMES, NOTE_NAMES } from './chrome';
+import { INK_NAMES, paperName } from './chrome';
 import { openCommentPopover } from './comments';
 
 const NOTE_SIZES: Array<[number, string]> = [[0, 'Auto'], [14, 'S'], [20, 'M'], [28, 'L'], [40, 'XL']];
@@ -19,9 +20,9 @@ const FRAME_FORMATS: Array<[string, number, number]> = [
   ['Handy', 390, 844], ['Tablet', 820, 1180], ['Desktop', 1440, 1024],
 ];
 const SHAPE_TEXT = [12, 14, 16, 20, 28, 36];
-const FILLS: Fill[] = ['none', 'white', ...NOTE_COLORS];
+const fills = (): Fill[] => [...papers(), 'none', 'white'];
 const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none' ? 'transparent' : `var(--note-${f})`);
-const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : NOTE_NAMES[f]);
+const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : paperName(f));
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
 const capIcon = (c: Cap, start: boolean) => (c === 'arrow' ? (start ? 'arrowStart' : 'arrowEnd') : c === 'dot' ? (start ? 'dotStart' : 'dotEnd') : 'noArrow');
 const nextCap = (c: Cap): Cap => (c === 'none' ? 'arrow' : c === 'arrow' ? 'dot' : 'none');
@@ -257,7 +258,7 @@ export class ContextBar {
       case 'note': {
         out.push(html(`<span class="ctx-type">${icon('note', 'sm')}<span>Notiz</span></span>`));
         const color = first.color as NoteColor;
-        out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(NOTE_COLORS, color, c => `var(--note-${c})`, c => NOTE_NAMES[c], c => {
+        out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(papers(), color, c => `var(--note-${c})`, c => paperName(c), c => {
           s.noteColor = c;
           s.emit('prefs');
           this.patch(objs, () => ({ color: c }));
@@ -287,7 +288,7 @@ export class ContextBar {
         });
         out.push(kb);
         const fill = first.fill as Fill;
-        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(FILLS, fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
+        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
         const stroke = first.stroke as InkColor;
         out.push(this.strokeButton(objs, stroke, first.strokeWidth as number, [0, 1, 2, 4, 6], 'stroke', 'strokeWidth'));
         const fs = first.fontSize as number;
@@ -330,7 +331,7 @@ export class ContextBar {
         break;
       case 'frame': {
         const fill = first.fill as Fill;
-        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(FILLS, fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
+        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
         if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel' }));
         if (objs.length === 1) out.push(this.button('frame', 'Format', b => this.frameFormats(first, b), { label: 'Format' }));
         break;

@@ -1,5 +1,6 @@
+import { papers } from './schemes';
 import { pickSticker } from './stickers';
-import { INK_COLORS, NOTE_COLORS, SHAPE_KINDS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
+import { INK_COLORS, SHAPE_KINDS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
 import { insertTemplate, TEMPLATES } from '../io/templates';
 import type { Tool } from '../state';
 import { closePopover, esc, html, initials, openPopover, popoverOpen, toast } from './dom';
@@ -10,7 +11,12 @@ import { openShare } from './share';
 
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rechteck', round: 'Abgerundet', ellipse: 'Ellipse', triangle: 'Dreieck', diamond: 'Raute', hexagon: 'Sechseck', star: 'Stern', arrow: 'Pfeil' };
-export const NOTE_NAMES: Record<NoteColor, string> = { yellow: 'Zitronengelb', ochre: 'Ocker', lime: 'Limette', orange: 'Sand', pink: 'Pink', violet: 'Gletscherblau', blue: 'Blau', teal: 'Türkis', green: 'Grün', gray: 'Grau' };
+const NOTE_NAMES: Partial<Record<NoteColor, string>> = { yellow: 'Zitronengelb', ochre: 'Ocker', lime: 'Limette', orange: 'Sand', pink: 'Pink', violet: 'Gletscherblau', blue: 'Blau', teal: 'Türkis', green: 'Grün', gray: 'Grau' };
+export function paperName(c: NoteColor) {
+  const colors = papers();
+  const i = colors.indexOf(c);
+  return colors.length === 20 && i >= 0 ? `Ton ${1 + Math.floor(i / 5)} · ${['Zart', 'Hell', 'Original', 'Dunkel', 'Tief'][i % 5]}` : NOTE_NAMES[c] ?? c;
+}
 export const INK_NAMES: Record<InkColor, string> = { dark: 'Schwarz', gray: 'Grau', red: 'Rot', orange: 'Orange', yellow: 'Gelb', green: 'Grün', teal: 'Türkis', blue: 'Blau', violet: 'Violett', pink: 'Rosa', white: 'Weiß' };
 const LINE_NAMES: Record<LineStyle, string> = { straight: 'Gerade', elbow: 'Rechtwinklig', curve: 'Kurve' };
 
@@ -72,8 +78,8 @@ function buildToolbar(ctx: Ctx): void {
 
   toolBtn('note', 'note', 'Notiz', 'N', () => {
     const f = html(`<div class="flyout grid5" role="menu" aria-label="Notizfarbe"><div class="label">Notiz</div></div>`);
-    for (const c of NOTE_COLORS) {
-      const sw = html<HTMLButtonElement>(`<button type="button" class="swatch big" aria-pressed="${s.noteColor === c}" aria-label="${NOTE_NAMES[c]}" data-tip="${NOTE_NAMES[c]}"><i style="--c:var(--note-${c})"></i></button>`);
+    for (const c of papers()) {
+      const sw = html<HTMLButtonElement>(`<button type="button" class="swatch big" aria-pressed="${s.noteColor === c}" aria-label="${paperName(c)}" data-tip="${paperName(c)}"><i style="--c:var(--note-${c})"></i></button>`);
       sw.onclick = () => {
         s.noteColor = c;
         s.emit('prefs');

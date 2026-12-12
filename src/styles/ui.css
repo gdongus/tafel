@@ -476,3 +476,12 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 @media (min-width: 1001px) and (max-width: 1159px) {
   .focus-exit { top: 152px; }
 }
+
+.menu-item select {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.text-editor { caret-color: currentColor; }
