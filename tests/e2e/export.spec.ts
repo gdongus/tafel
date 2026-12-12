@@ -78,6 +78,12 @@ test.describe('Export_When_saving_the_board', () => {
 });
 
 test.describe('Build_When_serving_the_single_file', () => {
+  test('then_a_browser_without_decompression_shows_an_explanation', async ({ page }) => {
+    await page.addInitScript(() => { Reflect.deleteProperty(globalThis, 'DecompressionStream'); });
+    await page.goto('/');
+    await expect(page.locator('#app')).toContainText('Bitte öffne tafel in einem aktuellen Browser.');
+  });
+
   test('then_the_app_code_is_compressed_and_the_page_still_starts', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
