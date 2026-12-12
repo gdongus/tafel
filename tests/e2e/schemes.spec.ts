@@ -40,3 +40,34 @@ test('Schemes_When_editing_a_deep_shade_then_the_editor_uses_light_text', async 
   await page.mouse.dblclick(400, 280);
   await expect(page.locator('.text-editor')).toHaveCSS('color', 'rgb(0, 0, 0)');
 });
+
+test('Schemes_When_browsing_then_each_name_has_four_preview_colors_before_selection', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-menu]').click();
+  const picker = page.getByLabel('Farbschema', { exact: true });
+  await picker.click();
+  const previews = picker.locator('option .scheme-colors');
+  await expect(previews).toHaveCount(9);
+  for (const preview of await previews.all()) {
+    await expect(preview).toBeVisible();
+    await expect(preview.locator('i')).toHaveCount(4);
+  }
+  const autumn = picker.locator('option[value="Herbst"]');
+  await expect(autumn.locator('i').first()).toHaveCSS('background-color', 'rgb(182, 81, 21)');
+  await autumn.click();
+  await expect(picker.locator('selectedcontent i').first()).toHaveCSS('background-color', 'rgb(182, 81, 21)');
+});
+
+test('Schemes_When_custom_select_is_unavailable_then_the_menu_still_previews_every_scheme', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => Reflect.deleteProperty(window, 'HTMLSelectedContentElement'));
+  await open(page);
+  await page.locator('[data-menu]').click();
+  await page.locator('button.scheme-picker').click();
+  await expect(page.locator('.scheme-option .scheme-colors')).toHaveCount(9);
+  await page.getByRole('button', { name: 'Dämmerung' }).click();
+  await page.locator('[data-menu]').click();
+  const picker = page.locator('button.scheme-picker');
+  await expect(picker).toContainText('Dämmerung');
+  await expect(picker.locator('i').last()).toBeInViewport({ ratio: 1 });
+});

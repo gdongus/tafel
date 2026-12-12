@@ -1,3 +1,4 @@
+import { closePopover } from './dom';
 import { NOTE_COLORS, type NoteColor } from '../model/types';
 
 // Wada combinations, each row runs from pale to deep. Keep the three
@@ -49,15 +50,51 @@ export function initScheme() {
   apply(current);
 }
 
+// Original swatches from each row, independent of the currently applied theme.
+function preview(name: string) {
+  const tones = schemes[name]?.split(' ');
+  const colors = tones ? [2, 7, 12, 17].map(i => tones[i]) : ['57BEA8', 'F1A7BE', '5DBBE6', '3C8DB6'];
+  return `<span>${name}</span><span class="scheme-colors" aria-hidden="true">${colors.map(c =>
+    `<i style="background:#${c}"></i>`).join('')}</span>`;
+}
+
 export function schemePicker(refresh: () => void) {
-  const select = document.createElement('select');
-  select.setAttribute('aria-label', 'Farbschema');
-  for (const name of ['Klassisch', ...Object.keys(schemes)]) select.add(new Option(name, name));
-  select.value = current;
-  select.onchange = () => {
-    apply(select.value);
+  const names = ['Klassisch', ...Object.keys(schemes)];
+  const choose = (name: string) => {
+    apply(name);
     try { localStorage.setItem(key, current); } catch { /* session only */ }
     refresh();
   };
-  return select;
+  if (CSS.supports('appearance', 'base-select') && 'HTMLSelectedContentElement' in window) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Farbschema');
+    select.className = 'scheme-picker';
+    select.innerHTML = '<button type="button"><selectedcontent></selectedcontent></button>';
+    for (const name of names) {
+      const option = new Option(name, name);
+      option.innerHTML = preview(name);
+      select.add(option);
+    }
+    select.value = current;
+    select.onchange = () => choose(select.value);
+    return select;
+  }
+
+  // Older browsers only render plain text inside native options.
+  const button = document.createElement('button');
+  button.className = 'scheme-picker';
+  button.innerHTML = preview(current);
+  button.onclick = () => {
+    const menu = button.closest('.menu')!;
+    menu.replaceChildren(...names.map(name => {
+      const item = document.createElement('button');
+      item.className = 'menu-item scheme-option';
+      item.setAttribute('aria-pressed', String(current === name));
+      item.innerHTML = preview(name);
+      item.onclick = () => { choose(name); closePopover(); };
+      return item;
+    }));
+    menu.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+  };
+  return button;
 }
