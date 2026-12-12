@@ -1,3 +1,4 @@
+import { moreColors, paint } from './color';
 import { papers } from './schemes';
 import { pickSticker } from './stickers';
 import { INK_COLORS, SHAPE_KINDS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
@@ -84,16 +85,18 @@ function buildToolbar(ctx: Ctx): void {
 
   toolBtn('note', 'note', 'Notiz', 'N', () => {
     const f = html(`<div class="flyout grid5" role="menu" aria-label="Notizfarbe"><div class="label">Notiz</div></div>`);
+    const choose = (c: NoteColor) => {
+      s.noteColor = c;
+      s.emit('prefs');
+      s.setTool('note', s.sticky);
+      closePopover();
+    };
     for (const c of papers()) {
       const sw = html<HTMLButtonElement>(`<button type="button" class="swatch big" aria-pressed="${s.noteColor === c}" aria-label="${paperName(c)}" data-tip="${paperName(c)}"><i style="--c:var(--note-${c})"></i></button>`);
-      sw.onclick = () => {
-        s.noteColor = c;
-        s.emit('prefs');
-        s.setTool('note', s.sticky);
-        closePopover();
-      };
+      sw.onclick = () => choose(c);
       f.append(sw);
     }
+    moreColors(ctx, f, () => paint(`--note-${s.noteColor}`), choose);
     return f;
   });
   toolBtn('text', 'text', 'Text', 'T');
@@ -215,20 +218,24 @@ function penFlyout(ctx: Ctx): HTMLElement {
   }
   const colors = f.querySelector('.colors')!;
   const hl = () => s.tool === 'highlighter';
+  const choose = (c: InkColor) => {
+    if (hl()) s.highlighterColor = c;
+    else {
+      s.penColor = c;
+      if (s.tool === 'eraser') s.setTool('pen');
+    }
+    s.emit('prefs');
+  };
   for (const c of INK_COLORS.filter(c => c !== 'white')) {
     const cur = hl() ? s.highlighterColor : s.penColor;
     const b = html<HTMLButtonElement>(`<button type="button" class="swatch" aria-pressed="${cur === c}" aria-label="${INK_NAMES[c]}"><i style="--c:var(--ink-${c})"></i></button>`);
     b.onclick = () => {
-      if (hl()) s.highlighterColor = c;
-      else {
-        s.penColor = c;
-        if (s.tool === 'eraser') s.setTool('pen');
-      }
-      s.emit('prefs');
+      choose(c);
       colors.querySelectorAll('.swatch').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     };
     colors.append(b);
   }
+  moreColors(ctx, colors, () => paint(`--ink-${hl() ? s.highlighterColor : s.penColor}`), choose);
   const widths = f.querySelector('.widths')!;
   for (const w of [2, 3, 5, 8, 12]) {
     const b = html<HTMLButtonElement>(`<button type="button" class="btn-icon sm width-btn" aria-pressed="${s.penWidth === w}" aria-label="Stärke ${w}"><i style="width:${Math.min(16, w + 2)}px;height:${Math.min(16, w + 2)}px"></i></button>`);

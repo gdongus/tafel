@@ -257,3 +257,17 @@ test('Mobile_When_tapping_arrow_ends_then_only_the_second_tap_creates_a_line', a
   expect(await byType(page, 'line')).toHaveLength(1);
   await expect(page.locator('[data-tool="select"]')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('Mobile_When_choosing_a_custom_color_then_tapping_the_square_and_sliders_updates_the_note', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-tool="note"]').tap();
+  await page.locator('.rainbow').tap();
+  await page.locator('.sv').tap({ position: { x: 150, y: 80 } });
+  await page.getByLabel('Farbton').tap();
+  await page.getByLabel('Deckkraft').tap();
+  const hex = await page.getByLabel('HEX', { exact: true }).inputValue();
+  expect(hex).toMatch(/^#[A-F0-9]{8}$/);
+  await page.getByRole('button', { name: 'Übernehmen' }).tap();
+  await page.touchscreen.tap(140, 180);
+  expect((await byType(page, 'note'))[0].color).toBe(hex);
+});

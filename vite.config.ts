@@ -187,7 +187,7 @@ function compressApp(): Plugin {
           if (matches.length !== 1) throw new Error(`tafel-compress-app: genau ein Inline-Modulskript erwartet, ${matches.length} gefunden`);
           if (!matches[0][1].trim()) throw new Error('tafel-compress-app: Inline-Modulskript ist leer – hat viteSingleFile den Code noch nicht eingesetzt?');
           const m = matches[0];
-          const coded = encode(await gzipAsync(Buffer.from(styles.join('') + '\u0000' + m[1], 'utf8'), { numiterations: 15 }));
+          const coded = encode(await gzipAsync(Buffer.from(styles.join('') + '\u0000' + m[1], 'utf8'), { numiterations: 15, blocksplittingmax: 0 }));
           const replacement = `<script type="application/octet-stream" id="tafel-app">${coded}</script>\n${bootstrap}`;
           const at = m.index ?? 0;
           chunk.source = page.slice(0, at) + replacement + page.slice(at + m[0].length);

@@ -452,6 +452,17 @@ export class Renderer {
     return JSON.stringify(o);
   }
 
+  // Local preview only. Read fresh values on every redraw, including cancellation.
+  previewColor(ids: string[], field: string, value?: string): void {
+    for (const id of ids) {
+      const o = this.board.get(id);
+      if (!o || o.locked) continue;
+      const outline = field === 'stroke' && o.type === 'shape' && !o.strokeWidth ? { strokeWidth: 2 } : {};
+      this.upsert(value ? { ...o, ...outline, [field]: value } : o, true);
+    }
+    this.requestRender();
+  }
+
   private upsert(o: Obj, force = false): void {
     let n = this.nodes.get(o.id);
     const sig = this.signature(o) + (this.lifted.has(o.id) ? 'L' : '');
@@ -609,6 +620,7 @@ export class Renderer {
   private drawText(n: Node, o: TextObj): void {
     const family = this.theme.font(o.heading ? '--font-display' : '--font-ui');
     const { t, size } = this.makeText(o.text || ' ', o.w, 100000, o.fontSize, this.ink(o.color), o.bold ? 700 : 400, o.align, family);
+    t.alpha = this.theme.rgba(`--ink-${o.color}`).alpha;
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? 0 : o.align === 'right' ? o.w : o.w / 2, 0);
     n.c.addChild(t);
@@ -625,7 +637,7 @@ export class Renderer {
     else if (poly) g.poly(poly, true);
     const fill = this.fillOf(o.fill);
     if (fill) g.fill(fill);
-    if (o.strokeWidth > 0) g.stroke({ width: o.strokeWidth, color: this.ink(o.stroke), alignment: 0.5, join: 'round' });
+    if (o.strokeWidth > 0) g.stroke({ width: o.strokeWidth, ...this.theme.rgba(`--ink-${o.stroke}`), alignment: 0.5, join: 'round' });
     n.c.addChild(g);
     if (o.text) {
       const box = shapeTextBox(o.kind, o.w, o.h);
@@ -643,7 +655,7 @@ export class Renderer {
   private drawLine(n: Node, o: Line): void {
     n.c.position.set(0, 0);
     const pts = linePoints(o, id => this.board.get(id));
-    const color = this.ink(o.color);
+    const { color, alpha } = this.theme.rgba(`--ink-${o.color}`);
     const g = new Graphics();
     const poly = o.style === 'curve' ? flattenCurve(pts, 32) : pts;
     // Linie am Pfeil etwas kürzen, damit die Spitze sauber endet.
@@ -654,6 +666,7 @@ export class Renderer {
       for (let i = 2; i < trimmed.length; i += 2) g.lineTo(trimmed[i], trimmed[i + 1]);
     }
     g.stroke({ width: o.width, color, cap: 'round', join: 'round' });
+    g.alpha = alpha;
     drawCap(g, poly, false, o.startCap, o.width, color);
     drawCap(g, poly, true, o.endCap, o.width, color);
     n.c.addChild(g);
@@ -668,7 +681,8 @@ export class Renderer {
       for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
       g.stroke({ width: o.width, color: this.ink(o.color), cap: 'round', join: 'round' });
     }
-    if (o.highlighter) g.alpha = this.theme.num('--highlighter-alpha', 0.38);
+    g.alpha = this.theme.rgba(`--ink-${o.color}`).alpha;
+    if (o.highlighter) g.alpha *= this.theme.num('--highlighter-alpha', 0.38);
     n.c.addChild(g);
   }
 
@@ -676,7 +690,7 @@ export class Renderer {
     const fill = this.fillOf(o.fill);
     const r = Math.max(0, Math.min(this.theme.num('--radius-md', 10), o.w / 4, o.h / 4));
     const g = new Graphics().roundRect(0, 0, o.w, o.h, r);
-    if (fill) g.fill({ color: fill.color, alpha: o.fill === 'white' ? 1 : this.theme.num('--frame-fill-alpha', 0.45) });
+    if (fill) g.fill({ color: fill.color, alpha: o.fill === 'white' || o.fill.startsWith('#') ? fill.alpha : this.theme.num('--frame-fill-alpha', 0.45) });
     // Ruhige Kontur: weicher Außenrand plus scharfe 1-px-Linie.
     const stroke = this.theme.rgba('--frame-stroke');
     if (stroke.alpha > 0) {

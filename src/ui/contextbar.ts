@@ -1,3 +1,4 @@
+import { moreColors, paint } from './color';
 import { papers } from './schemes';
 import { pickSticker } from './stickers';
 import { toggleVote } from '../commands';
@@ -21,7 +22,7 @@ const FRAME_FORMATS: Array<[string, number, number]> = [
 ];
 const SHAPE_TEXT = [12, 14, 16, 20, 28, 36];
 const fills = (): Fill[] => [...papers(), 'none', 'white'];
-const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none' ? 'transparent' : `var(--note-${f})`);
+const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none' ? 'transparent' : paint(`--note-${f}`));
 const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : paperName(f));
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
 const capIcon = (c: Cap, start: boolean) => (c === 'arrow' ? (start ? 'arrowStart' : 'arrowEnd') : c === 'dot' ? (start ? 'dotStart' : 'dotEnd') : 'noArrow');
@@ -169,17 +170,19 @@ export class ContextBar {
     return b;
   }
 
-  private swatches<T extends string>(values: T[], current: T | undefined, css: (v: T) => string, name: (v: T) => string, pick: (v: T) => void, cols = 6): HTMLElement {
+  private swatches<T extends string>(values: T[], current: T | undefined, css: (v: T) => string, name: (v: T) => string, pick: (v: T) => void, cols = 6, field = 'color'): HTMLElement {
     const grid = html(`<div class="swatch-grid" style="grid-template-columns: repeat(${cols}, 28px)"></div>`);
     for (const v of values) {
       const c = css(v);
       const s = html<HTMLButtonElement>(`<button type="button" class="swatch" aria-pressed="${v === current}" aria-label="${esc(name(v))}" data-tip="${esc(name(v))}"><i style="--c:${c}" class="${c === 'transparent' ? 'none' : ''}"></i></button>`);
       s.onclick = () => {
+        current = v;
         pick(v);
         grid.querySelectorAll('.swatch').forEach(x => x.setAttribute('aria-pressed', String(x === s)));
       };
       grid.append(s);
     }
+    moreColors(this.ctx, grid, () => css(current ?? values[0]), c => pick(c as T), field);
     return grid;
   }
 
@@ -258,7 +261,7 @@ export class ContextBar {
       case 'note': {
         out.push(html(`<span class="ctx-type">${icon('note', 'sm')}<span>Notiz</span></span>`));
         const color = first.color as NoteColor;
-        out.push(this.colorButton(`var(--note-${color})`, 'Farbe', () => this.panel(this.swatches(papers(), color, c => `var(--note-${c})`, c => paperName(c), c => {
+        out.push(this.colorButton(paint(`--note-${color}`), 'Farbe', () => this.panel(this.swatches(papers(), color, c => paint(`--note-${c}`), c => paperName(c), c => {
           s.noteColor = c;
           s.emit('prefs');
           this.patch(objs, () => ({ color: c }));
@@ -288,7 +291,7 @@ export class ContextBar {
         });
         out.push(kb);
         const fill = first.fill as Fill;
-        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
+        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5, 'fill'))));
         const stroke = first.stroke as InkColor;
         out.push(this.strokeButton(objs, stroke, first.strokeWidth as number, [0, 1, 2, 4, 6], 'stroke', 'strokeWidth'));
         const fs = first.fontSize as number;
@@ -300,7 +303,7 @@ export class ContextBar {
         out.push(this.dropdown(`${fs}`, 'Schriftgröße', TEXT_SIZES.map(v => [v, `${v}`] as [number, string]), fs, v => this.patch(objs, () => ({ fontSize: v })), 'textSize'));
         out.push(this.button('bold', 'Fett', () => this.patch(objs, o => ({ bold: !(o as { bold: boolean }).bold })), { pressed: !!first.bold, kbd: 'Mod+B' }));
         const color = first.color as InkColor;
-        out.push(this.colorButton(`var(--ink-${color})`, 'Textfarbe', () => this.panel(this.swatches(INK_COLORS, color, c => `var(--ink-${c})`, c => INK_NAMES[c], c => this.patch(objs, () => ({ color: c }))))));
+        out.push(this.colorButton(paint(`--ink-${color}`), 'Textfarbe', () => this.panel(this.swatches(INK_COLORS, color, c => paint(`--ink-${c}`), c => INK_NAMES[c], c => this.patch(objs, () => ({ color: c }))))));
         out.push(this.alignToggle(objs, first.align as TextAlign));
         break;
       }
@@ -331,7 +334,7 @@ export class ContextBar {
         break;
       case 'frame': {
         const fill = first.fill as Fill;
-        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5))));
+        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5, 'fill'))));
         if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel' }));
         if (objs.length === 1) out.push(this.button('frame', 'Format', b => this.frameFormats(first, b), { label: 'Format' }));
         break;
@@ -360,17 +363,18 @@ export class ContextBar {
   }
 
   private strokeButton(objs: Obj[], color: InkColor, width: number, widths: number[], colorKey: string, widthKey: string): HTMLButtonElement {
-    const b = html<HTMLButtonElement>(`<button type="button" class="swatch ring" data-tip="Farbe und Stärke" aria-label="Farbe und Stärke" aria-haspopup="true"><i style="--c:var(--ink-${color})"></i></button>`);
+    const b = html<HTMLButtonElement>(`<button type="button" class="swatch ring" data-tip="Farbe und Stärke" aria-label="Farbe und Stärke" aria-haspopup="true"><i style="--c:${paint(`--ink-${color}`)}"></i></button>`);
     b.onclick = () => {
       const p = this.panel(
         this.label('Farbe'),
-        this.swatches(INK_COLORS, color, c => `var(--ink-${c})`, c => INK_NAMES[c], c => {
+        this.swatches(INK_COLORS, color, c => paint(`--ink-${c}`), c => INK_NAMES[c], c => {
           if (objs.every(o => o.type === 'pen' && !o.highlighter)) {
             this.ctx.app.state.penColor = c;
             this.ctx.app.state.emit('prefs');
           }
-          this.patch(objs, () => ({ [colorKey]: c }) as Partial<Obj>);
-        }),
+          this.patch(objs, o => colorKey === 'stroke' && o.type === 'shape' && !o.strokeWidth && c.startsWith('#')
+            ? { stroke: c, strokeWidth: 2 } : { [colorKey]: c } as Partial<Obj>);
+        }, 6, colorKey),
         this.label('Stärke'),
         this.widths(widths, width, w => this.patch(objs, () => ({ [widthKey]: w }) as Partial<Obj>)),
       );

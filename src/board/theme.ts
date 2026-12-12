@@ -1,6 +1,8 @@
 // Liest die CSS-Variablen aus theme.css und wandelt sie in Farben für WebGL um.
 // So steuert theme.css auch alles, was auf der Fläche gezeichnet wird.
 
+export const isHex = (value: string) => /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value);
+
 export interface Rgba {
   color: number;
   alpha: number;
@@ -23,6 +25,8 @@ const cache = new Map<string, Rgba>();
 /** Wandelt jede CSS-Farbe (auch oklch) in RGB + Alpha um. */
 export function parseColor(css: string): Rgba {
   const key = css.trim();
+  // Preserve RGB even at zero alpha and avoid caching every slider position.
+  if (isHex(key)) return { color: parseInt(key.slice(1, 7), 16), alpha: parseInt(key.slice(7) || 'ff', 16) / 255 };
   const hit = cache.get(key);
   if (hit) return hit;
   const ctx = probe();
@@ -59,6 +63,8 @@ export class Theme {
   }
 
   raw(name: string): string {
+    const literal = name.slice(name.indexOf('#'));
+    if ((name.startsWith('--ink-#') || name.startsWith('--note-#')) && isHex(literal)) return literal;
     let v = this.vars.get(name);
     if (v === undefined) {
       v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -77,10 +83,12 @@ export class Theme {
 
   paperText(slot: string): string {
     const css = this.raw('--note-' + slot);
-    if (!this.raw('--scheme-active')) return '--note-text';
-    const rgb = parseColor(css).color;
+    if (!isHex(slot) && !this.raw('--scheme-active')) return '--note-text';
+    const { color: rgb, alpha } = parseColor(css);
+    const bg = this.color('--canvas');
     const luminance = [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
-      const v = ((rgb >> (16 - 8 * i)) & 255) / 255;
+      const shift = 16 - 8 * i;
+      const v = (((rgb >> shift) & 255) * alpha + ((bg >> shift) & 255) * (1 - alpha)) / 255;
       return sum + weight * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
     }, 0);
     return luminance > .179 ? '--paper-black' : '--paper-white';

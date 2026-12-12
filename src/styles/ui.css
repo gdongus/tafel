@@ -512,3 +512,44 @@ select.scheme-picker, .scheme-picker::picker(select) { appearance: base-select; 
 button.scheme-picker::after { content: '▾'; }
 .scheme-option::before { content: ''; width: 12px; }
 .scheme-option[aria-pressed=true]::before { content: '✓'; }
+
+.more-colors {
+  grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 5px;
+  max-width: 190px; padding: 7px 3px 2px; border-top: 1px solid var(--border);
+}
+.more-colors button {
+  border-radius: 50%; width: 24px; height: 24px; border: 1px solid var(--border);
+  padding: 0; font-size: 19px; line-height: 1;
+}
+.rainbow {
+  background: radial-gradient(closest-side,var(--surface) 65%,transparent 70%),conic-gradient(red,yellow,lime,cyan,blue,magenta,red);
+}
+.color-picker { width: 238px; padding: 12px; display: grid; gap: 10px; }
+.sv {
+  height: 214px; position: relative; border-radius: 7px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(transparent,black),linear-gradient(90deg,white,transparent),var(--h);
+}
+.sv i {
+  position: absolute; transform: translate(-50%,-50%); width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid white; box-shadow: 0 0 2px black; background: var(--rgb);
+}
+.color-picker input[type=range] {
+  appearance: none; width: 100%; margin: 0; height: 14px; border-radius: 7px; cursor: pointer;
+  background: linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red);
+}
+.color-picker input[type=range]+input {
+  background: linear-gradient(90deg,transparent,var(--rgb)),repeating-conic-gradient(#ccc 0 25%,white 0 50%) 0 0/10px 10px;
+}
+.color-picker input::-webkit-slider-thumb {
+  appearance: none; width: 17px; height: 17px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 3px #0009;
+}
+.color-picker div:last-child { display: flex; gap: 5px; }
+.color-picker button { width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; font-size: 19px; }
+.color-picker button:first-child {
+  overflow: hidden;
+  background: linear-gradient(90deg,var(--old) 50%,transparent 50%),repeating-conic-gradient(#ccc 0 25%,white 0 50%) 0 0/10px 10px;
+}
+.color-picker button i { display: block; margin-left: 50%; height: 100%; }
+.color-picker .field { font: 13px monospace; flex: 1; min-width: 0; padding: 4px; height: 32px; }
+.color-picker [aria-invalid] { outline: 2px solid var(--ink-red); }
+.sampling .board { cursor: crosshair !important; }

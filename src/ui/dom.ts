@@ -147,6 +147,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && current) {
     e.stopPropagation();
+    current.el.dispatchEvent(new Event('cancel'));
     closePopover();
   }
 }, true);

@@ -1142,7 +1142,7 @@ export class Interaction {
     }
     if (d.kind === 'pen' && d.points.length >= 2) {
       const hl = app.state.tool === 'highlighter';
-      const color = app.theme.color(`--ink-${hl ? app.state.highlighterColor : app.state.penColor}`);
+      const { color, alpha } = app.theme.rgba(`--ink-${hl ? app.state.highlighterColor : app.state.penColor}`);
       const width = (hl ? 18 : app.state.penWidth) * cam.z;
       const p0 = toS(d.points[0], d.points[1]);
       g.moveTo(p0.x, p0.y);
@@ -1150,8 +1150,8 @@ export class Interaction {
         const p = toS(d.points[i], d.points[i + 1]);
         g.lineTo(p.x, p.y);
       }
-      if (d.points.length === 2) g.circle(p0.x, p0.y, width / 2).fill(color);
-      else g.stroke({ width, color, cap: 'round', join: 'round', alpha: hl ? app.theme.num('--highlighter-alpha', 0.38) : 1 });
+      if (d.points.length === 2) g.circle(p0.x, p0.y, width / 2).fill({ color, alpha });
+      else g.stroke({ width, color, cap: 'round', join: 'round', alpha: alpha * (hl ? app.theme.num('--highlighter-alpha', 0.38) : 1) });
     }
   }
 }
