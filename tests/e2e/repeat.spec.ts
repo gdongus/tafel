@@ -134,7 +134,15 @@ test('Lines_When_moving_a_shape_then_connection_points_only_appear_for_a_connect
   await page.mouse.move(520, 300);
   expect(await dots()).toBe(0);
   await page.keyboard.press('l');
+  const [shape] = await byType(page, 'shape');
+  const edge = await toScreen(page, shape.x + shape.w / 4, shape.y);
+  await page.mouse.move(edge.x, edge.y);
+  expect(await dots()).toBe(6);
+  await page.mouse.move(520, 300);
+  expect(await dots()).toBe(5);
   await page.mouse.click(850, 200);
+  await page.mouse.move(edge.x, edge.y);
+  expect(await dots()).toBe(6);
   await page.mouse.move(520, 300);
   expect(await dots()).toBe(5);
   await page.keyboard.press('Escape');

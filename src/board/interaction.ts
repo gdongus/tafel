@@ -3,7 +3,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { edgeAnchor, anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -961,7 +961,7 @@ export class Interaction {
     const hit = dot && dot.id !== exclude ? this.app.board.get(dot.id) : this.connectTarget(w, exclude);
     this.setHover(hit ?? (prev && prev.id !== exclude && this.nearDots(prev, s) ? prev : null));
     const next = this.dotAt(s);
-    if (next?.side !== this.hoverDot?.side) this.app.renderer.requestRender();
+    this.app.renderer.requestRender();
     this.hoverDot = next;
     return hit ?? null;
   }
@@ -979,11 +979,6 @@ export class Interaction {
     if (!o) return { x: e.x, y: e.y };
     if (e.ax !== undefined && e.ay !== undefined) return { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h };
     return center(o);
-  }
-
-  private otherEnd(d: Extract<Drag, { kind: 'endpoint' }>): { x: number; y: number } | null {
-    const line = this.app.board.get(d.id) as Line | undefined;
-    return line ? this.endPoint(d.end === 'from' ? line.to : line.from) : null;
   }
 
   /** Objekt, an das eine Linie andocken kann (nicht Linien, Stift, Kommentare). */
@@ -1058,7 +1053,17 @@ export class Interaction {
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
         }
       }
-      for (const d of this.dots()) {
+      const dots = this.dots();
+      const o = this.hover;
+      const w = app.pointerWorld;
+      if (dots.length && o && w && !this.hoverDot && this.connectTarget(w)?.id === o.id) {
+        const a = edgeAnchor(o, w, EDGE_TOL / this.z);
+        if (a && a.ax !== 0.5 && a.ay !== 0.5) {
+          const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
+          g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
+        }
+      }
+      for (const d of dots) {
         const active = this.hoverDot?.id === d.id && this.hoverDot.side === d.side;
         g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.25, color: accent });
         if (d.side === 4) g.circle(d.x, d.y, 2).fill(active ? surface : accent);
@@ -1111,19 +1116,7 @@ export class Interaction {
       else if (app.state.shapeKind === 'ellipse') g.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2).stroke({ width: 2, color: app.theme.color('--ink-dark') });
       else g.rect(r.x, r.y, r.w, r.h).stroke({ width: 2, color: app.theme.color('--ink-dark') });
     }
-    if (d.kind === 'line' || d.kind === 'endpoint') {
-      if (d.target) {
-        outline(d.target, accent, 2);
-        // Künftiger Ankerpunkt als Punkt am Rand
-        const cur = d.cur;
-        const toward = d.kind === 'line' ? this.endPoint(d.from) : this.otherEnd(d);
-        if (cur && toward && this.hoverDot?.side !== 4) {
-          const p = this.endPoint(this.bind(d.target, cur, toward));
-          const q = toS(p.x, p.y);
-          g.circle(q.x, q.y, 5).fill(surface).stroke({ width: 2, color: accent });
-        }
-      }
-    }
+    if ((d.kind === 'line' || d.kind === 'endpoint') && d.target) outline(d.target, accent, 2);
     if (d.kind === 'line' && this.pendingLine) {
       const p = toS(d.from.x, d.from.y);
       g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 2, color: accent });
