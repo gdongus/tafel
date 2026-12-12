@@ -43,6 +43,8 @@ function pixiWebglOnly(): Plugin {
     name: 'tafel-pixi-webgl-only',
     enforce: 'pre',
     async resolveId(source, importer, options) {
+      // Board shapes use Graphics primitives. SVG icons are rendered by the browser.
+      if (source === './svg/SVGParser.mjs' && importer?.endsWith('/graphics/shared/GraphicsContext.mjs')) return '\0tafel-unused-svg-parser';
       // No sprite sheets are loaded by tafel. Skip Pixi's side-effect registration.
       if (source === './spritesheet/init.mjs' && importer?.replaceAll('\\', '/').endsWith('/pixi.js/lib/index.mjs')) return '\0tafel-pixi-unused';
       // Nur die dynamischen Importe ersetzen; die Klassen bleiben als Exporte von pixi.js erhalten.
@@ -50,7 +52,10 @@ function pixiWebglOnly(): Plugin {
       const r = await this.resolve(source, importer, { ...options, skipSelf: true });
       return r && PIXI_UNUSED.test(r.id.replace(/\\/g, '/')) ? '\0tafel-pixi-unused' : null;
     },
-    load: id => (id === '\0tafel-pixi-unused' ? 'export {};' : null),
+    load(id) {
+      if (id === '\0tafel-unused-svg-parser') return 'export function SVGParser() { throw Error("Pixi SVG parsing is not bundled"); }';
+      if (id === '\0tafel-pixi-unused') return 'export {};';
+    },
   };
 }
 

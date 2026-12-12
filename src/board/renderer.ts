@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
-import { clamp, contains, flattenCurve, intersects, linePoints, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
+import { clamp, contains, polyOf, intersects, roundRadius, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
 import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 import type { Theme } from './theme';
@@ -632,7 +632,7 @@ export class Renderer {
     const g = new Graphics();
     const poly = shapePolygon(o.kind, o.w, o.h);
     if (o.kind === 'ellipse') g.ellipse(o.w / 2, o.h / 2, o.w / 2, o.h / 2);
-    else if (o.kind === 'round') g.roundRect(0, 0, o.w, o.h, Math.min(16, o.w / 4, o.h / 4));
+    else if (o.kind === 'round') g.roundRect(0, 0, o.w, o.h, roundRadius(o));
     else if (o.kind === 'rect') g.rect(0, 0, o.w, o.h);
     else if (poly) g.poly(poly, true);
     const fill = this.fillOf(o.fill);
@@ -654,10 +654,9 @@ export class Renderer {
 
   private drawLine(n: Node, o: Line): void {
     n.c.position.set(0, 0);
-    const pts = linePoints(o, id => this.board.get(id));
+    const poly = polyOf(o, id => this.board.get(id));
     const { color, alpha } = this.theme.rgba(`--ink-${o.color}`);
     const g = new Graphics();
-    const poly = o.style === 'curve' ? flattenCurve(pts, 32) : pts;
     // Linie am Pfeil etwas kürzen, damit die Spitze sauber endet.
     const trimmed = trimEnds(poly, o.startCap === 'arrow' ? o.width * 1.6 : 0, o.endCap === 'arrow' ? o.width * 1.6 : 0);
     if (o.dashed) dashPoly(g, trimmed, o.width * 3.5, o.width * 2.5);
@@ -887,15 +886,23 @@ export class Renderer {
 
 function trimEnds(p: number[], start: number, end: number): number[] {
   const out = p.slice();
-  const cut = (i0: number, i1: number, d: number) => {
-    const dx = out[i1] - out[i0], dy = out[i1 + 1] - out[i0 + 1];
-    const len = Math.hypot(dx, dy);
-    if (len <= d || len === 0) return;
-    out[i0] += (dx / len) * d;
-    out[i0 + 1] += (dy / len) * d;
+  const cut = (remaining: number, atEnd: boolean) => {
+    while (remaining > 0 && out.length >= 4) {
+      const i = atEnd ? out.length - 2 : 0;
+      const j = atEnd ? i - 2 : 2;
+      const dx = out[j] - out[i], dy = out[j + 1] - out[i + 1];
+      const len = Math.hypot(dx, dy);
+      if (len > remaining) {
+        out[i] += dx * remaining / len;
+        out[i + 1] += dy * remaining / len;
+        break;
+      }
+      out.splice(i, 2);
+      remaining -= len;
+    }
   };
-  if (start > 0) cut(0, 2, start);
-  if (end > 0) cut(out.length - 2, out.length - 4, end);
+  cut(start, false);
+  cut(end, true);
   return out;
 }
 
@@ -925,12 +932,17 @@ function dashPoly(g: Graphics, p: number[], dash: number, gap: number): void {
 export function drawCap(g: Graphics, p: number[], atEnd: boolean, cap: Cap, width: number, color: number): void {
   if (cap === 'none' || p.length < 4) return;
   const n = p.length;
-  const [tx, ty, fx, fy] = atEnd ? [p[n - 2], p[n - 1], p[n - 4], p[n - 3]] : [p[0], p[1], p[2], p[3]];
+  const tip = atEnd ? n - 2 : 0;
+  const tx = p[tip], ty = p[tip + 1];
   if (cap === 'dot') {
     g.circle(tx, ty, width * 1.8).fill(color);
     return;
   }
-  const ang = Math.atan2(ty - fy, tx - fx);
+  const step = atEnd ? -2 : 2;
+  let i = tip + step;
+  while (i >= 0 && i < n && Math.hypot(p[i] - tx, p[i + 1] - ty) < 1e-8) i += step;
+  if (i < 0 || i >= n) return;
+  const ang = Math.atan2(ty - p[i + 1], tx - p[i]);
   const len = 7 + width * 2.6, spread = 0.46;
   g.moveTo(tx - Math.cos(ang - spread) * len, ty - Math.sin(ang - spread) * len)
     .lineTo(tx, ty)

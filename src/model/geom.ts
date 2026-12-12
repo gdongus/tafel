@@ -99,6 +99,64 @@ function toAnchor(o: Rect, p: { x: number; y: number }): Anchor {
 
 const isEllipse = (o: Obj) => o.type === 'shape' && o.kind === 'ellipse';
 
+type Point = { x: number; y: number };
+
+export const roundRadius = (o: Rect) => Math.min(16, o.w / 4, o.h / 4);
+
+function roundedEdge(o: Rect, p: Point): Point {
+  const r = roundRadius(o);
+  const x = clamp(p.x, o.x + r, o.x + o.w - r);
+  const y = clamp(p.y, o.y + r, o.y + o.h - r);
+  const d = Math.hypot(p.x - x, p.y - y);
+  return d ? { x: x + (p.x - x) * r / d, y: y + (p.y - y) * r / d } : p;
+}
+
+/** Closest point and outward normal on the clockwise outline used by the renderer. */
+function nearestPolygonEdge(o: Rect, p: Point, poly: number[]) {
+  let nearest = Infinity;
+  let hit = { x: o.x, y: o.y, nx: 0, ny: 0 };
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const x = o.x + poly[j], y = o.y + poly[j + 1];
+    const dx = poly[i] - poly[j], dy = poly[i + 1] - poly[j + 1];
+    const t = clamp(((p.x - x) * dx + (p.y - y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    const qx = x + t * dx, qy = y + t * dy;
+    const d = Math.hypot(qx - p.x, qy - p.y);
+    if (d < nearest) {
+      nearest = d;
+      hit = { x: qx, y: qy, nx: dy, ny: -dx };
+    }
+  }
+  return hit;
+}
+
+// Project historical box anchors onto the visible contour at read time.
+export function anchorPoint(o: Obj, e: Anchor): Point {
+  const c = center(o);
+  const p = { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h };
+  if (o.type !== 'shape' || (e.ax === .5 && e.ay === .5)) return p;
+  if (isEllipse(o)) return edgePoint(o, p.x, p.y, true);
+  if (o.kind === 'round') {
+    // Historical anchors lie on the box, new hits may already lie on the arc.
+    const onBox = e.ax === 0 || e.ax === 1 || e.ay === 0 || e.ay === 1;
+    return onBox ? roundedEdge(o, p) : p;
+  }
+  const poly = shapePolygon(o.kind, o.w, o.h);
+  if (!poly) return p;
+  // A hit on a concave polygon can lie behind an earlier ray intersection.
+  if (e.ax > 0 && e.ax < 1 && e.ay > 0 && e.ay < 1) return nearestPolygonEdge(o, p, poly);
+  const dx = p.x - c.x, dy = p.y - c.y;
+  let scale = Infinity;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const vx = poly[i] - poly[j], vy = poly[i + 1] - poly[j + 1];
+    const ox = poly[j] - o.w / 2, oy = poly[j + 1] - o.h / 2;
+    const det = dx * vy - dy * vx;
+    if (!det) continue;
+    const t = (ox * vy - oy * vx) / det, u = (ox * dy - oy * dx) / det;
+    if (u >= -1e-9 && u <= 1 + 1e-9 && t >= 0 && Math.abs(1 - t) < Math.abs(1 - scale)) scale = t;
+  }
+  return Number.isFinite(scale) ? { x: c.x + scale * dx, y: c.y + scale * dy } : p;
+}
+
 /** Seitenmitte des Objekts, die zum Punkt `toward` zeigt. */
 export function sideAnchor(o: Rect, toward: { x: number; y: number }): Anchor {
   const c = center(o);
@@ -110,8 +168,13 @@ export function sideAnchor(o: Rect, toward: { x: number; y: number }): Anchor {
 /** Punkt am Rand, wenn `p` höchstens `tol` vom Rand entfernt ist; nahe einer Seitenmitte rastet er dort ein. */
 export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): Anchor | null {
   let q: { x: number; y: number };
-  if (isEllipse(o)) q = edgePoint(o, p.x, p.y, true);
-  else {
+  const poly = o.type === 'shape' && shapePolygon(o.kind, o.w, o.h);
+  if (poly) q = nearestPolygonEdge(o, p, poly);
+  else if (isEllipse(o)) {
+    const c = center(o);
+    if (p.x === c.x && p.y === c.y) return null;
+    q = edgePoint(o, p.x, p.y, true);
+  } else {
     const x1 = o.x + o.w, y1 = o.y + o.h;
     if (p.x > o.x && p.x < x1 && p.y > o.y && p.y < y1) {
       const d = [p.x - o.x, x1 - p.x, p.y - o.y, y1 - p.y];
@@ -119,10 +182,14 @@ export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): An
       q = m === d[0] ? { x: o.x, y: p.y } : m === d[1] ? { x: x1, y: p.y } : m === d[2] ? { x: p.x, y: o.y } : { x: p.x, y: y1 };
     } else q = { x: clamp(p.x, o.x, x1), y: clamp(p.y, o.y, y1) };
   }
+  if (o.type === 'shape' && o.kind === 'round') {
+    const r = roundRadius(o);
+    if ((p.x < o.x + r || p.x > o.x + o.w - r) && (p.y < o.y + r || p.y > o.y + o.h - r)) q = roundedEdge(o, p);
+  }
   if (Math.hypot(p.x - q.x, p.y - q.y) > tol) return null;
-  const c = center(o);
-  for (const m of [{ x: c.x, y: o.y }, { x: o.x + o.w, y: c.y }, { x: c.x, y: o.y + o.h }, { x: o.x, y: c.y }]) {
-    if (Math.hypot(q.x - m.x, q.y - m.y) <= Math.min(tol, o.w / 8, o.h / 8)) return toAnchor(o, m);
+  for (const anchor of [{ ax: .5, ay: 0 }, { ax: 1, ay: .5 }, { ax: .5, ay: 1 }, { ax: 0, ay: .5 }]) {
+    const m = anchorPoint(o, anchor);
+    if (Math.hypot(q.x - m.x, q.y - m.y) <= Math.min(tol, o.w / 8, o.h / 8)) return anchor;
   }
   return toAnchor(o, q);
 }
@@ -132,33 +199,52 @@ export function anchorFor(o: Obj, p: { x: number; y: number }, toward: { x: numb
   return edgeAnchor(o, p, tol) ?? sideAnchor(o, toward);
 }
 
-const anchorPoint = (o: Rect, e: Anchor) => ({ x: o.x + e.ax * o.w, y: o.y + e.ay * o.h });
+function legacyAnchor(o: Obj, toward: Point): Anchor {
+  const r = { x: o.x - GAP, y: o.y - GAP, w: o.w + GAP * 2, h: o.h + GAP * 2 };
+  const p = edgePoint(r, toward.x, toward.y, isEllipse(o));
+  const c = center(r);
+  const onEdge = Math.abs(p.x - c.x) / r.w > Math.abs(p.y - c.y) / r.h
+    ? { x: p.x > c.x ? o.x + o.w : o.x, y: p.y }
+    : { x: p.x, y: p.y > c.y ? o.y + o.h : o.y };
+  return toAnchor(o, onEdge);
+}
+
+function endpointTarget(e: Endpoint, get: Lookup): Point {
+  const o = e.id ? get(e.id) : undefined;
+  if (!o) return e;
+  return e.ax !== undefined && e.ay !== undefined ? anchorPoint(o, e as Anchor) : center(o);
+}
+
+/** Point outside the contour for both the screen-space grip and the line end. */
+export function offsetAnchor(o: Obj, anchor: Anchor, gap: number) {
+  const p = anchorPoint(o, anchor);
+  let nx = anchor.ax - .5, ny = anchor.ay - .5;
+  // Side handles keep their cardinal exit. An arbitrary contour hit uses
+  // its local edge (especially the horizontal shaft of the arrow polygon).
+  if (o.type === 'shape' && !(nx === 0 && Math.abs(ny) === .5) && !(ny === 0 && Math.abs(nx) === .5)) {
+    const poly = shapePolygon(o.kind, o.w, o.h);
+    if (poly) ({ nx, ny } = nearestPolygonEdge(o, p, poly));
+    else if (isEllipse(o)) { nx /= o.w || 1; ny /= o.h || 1; }
+    else if (o.kind === 'round') {
+      const r = roundRadius(o);
+      nx = p.x - clamp(p.x, o.x + r, o.x + o.w - r);
+      ny = p.y - clamp(p.y, o.y + r, o.y + o.h - r);
+    }
+  }
+  if (Math.abs(nx) >= Math.abs(ny)) return { x: p.x + Math.sign(nx) * gap, y: p.y, side: 'h' as const, sign: Math.sign(nx), box: o };
+  return { x: p.x, y: p.y + Math.sign(ny) * gap, side: 'v' as const, sign: Math.sign(ny), box: o };
+}
 
 /** Löst die Endpunkte einer Linie auf. Gebundene Endpunkte mit Anker bleiben an ihrem Punkt des Objekts;
  *  ältere ohne Anker zeigen zum Gegenüber. */
 export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
-  const target = (e: Endpoint) => {
-    const o = e.id ? get(e.id) : undefined;
-    if (!o) return { x: e.x, y: e.y };
-    return e.ax !== undefined && e.ay !== undefined ? anchorPoint(o, e as Anchor) : center(o);
-  };
-  const a = target(line.from), b = target(line.to);
+  const a = endpointTarget(line.from, get), b = endpointTarget(line.to, get);
   const attach = (e: Endpoint, toward: { x: number; y: number }) => {
     const o = e.id ? get(e.id) : undefined;
     if (!o) return { x: e.x, y: e.y, side: null as null | 'h' | 'v' };
-    if (e.ax !== undefined && e.ay !== undefined) {
-      // A center connection follows the facing side without crossing the object.
-      const anchor = e.ax === 0.5 && e.ay === 0.5 ? sideAnchor(o, toward) : e as Anchor;
-      const p = anchorPoint(o, anchor);
-      const nx = anchor.ax - 0.5, ny = anchor.ay - 0.5;
-      if (Math.abs(nx) >= Math.abs(ny)) return { x: p.x + Math.sign(nx) * GAP, y: p.y, side: 'h' as const };
-      return { x: p.x, y: p.y + Math.sign(ny) * GAP, side: 'v' as const };
-    }
-    const r = { x: o.x - GAP, y: o.y - GAP, w: o.w + GAP * 2, h: o.h + GAP * 2 };
-    const p = edgePoint(r, toward.x, toward.y, isEllipse(o));
-    const c = center(r);
-    const side: 'h' | 'v' = Math.abs(p.x - c.x) / r.w > Math.abs(p.y - c.y) / r.h ? 'h' : 'v';
-    return { ...p, side };
+    const saved = e.ax !== undefined && e.ay !== undefined ? e as Anchor : legacyAnchor(o, toward);
+    const anchor = saved.ax === .5 && saved.ay === .5 ? sideAnchor(o, toward) : saved;
+    return offsetAnchor(o, anchor, GAP);
   };
   return { a: attach(line.from, b), b: attach(line.to, a) };
 }
@@ -167,63 +253,136 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
 export function pinEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup): Pick<Line, 'from' | 'to'> | null {
   const missing = (e: Endpoint) => !!e.id && e.ax === undefined && !!get(e.id);
   if (!missing(line.from) && !missing(line.to)) return null;
-  const target = (e: Endpoint) => {
-    const o = e.id ? get(e.id) : undefined;
-    if (!o) return { x: e.x, y: e.y };
-    return e.ax !== undefined && e.ay !== undefined ? anchorPoint(o, e as Anchor) : center(o);
-  };
-  const a = target(line.from), b = target(line.to);
+  const a = endpointTarget(line.from, get), b = endpointTarget(line.to, get);
   const pin = (e: Endpoint, toward: { x: number; y: number }): Endpoint => {
     if (!missing(e)) return e;
     const o = get(e.id!)!;
-    // Genau der bisherige Andockpunkt (auf dem um GAP erweiterten Rand), zurück auf den Rand des Objekts gesetzt.
-    const r = { x: o.x - GAP, y: o.y - GAP, w: o.w + GAP * 2, h: o.h + GAP * 2 };
-    const p = edgePoint(r, toward.x, toward.y, isEllipse(o));
-    const c = center(r);
-    const onEdge = Math.abs(p.x - c.x) / r.w > Math.abs(p.y - c.y) / r.h
-      ? { x: p.x > c.x ? o.x + o.w : o.x, y: p.y }
-      : { x: p.x, y: p.y > c.y ? o.y + o.h : o.y };
-    return { ...e, ...toAnchor(o, onEdge) };
+    return { ...e, ...legacyAnchor(o, toward) };
   };
   return { from: pin(line.from, b), to: pin(line.to, a) };
 }
 
-/** Polylinie bzw. Kurven-Stützpunkte einer Linie. Kurven: [p0, c1, c2, p1]. */
+/** Polylinie bzw. Kurven-Stützpunkte einer Linie. Kurven: Startpunkt, dann je Segment zwei Kontrollpunkte und Endpunkt. */
 export function linePoints(line: Pick<Line, 'from' | 'to' | 'style'>, get: Lookup): number[] {
   const { a, b } = resolveEnds(line, get);
   return routePoints(a, b, line.style);
 }
 
-export function routePoints(
-  a: { x: number; y: number; side?: 'h' | 'v' | null },
-  b: { x: number; y: number; side?: 'h' | 'v' | null },
-  style: LineStyle,
-): number[] {
-  if (style === 'straight') return [a.x, a.y, b.x, b.y];
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const startH = a.side ? a.side === 'h' : Math.abs(dx) >= Math.abs(dy);
-  if (style === 'elbow') {
-    if (startH) {
-      const mx = a.x + dx / 2;
-      return [a.x, a.y, mx, a.y, mx, b.y, b.x, b.y];
-    }
-    const my = a.y + dy / 2;
-    return [a.x, a.y, a.x, my, b.x, my, b.x, b.y];
+interface RouteEnd extends Point {
+  side?: 'h' | 'v' | null;
+  sign?: number;
+  box?: Rect;
+}
+
+const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+const coordinates = (p: Point) => [p.x, p.y];
+const offset = (p: Point, n: Point, k: number) => ({ x: p.x + n.x * k, y: p.y + n.y * k });
+const LANE = 16;
+
+/** Leave the endpoint's box before turning. Share a narrow gap with the other endpoint. */
+function leadPoint(end: RouteEnd, n: Point, facing: number, other?: Rect): Point {
+  let length = facing > 0 ? Math.min(LANE, facing / 3) : LANE;
+  const r = end.box;
+  if (r) {
+    const edge = n.x ? (n.x > 0 ? r.x + r.w : r.x) : (n.y > 0 ? r.y + r.h : r.y);
+    length = Math.max(length, (edge - (n.x ? end.x : end.y)) * (n.x || n.y) + GAP);
   }
-  const endH = b.side ? b.side === 'h' : startH;
-  const k = 0.5;
-  const c1 = startH ? { x: a.x + dx * k, y: a.y } : { x: a.x, y: a.y + dy * k };
-  const c2 = endH ? { x: b.x - dx * k, y: b.y } : { x: b.x, y: b.y - dy * k };
-  return [a.x, a.y, c1.x, c1.y, c2.x, c2.y, b.x, b.y];
+  if (other) {
+    const aligned = n.x ? end.y >= other.y && end.y <= other.y + other.h
+      : end.x >= other.x && end.x <= other.x + other.w;
+    const clearance = n.x ? (n.x > 0 ? other.x - end.x : end.x - other.x - other.w)
+      : (n.y > 0 ? other.y - end.y : end.y - other.y - other.h);
+    if (aligned && clearance > 0) length = Math.min(length, clearance / 2);
+  }
+  return offset(end, n, length);
+}
+
+function roundedRoute(path: Point[], boxes: Rect[]): number[] {
+  const curve = [path[0]];
+  for (let i = 1; i < path.length - 1; i++) {
+    const prev = path[i - 1], p = path[i], next = path[i + 1];
+    const before = distance(p, prev), after = distance(p, next);
+    const clearance = boxes.map(r => Math.hypot(p.x - clamp(p.x, r.x, r.x + r.w), p.y - clamp(p.y, r.y, r.y + r.h)));
+    const radius = Math.min(GAP, before / 3, after / 3, ...clearance);
+    const enter = offset(p, { x: prev.x - p.x, y: prev.y - p.y }, radius / before);
+    const leave = offset(p, { x: next.x - p.x, y: next.y - p.y }, radius / after);
+    // A straight cubic up to the corner, then a short arc around it.
+    curve.push(curve.at(-1)!, enter, enter, p, p, leave);
+  }
+  const end = path.at(-1)!;
+  curve.push(curve.at(-1)!, end, end);
+  return curve.flatMap(coordinates);
+}
+
+export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[] {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (style === 'straight' || (!dx && !dy)) return [...coordinates(a), ...coordinates(b)];
+  const horizontal = a.side ? a.side === 'h' : Math.abs(dx) >= Math.abs(dy);
+  const endHorizontal = b.side ? b.side === 'h' : horizontal;
+  const direction = (end: RouteEnd, h: boolean, sign: number) => {
+    const n = end.sign || Math.sign(sign * (h ? dx : dy)) || sign;
+    return { x: h ? n : 0, y: h ? 0 : n };
+  };
+  const u = direction(a, horizontal, 1), v = direction(b, endHorizontal, -1);
+  const facingA = u.x * dx + u.y * dy, facingB = -v.x * dx - v.y * dy;
+  if (style === 'curve' && facingA > 0 && facingB > 0) {
+    return [a, offset(a, u, facingA / 2), offset(b, v, facingB / 2), b].flatMap(coordinates);
+  }
+  const start = leadPoint(a, u, facingA, b.box), end = leadPoint(b, v, facingB, a.box);
+  const boxes = [a.box, b.box].filter((r): r is Rect => !!r);
+  let best: Point[] = [], bestFaults = Infinity, bestLength = Infinity;
+  const consider = (...corners: Point[]) => {
+    const path: Point[] = [];
+    let faults = 0, length = 0;
+    for (const p of [a, start, ...corners, end, b]) {
+      const q = path.at(-1);
+      if (q && q.x === p.x && q.y === p.y) continue;
+      if (q) {
+        length += distance(p, q);
+        for (const r of boxes) {
+          if (Math.max(q.x, p.x) > r.x && Math.min(q.x, p.x) < r.x + r.w &&
+              Math.max(q.y, p.y) > r.y && Math.min(q.y, p.y) < r.y + r.h) faults++;
+        }
+        const prev = path.at(-2);
+        if (prev && ((prev.x === q.x && q.x === p.x) || (prev.y === q.y && q.y === p.y))) {
+          if ((q.x - prev.x) * (p.x - q.x) + (q.y - prev.y) * (p.y - q.y) < 0) faults++;
+          else path.pop();
+        }
+      }
+      path.push(p);
+    }
+    length += path.length; // Prefer fewer corners on otherwise equal routes.
+    if (faults < bestFaults || (faults === bestFaults && length < bestLength)) {
+      bestFaults = faults;
+      bestLength = length;
+      best = path;
+    }
+  };
+  // Try both direct corners, a middle lane, and lanes outside the two boxes.
+  consider({ x: start.x, y: end.y });
+  consider({ x: end.x, y: start.y });
+  const left = Math.min(start.x, end.x, ...boxes.map(r => r.x)) - LANE;
+  const right = Math.max(start.x, end.x, ...boxes.map(r => r.x + r.w)) + LANE;
+  for (const x of [(start.x + end.x) / 2, left, right]) consider({ x, y: start.y }, { x, y: end.y });
+  const top = Math.min(start.y, end.y, ...boxes.map(r => r.y)) - LANE;
+  const bottom = Math.max(start.y, end.y, ...boxes.map(r => r.y + r.h)) + LANE;
+  for (const y of [(start.y + end.y) / 2, top, bottom]) consider({ x: start.x, y }, { x: end.x, y });
+  return style === 'elbow' ? best.flatMap(coordinates) : roundedRoute(best, boxes);
 }
 
 /** Punkte einer kubischen Bézierkurve als Polylinie (für Treffer und Grenzen). */
 export function flattenCurve(p: number[], steps = 24): number[] {
-  const out: number[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, u = 1 - t;
-    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-    out.push(a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7]);
+  const out = p.slice(0, 2);
+  if (p.length < 8) return p.slice();
+  for (let j = 0; j + 7 < p.length; j += 6) {
+    // Straight portions between rounded corners need only their endpoint.
+    const straight = p[j] === p[j + 2] && p[j + 1] === p[j + 3] && p[j + 4] === p[j + 6] && p[j + 5] === p[j + 7];
+    if (!straight) for (let i = 1; i < steps; i++) {
+      const t = i / steps, u = 1 - t;
+      const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+      out.push(a * p[j] + b * p[j + 2] + c * p[j + 4] + d * p[j + 6], a * p[j + 1] + b * p[j + 3] + c * p[j + 5] + d * p[j + 7]);
+    }
+    out.push(p[j + 6], p[j + 7]);
   }
   return out;
 }

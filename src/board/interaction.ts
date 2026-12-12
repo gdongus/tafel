@@ -3,7 +3,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { edgeAnchor, anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Anchor, type Cam } from '../model/geom';
+import { edgeAnchor, anchorPoint, offsetAnchor, anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Anchor, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -934,10 +934,10 @@ export class Interaction {
     const p0 = worldToScreen(app.cam, o.x, o.y), p1 = worldToScreen(app.cam, o.x + o.w, o.y + o.h);
     if (p1.x - p0.x < 24 || p1.y - p0.y < 24) return [];
     const cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2;
-    const points = [
-      { id: o.id, side: 0, x: cx, y: p0.y - DOT_OFFSET }, { id: o.id, side: 1, x: p1.x + DOT_OFFSET, y: cy },
-      { id: o.id, side: 2, x: cx, y: p1.y + DOT_OFFSET }, { id: o.id, side: 3, x: p0.x - DOT_OFFSET, y: cy },
-    ];
+    const points = DOT_ANCHORS.slice(0, 4).map((anchor, side) => {
+      const p = offsetAnchor(o, anchor, DOT_OFFSET / this.z);
+      return { id: o.id, side, ...worldToScreen(app.cam, p.x, p.y) };
+    });
     if (includeCenter) points.push({ id: o.id, side: 4, x: cx, y: cy });
     return points;
   }
@@ -948,10 +948,20 @@ export class Interaction {
     return s.x >= p0.x - m && s.x <= p1.x + m && s.y >= p0.y - m && s.y <= p1.y + m;
   }
 
-  private dotAt(s: { x: number; y: number }): { id: string; side: number } | null {
+  private dotAt(s: { x: number; y: number }, exclude?: string): { id: string; side: number } | null {
     // Preserve the edge shortcut on an unselected object without drawing
     // permanent handles or taking clicks away from a selected object's grips.
     const state = this.app.state;
+    if (state.tool === 'line' || this.drag?.kind === 'endpoint' || this.drag?.kind === 'line') {
+      const objects = this.app.board.all();
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const o = objects[i];
+        if (o.id === exclude || !this.nearDots(o, s)) continue;
+        const dot = this.pointsFor(o).find(d => Math.hypot(s.x - d.x, s.y - d.y) <= 5 + this.slop());
+        if (dot) return dot;
+      }
+      return null;
+    }
     const points = !this.drag && state.tool === 'select' && !state.selection.size && !this.touch
       ? this.pointsFor(this.hover, false) : this.dots();
     for (const d of points) if (Math.hypot(s.x - d.x, s.y - d.y) <= 5 + this.slop()) return d;
@@ -962,13 +972,12 @@ export class Interaction {
   private connectionCandidate(w: { x: number; y: number }, exclude?: string): Obj | null {
     const s = worldToScreen(this.app.cam, w.x, w.y);
     const prev = this.hover;
-    const dot = this.dotAt(s);
-    const hit = dot && dot.id !== exclude ? this.app.board.get(dot.id) : this.connectTarget(w, exclude);
+    const dot = this.dotAt(s, exclude);
+    const hit = dot ? this.app.board.get(dot.id) : this.connectTarget(w, exclude);
     this.setHover(hit ?? (prev && prev.id !== exclude && this.nearDots(prev, s) ? prev : null));
-    this.edge = hit ? edgeAnchor(hit, w, EDGE_TOL / this.z) : null;
-    const next = this.dotAt(s);
+    this.edge = dot ? DOT_ANCHORS[dot.side] : hit ? edgeAnchor(hit, w, EDGE_TOL / this.z) : null;
     this.app.renderer.requestRender();
-    this.hoverDot = next;
+    this.hoverDot = dot;
     return hit ?? null;
   }
 
@@ -983,7 +992,7 @@ export class Interaction {
   private endPoint(e: Endpoint): { x: number; y: number } {
     const o = e.id ? this.app.board.get(e.id) : undefined;
     if (!o) return { x: e.x, y: e.y };
-    if (e.ax !== undefined && e.ay !== undefined) return { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h };
+    if (e.ax !== undefined && e.ay !== undefined) return anchorPoint(o, { ax: e.ax, ay: e.ay });
     return center(o);
   }
 
@@ -1041,12 +1050,8 @@ export class Interaction {
     if (this.hover && !app.state.selection.has(this.hover.id) && !this.drag) outline(this.hover, accent, 1.25, 0.45);
 
     const outside = (o: Obj, a: Anchor) => {
-      const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
-      // Keep the preview outside, aligned with the fixed side dots.
-      const x = a.ax - 0.5, y = a.ay - 0.5;
-      if (Math.abs(x) >= Math.abs(y)) p.x += Math.sign(x) * DOT_OFFSET;
-      else p.y += Math.sign(y) * DOT_OFFSET;
-      return p;
+      const p = offsetAnchor(o, a, DOT_OFFSET / cam.z);
+      return toS(p.x, p.y);
     };
     // Auswahl: ruhiger, feiner Rahmen; die Trefferflächen der Griffe bleiben unverändert.
     const sel = app.selected();

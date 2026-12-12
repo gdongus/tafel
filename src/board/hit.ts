@@ -1,5 +1,5 @@
 import type { Board } from '../model/board';
-import { distToPoly, intersects, objBounds, pointInPolygon, polyOf, shapePolygon } from '../model/geom';
+import { distToPoly, intersects, objBounds, pointInPolygon, polyOf, roundRadius, clamp, shapePolygon } from '../model/geom';
 import type { Obj, Rect } from '../model/types';
 
 let slopPx = 6;
@@ -54,6 +54,10 @@ export function hitObj(board: Board, o: Obj, x: number, y: number, z: number, to
       if (o.kind === 'ellipse') {
         const dx = (x - o.x - o.w / 2) / (o.w / 2 + tol), dy = (y - o.y - o.h / 2) / (o.h / 2 + tol);
         return dx * dx + dy * dy <= 1;
+      }
+      if (o.kind === 'round') {
+        const r = roundRadius(o);
+        return Math.hypot(x-clamp(x,o.x+r,o.x+o.w-r), y-clamp(y,o.y+r,o.y+o.h-r)) <= r+tol;
       }
       const poly = shapePolygon(o.kind, o.w, o.h);
       if (!poly) return true;
