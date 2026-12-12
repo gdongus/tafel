@@ -176,6 +176,7 @@ test('Lines_When_approaching_notes_from_outside_then_both_edges_bind_before_cros
 });
 
 test('Lines_When_approaching_retro_notes_then_dynamic_dot_tracks_the_edge_before_contact', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 780 });
     await open(page);
@@ -204,5 +205,36 @@ test('Lines_When_approaching_retro_notes_then_dynamic_dot_tracks_the_edge_before
       }, { x: q.x + nx * 14, y: q.y + ny * 14 });
       expect(distance).toBeLessThan(2);
     }
+  }
+});
+
+test('Lines_When_clicking_inside_a_retro_edge_then_the_start_ring_stays_outside', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await page.getByRole('button', { name: 'Retrospektive' }).click();
+  await page.locator('[data-tool=line]').first().click();
+  await page.locator('[aria-label=Linien] button').first().click();
+  const note = (await byType(page, 'note')).sort((a, b) => a.x - b.x)[1];
+  const q = await toScreen(page, note.x + note.w / 4, note.y);
+  await page.mouse.click(q.x, q.y + 6);
+  for (const offset of [6, -80]) {
+    await page.mouse.move(q.x, q.y + offset);
+    const rings = await page.evaluate(() => {
+      const { renderer } = window.tafel;
+      const draw = renderer.overlayFn!;
+      const points: number[][] = [];
+      renderer.overlayFn = (g, cam) => {
+        const circle = g.circle;
+        g.circle = function (x, y, radius) {
+          if (radius === 5) points.push([x, y]);
+          return circle.call(g, x, y, radius);
+        };
+        try { draw(g, cam); } finally { g.circle = circle; }
+      };
+      try { renderer.renderNow(); } finally { renderer.overlayFn = draw; }
+      return points;
+    });
+    expect(rings).toHaveLength(1);
+    expect(rings[0][1]).toBeCloseTo(q.y - 14, 0);
   }
 });

@@ -3,7 +3,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { edgeAnchor, anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { edgeAnchor, anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Anchor, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -1040,6 +1040,14 @@ export class Interaction {
     // Hover
     if (this.hover && !app.state.selection.has(this.hover.id) && !this.drag) outline(this.hover, accent, 1.25, 0.45);
 
+    const outside = (o: Obj, a: Anchor) => {
+      const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
+      // Keep the preview outside, aligned with the fixed side dots.
+      const x = a.ax - 0.5, y = a.ay - 0.5;
+      if (Math.abs(x) >= Math.abs(y)) p.x += Math.sign(x) * DOT_OFFSET;
+      else p.y += Math.sign(y) * DOT_OFFSET;
+      return p;
+    };
     // Auswahl: ruhiger, feiner Rahmen; die Trefferflächen der Griffe bleiben unverändert.
     const sel = app.selected();
     const moving = this.drag?.kind === 'move' && this.drag.moved;
@@ -1071,11 +1079,7 @@ export class Interaction {
       const o = this.hover;
       const a = this.edge;
       if (a && o && !o.locked && this.connecting() && this.hoverDot?.side !== 4) {
-        const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
-        // Keep the preview outside, aligned with the fixed side dots.
-        const x = a.ax - 0.5, y = a.ay - 0.5;
-        if (Math.abs(x) >= Math.abs(y)) p.x += Math.sign(x) * DOT_OFFSET;
-        else p.y += Math.sign(y) * DOT_OFFSET;
+        const p = outside(o, a);
         g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
       }
     }
@@ -1128,7 +1132,10 @@ export class Interaction {
     }
     if ((d.kind === 'line' || d.kind === 'endpoint') && d.target) outline(d.target, accent, 2);
     if (d.kind === 'line' && this.pendingLine) {
-      const p = toS(d.from.x, d.from.y);
+      const f = d.from;
+      const o = f.id && app.board.get(f.id);
+      const a = o && (f.ax === undefined ? edgeAnchor(o, f, EDGE_TOL / this.z) : f as Anchor);
+      const p = o && a ? outside(o, a) : toS(f.x, f.y);
       g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 2, color: accent });
     }
     if (d.kind === 'line' && d.moved) {
