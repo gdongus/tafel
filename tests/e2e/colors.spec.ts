@@ -117,3 +117,16 @@ test('Colors_When_opening_picker_then_crosshair_is_centered_and_full_hex_fits', 
   await dialog.getByRole('button', { name: 'Ausgangsfarbe' }).click();
   await expect(hex).toHaveValue('#F6EE8C');
 });
+
+test('Colors_When_opening_fill_then_named_custom_action_and_large_tiles_are_visible', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('r');
+  await page.mouse.click(400, 300);
+  await page.keyboard.press('Escape');
+  await page.locator('.ctx .swatch').first().click();
+  const grid = page.locator('.swatch-grid');
+  await expect(grid.locator('.rainbow')).toHaveText('Freie Farbe');
+  await expect(grid.locator('.swatch i').first()).toHaveCSS('width', '26px');
+  await grid.locator('.rainbow').click();
+  await expect(page.getByLabel('HEX', { exact: true })).toBeVisible();
+});

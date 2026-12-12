@@ -16,13 +16,13 @@ try {
 } catch { /* session only */ }
 
 export function moreColors(ctx: Ctx, parent: Element, initial: () => string, pick: (c: Hex) => void, field?: string) {
-  const row = html('<div class="more-colors"><button class="rainbow" aria-label="Freie Farbe" data-tip="Freie Farbe">+</button></div>');
+  const row = html('<div class="more-colors"><button class="menu-item rainbow"><i></i>Freie Farbe</button></div>');
   parent.append(row);
   row.querySelector('button')!.onclick = () => picker(ctx, initial(), pick, field);
   for (const c of recent) {
     const b = html(`<button aria-label="${c}" data-tip="${c}" style="background:${c}"></button>`);
     b.onclick = () => { closePopover(); pick(c); remember(c); };
-    row.append(b);
+    row.lastElementChild!.before(b);
   }
 }
 

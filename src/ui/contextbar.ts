@@ -171,7 +171,7 @@ export class ContextBar {
   }
 
   private swatches<T extends string>(values: T[], current: T | undefined, css: (v: T) => string, name: (v: T) => string, pick: (v: T) => void, cols = 6, field = 'color'): HTMLElement {
-    const grid = html(`<div class="swatch-grid" style="grid-template-columns: repeat(${cols}, 28px)"></div>`);
+    const grid = html(`<div class="swatch-grid" style="grid-template-columns: repeat(${values.length > 12 ? 5 : cols}, 36px)"></div>`);
     for (const v of values) {
       const c = css(v);
       const s = html<HTMLButtonElement>(`<button type="button" class="swatch" aria-pressed="${v === current}" aria-label="${esc(name(v))}" data-tip="${esc(name(v))}"><i style="--c:${c}" class="${c === 'transparent' ? 'none' : ''}"></i></button>`);
@@ -291,7 +291,7 @@ export class ContextBar {
         });
         out.push(kb);
         const fill = first.fill as Fill;
-        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5, 'fill'))));
+        out.push(this.colorButton(fillVar(fill), 'Füllung', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 6, 'fill'))));
         const stroke = first.stroke as InkColor;
         out.push(this.strokeButton(objs, stroke, first.strokeWidth as number, [0, 1, 2, 4, 6], 'stroke', 'strokeWidth'));
         const fs = first.fontSize as number;
@@ -334,7 +334,7 @@ export class ContextBar {
         break;
       case 'frame': {
         const fill = first.fill as Fill;
-        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 5, 'fill'))));
+        out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 6, 'fill'))));
         if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel' }));
         if (objs.length === 1) out.push(this.button('frame', 'Format', b => this.frameFormats(first, b), { label: 'Format' }));
         break;
