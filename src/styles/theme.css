@@ -51,14 +51,15 @@
   --tooltip-bg: #272621;
   --tooltip-text: #f7f6f2;
 
-  /* Akzent: Petrol; aktives Werkzeug, Logo und Teilen-Button anthrazit */
+  /* Soft green tint for the logo, active controls and Share button. */
   --accent: #327c76;
   --accent-hover: #2a6a65;
   --accent-contrast: #ffffff;
   --accent-soft: #327c761a;
   --accent-text: #2a6a65;
-  --active-tool-bg: #242723;
-  --active-tool-text: #ffffff;
+  --active-tool-bg: rgb(73 99 90 / 15%);
+  --active-tool-hover: rgb(73 99 90 / 22%);
+  --active-tool-text: #304a40;
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #327c7680;
 
   /* Objekte auf der Fläche */
@@ -141,8 +142,9 @@
   --accent-soft: oklch(71% 0.145 163 / 0.16);
   --accent-text: oklch(79% 0.12 163);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px oklch(71% 0.145 163 / 0.6);
-  --active-tool-bg: #e9e7e0;
-  --active-tool-text: #242723;
+  --active-tool-bg: rgb(162 197 181 / 16%);
+  --active-tool-hover: rgb(162 197 181 / 23%);
+  --active-tool-text: #d3e6dc;
   --note-text: oklch(23% 0.018 240);
   --note-yellow: oklch(82% 0.09 96);
   --note-orange: oklch(78% 0.085 64);

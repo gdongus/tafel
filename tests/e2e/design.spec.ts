@@ -52,20 +52,23 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     const logo = await box(page, '.topleft .logo');
     expect(Math.abs(logo.width - 33)).toBeLessThanOrEqual(1);
     expect(Math.abs(logo.height - 33)).toBeLessThanOrEqual(1);
-    const logoBg = await page.evaluate(() => getComputedStyle(document.querySelector('.topleft .logo')!).backgroundColor);
-    expect(logoBg).toBe('rgb(36, 39, 35)');
+    await expect(page.locator('.topleft .logo')).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
+    await expect(page.locator('.topleft .logo svg')).toHaveCSS('stroke', 'rgb(48, 74, 64)');
     await expect(page.locator('.topleft .wordmark')).toHaveText('tafel');
     const wordmarkSize = await page.evaluate(() => getComputedStyle(document.querySelector('.topleft .wordmark')!).fontSize);
     expect(wordmarkSize).toBe('24px');
-    const shareBg = await page.evaluate(() => getComputedStyle(document.querySelector('[data-share]')!).backgroundColor);
-    expect(shareBg).toBe('rgb(36, 39, 35)');
+    const share = page.locator('[data-share]');
+    await expect(share).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
+    await expect(share).toHaveCSS('color', 'rgb(48, 74, 64)');
+    await share.hover();
+    await expect(share).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.22)');
     await expect(page.locator('[data-share]')).toContainText('Teilen');
     await expect(page.locator('[data-share] svg')).toHaveCount(1);
     await expect(page.locator('[data-timer]')).toBeVisible();
     await expect(page.locator('[data-comments]')).toBeVisible();
   });
 
-  test('then_all_tools_are_reachable_and_the_active_tool_is_anthracite', async ({ page }) => {
+  test('then_all_tools_are_reachable_and_the_active_tool_has_a_soft_tint', async ({ page }) => {
     await open(page);
     for (const tool of ['select', 'hand', 'note', 'text', 'shape', 'line', 'pen', 'frame']) {
       await expect(page.locator(`.toolbar [data-tool="${tool}"]`)).toBeVisible();
@@ -73,8 +76,10 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     await expect(page.locator('.toolbar [data-id="more-tools"]')).toBeVisible();
     await page.locator('.toolbar [data-tool="hand"]').click();
     await expect(page.locator('.toolbar [data-tool="hand"]')).toHaveAttribute('aria-pressed', 'true');
-    const activeBg = await page.evaluate(() => getComputedStyle(document.querySelector('.toolbar [data-tool="hand"]')!).backgroundColor);
-    expect(activeBg).toBe('rgb(36, 39, 35)');
+    const hand = page.locator('.toolbar [data-tool="hand"]');
+    await expect(hand).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.22)');
+    await page.mouse.move(640, 200);
+    await expect(hand).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
     // Der Rest hängt hinter „Mehr“: Vorlagen, Kommentar, Sticker, Bild.
     await page.locator('.toolbar [data-id="more-tools"]').click();
     await expect(page.locator('.more-fly [data-tool="comment"]')).toBeVisible();
