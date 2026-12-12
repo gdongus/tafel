@@ -122,7 +122,7 @@ export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): An
   if (Math.hypot(p.x - q.x, p.y - q.y) > tol) return null;
   const c = center(o);
   for (const m of [{ x: c.x, y: o.y }, { x: o.x + o.w, y: c.y }, { x: c.x, y: o.y + o.h }, { x: o.x, y: c.y }]) {
-    if (Math.hypot(q.x - m.x, q.y - m.y) <= tol) return toAnchor(o, m);
+    if (Math.hypot(q.x - m.x, q.y - m.y) <= Math.min(tol, o.w / 8, o.h / 8)) return toAnchor(o, m);
   }
   return toAnchor(o, q);
 }

@@ -174,3 +174,34 @@ test('Lines_When_approaching_notes_from_outside_then_both_edges_bind_before_cros
     from: { id: a.id, ax: 1, ay: 0.25 }, to: { id: b.id, ax: 0, ay: 0.25 },
   }]);
 });
+
+test('Lines_When_approaching_retro_notes_then_dynamic_dot_tracks_the_edge_before_contact', async ({ page }) => {
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 780 });
+    await open(page);
+    await page.getByRole('button', { name: 'Retrospektive' }).click();
+    await page.locator('[data-tool=line]').first().click();
+    await page.locator('[aria-label=Linien] button').first().click();
+    const note = (await byType(page, 'note')).sort((a, b) => a.x - b.x)[1];
+    for (const offset of [7, 0]) {
+      const q = await toScreen(page, note.x + note.w / 4, note.y);
+      await page.mouse.move(q.x, q.y - offset);
+      const distance = await page.evaluate(({ x, y }) => {
+        const { renderer } = window.tafel;
+        const draw = renderer.overlayFn!;
+        let nearest = Infinity;
+        renderer.overlayFn = (g, cam) => {
+          const circle = g.circle;
+          g.circle = function (cx, cy, r) {
+            if (r === 6) nearest = Math.min(nearest, Math.hypot(cx - x, cy - y));
+            return circle.call(g, cx, cy, r);
+          };
+          try { draw(g, cam); } finally { g.circle = circle; }
+        };
+        try { renderer.renderNow(); } finally { renderer.overlayFn = draw; }
+        return nearest;
+      }, q);
+      expect(distance).toBeLessThan(2);
+    }
+  }
+});

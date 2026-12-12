@@ -918,11 +918,14 @@ export class Interaction {
   }
 
   /** Only the object under a connector or a moving endpoint offers anchors. */
-  private dots() {
-    const connecting = this.drag
+  private connecting() {
+    return this.drag
       ? this.drag.kind === 'line' || this.drag.kind === 'endpoint'
       : this.app.state.tool === 'line';
-    return connecting ? this.pointsFor(this.hover) : [];
+  }
+
+  private dots() {
+    return this.connecting() ? this.pointsFor(this.hover) : [];
   }
 
   private pointsFor(o: Obj | null | undefined, includeCenter = true) {
@@ -1062,7 +1065,7 @@ export class Interaction {
       const dots = this.dots();
       const o = this.hover;
       const a = this.edge;
-      if (dots.length && o && a && this.hoverDot?.side !== 4) {
+      if (a && o && !o.locked && this.connecting() && this.hoverDot?.side !== 4) {
         const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
         g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
       }
