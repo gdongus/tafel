@@ -276,7 +276,7 @@ export function openPrivacy(ctx: Ctx): void {
 
 // Use the registered shortcuts so the reference follows changes to key bindings.
 const shortcutLabels: Partial<Record<ActionId, string>> = {
-  'tool.select': 'Select', 'tool.hand': 'Hand', 'tool.note': 'Note', 'tool.text': 'Text',
+  'tool.select': 'Select', 'tool.note': 'Note', 'tool.text': 'Text',
   'tool.shape': 'Shape', 'tool.line': 'Connector', 'tool.pen': 'Pen', 'tool.highlighter': 'Highlighter',
   'tool.eraser': 'Eraser', 'tool.frame': 'Frame', 'tool.comment': 'Comment', 'tool.stamp': 'Sticker',
   'tool.rect': 'Rectangle', 'tool.ellipse': 'Ellipse', 'insert.image': 'Insert image',
@@ -376,8 +376,8 @@ export function startPresentation(ctx: Ctx, start: number): void {
   }
   let i = Math.max(0, Math.min(frames.length - 1, start));
   app.state.clearSelection();
-  app.state.setTool('hand');
   ctx.root.classList.add('presenting');
+  app.state.setTool('select');
   const bar = html(`<div class="floating present-bar" role="toolbar" aria-label="Präsentation">
     <button type="button" class="btn-icon" data-prev aria-label="Zurück">${icon('chevLeft')}</button><span class="title"></span>
     <button type="button" class="btn-icon" data-next aria-label="Weiter">${icon('chevRight')}</button><span class="vsep"></span>

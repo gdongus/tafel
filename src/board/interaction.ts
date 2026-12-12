@@ -201,7 +201,7 @@ export class Interaction {
     app.interacting = true;
     this.selBefore = new Set(app.state.selection);
 
-    if (tool === 'hand' || this.space || e.button === 1 || e.button === 2) {
+    if (app.root.classList.contains('presenting') || this.space || e.button === 1 || e.button === 2) {
       this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }], menu: e.button === 2 };
       this.updateCursor();
       return;
@@ -727,7 +727,7 @@ export class Interaction {
 
   private dblclickAt(w: { x: number; y: number }): void {
     const app = this.app;
-    if (app.state.tool !== 'select') return;
+    if (app.state.tool !== 'select' || app.root.classList.contains('presenting')) return;
     this.lastClick.t = performance.now();
     const hit = hitTest(app.board, w.x, w.y, this.z);
     // Gruppe ausgewählt: Doppelklick wählt das einzelne Element darin (wie Miro).
@@ -834,7 +834,7 @@ export class Interaction {
   updateCursor(): void {
     const t = this.app.state.tool;
     if (this.drag?.kind === 'pan') return this.setCursor('grabbing');
-    if (t === 'hand' || this.space) return this.setCursor('grab');
+    if (this.app.root.classList.contains('presenting') || this.space) return this.setCursor('grab');
     if (t === 'select') return this.setCursor('default');
     if (t === 'eraser') return this.setCursor('cell');
     this.setCursor('crosshair');

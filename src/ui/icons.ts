@@ -1,7 +1,6 @@
 // Einheitliches Icon-Set: 24er-Raster, runde Enden; Werkzeugleiste zeigt sie mit 20 px und 1,9 px Strich.
 const P: Record<string, string> = {
   select: '<path d="M5 3l14 10-6 1 3 6-3 1-3-6-5 4Z" fill="currentColor" stroke="none"/>',
-  hand: '<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-3.6-5a1.6 1.6 0 0 1 2.5-2Z"/>',
   note: '<path d="M6 4h12a2 2 0 0 1 2 2v8l-6 6H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M14 20v-6h6"/>',
   text: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
   shape: '<rect x="4" y="10" width="10" height="10" rx="2"/><circle cx="15" cy="9" r="5.2"/>',

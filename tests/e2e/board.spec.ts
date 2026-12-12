@@ -439,7 +439,7 @@ test.describe('Board_When_using_helpers', () => {
 
   test('then_tool_shortcuts_switch_the_active_tool', async ({ page }) => {
     await open(page);
-    for (const [key, tool] of [['n', 'note'], ['t', 'text'], ['s', 'shape'], ['l', 'line'], ['p', 'pen'], ['e', 'eraser'], ['f', 'frame'], ['h', 'hand'], ['v', 'select']]) {
+    for (const [key, tool] of [['n', 'note'], ['t', 'text'], ['s', 'shape'], ['l', 'line'], ['p', 'pen'], ['e', 'eraser'], ['f', 'frame'], ['v', 'select']]) {
       await page.keyboard.press(key);
       await expect(page.locator(`.toolbar [data-tool="${tool === 'eraser' ? 'pen' : tool}"]`)).toHaveAttribute('aria-pressed', 'true');
     }

@@ -1,6 +1,6 @@
 import type { InkColor, LineStyle, NoteColor, ShapeKind } from './model/types';
 
-export type Tool = 'select' | 'hand' | 'note' | 'text' | 'shape' | 'line' | 'pen' | 'highlighter' | 'eraser' | 'frame' | 'comment' | 'stamp';
+export type Tool = 'select' | 'note' | 'text' | 'shape' | 'line' | 'pen' | 'highlighter' | 'eraser' | 'frame' | 'comment' | 'stamp';
 
 type Listener = () => void;
 

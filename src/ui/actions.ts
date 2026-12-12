@@ -16,7 +16,6 @@ import { setThemeMode, type ThemeMode } from './themeMode';
 
 const TOOLS: Array<[Tool, string, string, string]> = [
   ['select', 'Auswählen', 'V', 'select'],
-  ['hand', 'Hand', 'H', 'hand'],
   ['note', 'Notiz', 'N', 'note'],
   ['text', 'Text', 'T', 'text'],
   ['shape', 'Form', 'S', 'shape'],

@@ -29,14 +29,11 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     expect(Math.abs(right.x + right.width - (1440 - 28))).toBeLessThanOrEqual(2);
     expect(disjoint(left, mid)).toBe(true);
     expect(disjoint(mid, right)).toBe(true);
-    // Werkzeugleiste ist horizontal: Auswahl und Hand nebeneinander auf gleicher Höhe.
     const sel = await box(page, '.toolbar [data-tool="select"]');
-    const hand = await box(page, '.toolbar [data-tool="hand"]');
     const note = await box(page, '.toolbar [data-tool="note"]');
-    expect(Math.abs(sel.y - hand.y)).toBeLessThanOrEqual(2);
-    expect(hand.x).toBeGreaterThan(sel.x + sel.width - 2);
-    expect(note.x).toBeGreaterThan(hand.x + hand.width);
-    expect(mid.width).toBeGreaterThan(mid.height);
+    await expect(page.locator('.toolbar [data-tool="hand"]')).toHaveCount(0);
+    expect(Math.abs(sel.y - note.y)).toBeLessThanOrEqual(2);
+    expect(note.x).toBeGreaterThan(sel.x + sel.width);
     // Undo/Redo unten links, Zoom unten rechts.
     const undo = await box(page, '.bottomleft [data-undo]');
     const redo = await box(page, '.bottomleft [data-redo]');
@@ -85,16 +82,16 @@ test.describe('Design_When_on_a_wide_desktop', () => {
 
   test('then_all_tools_are_reachable_and_the_active_tool_has_a_soft_tint', async ({ page }) => {
     await open(page);
-    for (const tool of ['select', 'hand', 'note', 'text', 'shape', 'line', 'pen', 'frame']) {
+    for (const tool of ['select', 'note', 'text', 'shape', 'line', 'pen', 'frame']) {
       await expect(page.locator(`.toolbar [data-tool="${tool}"]`)).toBeVisible();
     }
     await expect(page.locator('.toolbar [data-id="more-tools"]')).toBeVisible();
-    await page.locator('.toolbar [data-tool="hand"]').click();
-    await expect(page.locator('.toolbar [data-tool="hand"]')).toHaveAttribute('aria-pressed', 'true');
-    const hand = page.locator('.toolbar [data-tool="hand"]');
-    await expect(hand).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.22)');
+    const note = page.locator('.toolbar [data-tool="note"]');
+    await note.click();
+    await expect(note).toHaveAttribute('aria-pressed', 'true');
+    await expect(note).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.22)');
     await page.mouse.move(640, 200);
-    await expect(hand).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
+    await expect(note).toHaveCSS('background-color', 'rgba(73, 99, 90, 0.15)');
     // Der Rest hängt hinter „Mehr“: Vorlagen, Kommentar, Sticker, Bild.
     await page.locator('.toolbar [data-id="more-tools"]').click();
     await expect(page.locator('.more-fly [data-tool="comment"]')).toBeVisible();

@@ -57,7 +57,6 @@ function buildToolbar(ctx: Ctx): void {
   };
 
   toolBtn('select', 'select', 'Auswählen', 'V');
-  toolBtn('hand', 'hand', 'Hand', 'H');
   bar.append(html('<div class="sep"></div>'));
 
   const makeTemplates = (parent: HTMLElement) => {

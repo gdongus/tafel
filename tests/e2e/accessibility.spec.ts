@@ -44,8 +44,8 @@ test.describe('Accessibility_When_using_the_keyboard_on_controls', () => {
     await open(page);
     await page.locator('.toolbar [data-tool="select"]').click();
     // Buchstaben-Kürzel wirken weiter auf dem Board, auch nach einem Mausklick.
-    await page.keyboard.press('h');
-    await expect(page.locator('.toolbar [data-tool="hand"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('n');
+    await expect(page.locator('.toolbar [data-tool="note"]')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('v');
     await expect(page.locator('.toolbar [data-tool="select"]')).toHaveAttribute('aria-pressed', 'true');
     // Leertaste schwenkt die Ansicht wie bisher.
