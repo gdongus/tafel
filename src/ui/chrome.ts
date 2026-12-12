@@ -1,4 +1,5 @@
-import { INK_COLORS, NOTE_COLORS, SHAPE_KINDS, STAMPS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
+import { pickSticker } from './stickers';
+import { INK_COLORS, NOTE_COLORS, SHAPE_KINDS, type InkColor, type LineStyle, type NoteColor, type ShapeKind } from '../model/types';
 import { insertTemplate, TEMPLATES } from '../io/templates';
 import type { Tool } from '../state';
 import { closePopover, esc, html, initials, openPopover, popoverOpen, toast } from './dom';
@@ -125,21 +126,15 @@ function buildToolbar(ctx: Ctx): void {
   };
   penB.ondblclick = () => s.setTool(lastDraw, true);
   toolBtn('frame', 'frame', 'Frame', 'F');
-  const stampFly = () => {
-    const f = html(`<div class="flyout grid5" role="menu" aria-label="Sticker"><div class="label">Sticker</div></div>`);
-    for (const e of STAMPS) {
-      const b = html<HTMLButtonElement>(`<button type="button" class="emoji-btn" aria-pressed="${s.stamp === e}" aria-label="${e}">${e}</button>`);
-      b.onclick = () => {
-        s.stamp = e;
-        s.emit('prefs');
-        s.setTool('stamp');
-        closePopover();
-      };
-      f.append(b);
-    }
-    return f;
+  const makeStamp = (parent: HTMLElement) => {
+    const button = toolBtn('stamp', 'stamp', 'Sticker', 'K', undefined, parent);
+    button.onclick = () => pickSticker(ctx.root, s.stamp, emoji => {
+      s.stamp = emoji;
+      s.emit('prefs');
+      s.setTool('stamp');
+    });
+    return button;
   };
-  const makeStamp = (parent: HTMLElement) => toolBtn('stamp', 'stamp', 'Sticker', 'K', stampFly, parent);
   const makeImage = (parent: HTMLElement, closeFirst = false) => {
     const b = btn('image', 'image', 'Bild', 'Shift+Mod+U', false, parent);
     b.onclick = () => { if (closeFirst) closePopover(); ctx.run('insert.image'); };

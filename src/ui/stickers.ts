@@ -1,0 +1,33 @@
+import { CanvasTextMetrics } from 'pixi.js';
+import { STAMPS } from '../model/types';
+import { closePopover, html, openDialog } from './dom';
+import { icon } from './icons';
+
+export function pickSticker(root: HTMLElement, current: string, choose: (emoji: string) => void): void {
+  closePopover();
+  const dialog = html(`<div class="dialog" role="dialog" aria-label="Sticker"><header><h2>Sticker</h2>
+    <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header>
+    <form class="body form"><div class="emoji-grid"></div><label for="sticker-emoji">Weitere Emojis</label>
+    <input id="sticker-emoji" class="field" placeholder="Emoji eingeben" required maxlength="64">
+    <div class="actions"><button class="btn-primary">Übernehmen</button></div></form></div>`);
+  const close = openDialog(root, dialog);
+  dialog.querySelector('button')!.onclick = close;
+  const apply = (emoji: string) => { close(); choose(emoji); };
+  const grid = dialog.querySelector('.emoji-grid')!;
+  for (const emoji of STAMPS) {
+    const button = html<HTMLButtonElement>(`<button type="button" class="emoji-btn" aria-pressed="${current === emoji}">${emoji}</button>`);
+    button.onclick = () => apply(emoji);
+    grid.append(button);
+  }
+  const input = dialog.querySelector('input')!;
+  input.oninput = () => input.setCustomValidity('');
+  dialog.querySelector('form')!.onsubmit = event => {
+    event.preventDefault();
+    const emoji = input.value.trim();
+    if (CanvasTextMetrics.graphemeSegmenter(emoji).length === 1 && /[\p{Extended_Pictographic}\p{Emoji_Presentation}\u20e3]/u.test(emoji)) apply(emoji);
+    else {
+      input.setCustomValidity('Bitte ein einzelnes Emoji eingeben.');
+      input.reportValidity();
+    }
+  };
+}

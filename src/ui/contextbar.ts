@@ -1,7 +1,8 @@
+import { pickSticker } from './stickers';
 import { toggleVote } from '../commands';
 import { worldToScreen } from '../model/geom';
 import {
-  INK_COLORS, NOTE_COLORS, SHAPE_KINDS, STAMPS,
+  INK_COLORS, NOTE_COLORS, SHAPE_KINDS,
   type Cap, type Fill, type InkColor, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
 } from '../model/types';
 import { closePopover, esc, html, keys, openPopover } from './dom';
@@ -336,19 +337,8 @@ export class ContextBar {
       }
       case 'stamp': {
         const emoji = first.emoji as string;
-        const b = html<HTMLButtonElement>(`<button type="button" class="emoji-btn sm" data-tip="Sticker ändern" aria-label="Sticker ändern">${emoji}</button>`);
-        b.onclick = () => {
-          const grid = html('<div class="emoji-grid"></div>');
-          for (const e of STAMPS) {
-            const it = html<HTMLButtonElement>(`<button type="button" class="emoji-btn" aria-pressed="${e === emoji}">${e}</button>`);
-            it.onclick = () => {
-              closePopover();
-              this.patch(objs, () => ({ emoji: e }));
-            };
-            grid.append(it);
-          }
-          openPopover(this.ctx.root, this.panel(grid), b, { side: this.side(), align: 'center' });
-        };
+        const b = html<HTMLButtonElement>(`<button type="button" class="emoji-btn sm" data-tip="Sticker ändern" aria-label="Sticker ändern">${esc(emoji)}</button>`);
+        b.onclick = () => pickSticker(this.ctx.root, emoji, e => this.patch(objs, () => ({ emoji: e })));
         out.push(b);
         break;
       }

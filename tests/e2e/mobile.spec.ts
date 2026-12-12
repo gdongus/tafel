@@ -234,3 +234,14 @@ test.describe('Mobile_When_opening_an_empty_board', () => {
     });
   }
 });
+
+test('Mobile_When_placing_a_custom_sticker_then_the_emoji_stays_intact', async ({ page }) => {
+  await open(page);
+  await page.locator('.toolbar [data-tool="stamp"]').tap();
+  const dialog = page.getByRole('dialog', { name: 'Sticker' });
+  await expect(dialog.locator('.emoji-grid button')).toHaveCount(10);
+  await dialog.getByRole('textbox', { name: 'Weitere Emojis' }).fill('👩🏽‍🚀');
+  await dialog.getByRole('button', { name: 'Übernehmen' }).tap();
+  await page.touchscreen.tap(200, 200);
+  await expect.poll(async () => (await byType(page, 'stamp'))[0]?.emoji).toBe('👩🏽‍🚀');
+});
