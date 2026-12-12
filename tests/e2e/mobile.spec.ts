@@ -213,3 +213,24 @@ test('FocusMode_When_using_touch_then_the_exit_and_menu_stay_reachable', async (
   await expect(page.locator('.toolbar')).toBeVisible();
   await expect(exit).toBeHidden();
 });
+
+test.describe('Mobile_When_opening_an_empty_board', () => {
+  for (const width of [320, 360, 412]) {
+    test(`then_all_template_buttons_fit_at_${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await open(page);
+      const templates = page.locator('.empty-hint .templates button');
+      await expect(templates).toHaveCount(4);
+      for (const button of await templates.all()) {
+        const bounds = await button.boundingBox();
+        expect(bounds).not.toBeNull();
+        expect(bounds!.x).toBeGreaterThanOrEqual(12);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width - 12);
+        await button.tap({ trial: true });
+      }
+      await templates.last().tap();
+      await expect(page.locator('.empty-hint')).toBeHidden();
+      expect(await byType(page, 'frame')).not.toHaveLength(0);
+    });
+  }
+});

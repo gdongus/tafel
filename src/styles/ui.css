@@ -336,6 +336,8 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 @media (pointer: coarse) { .menu-item kbd:not(.dim) { display: none; } }
 @media (max-width: 640px) {
   /* Schmale Bildschirme: alles ohne Scrollen erreichbar, nichts überlappt. */
+  .empty-hint { width: min(360px, calc(100% - 24px)); }
+  .empty-hint .templates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .ctx-type { display: none; }
   .ctx .btn-icon.sm { width: 30px; }
   .bottomleft, .zoombar { padding: 4px; gap: 0; }
