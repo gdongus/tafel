@@ -183,9 +183,10 @@ test('Lines_When_approaching_retro_notes_then_dynamic_dot_tracks_the_edge_before
     await page.locator('[data-tool=line]').first().click();
     await page.locator('[aria-label=Linien] button').first().click();
     const note = (await byType(page, 'note')).sort((a, b) => a.x - b.x)[1];
-    for (const offset of [7, 0]) {
-      const q = await toScreen(page, note.x + note.w / 4, note.y);
-      await page.mouse.move(q.x, q.y - offset);
+    const edges = [[.25, 0, 0, -1], [1, .25, 1, 0], [.25, 1, 0, 1], [0, .25, -1, 0]];
+    for (const [ax, ay, nx, ny] of edges) for (const offset of [14, 7, 0]) {
+      const q = await toScreen(page, note.x + note.w * ax, note.y + note.h * ay);
+      await page.mouse.move(q.x + nx * offset, q.y + ny * offset);
       const distance = await page.evaluate(({ x, y }) => {
         const { renderer } = window.tafel;
         const draw = renderer.overlayFn!;
@@ -200,7 +201,7 @@ test('Lines_When_approaching_retro_notes_then_dynamic_dot_tracks_the_edge_before
         };
         try { renderer.renderNow(); } finally { renderer.overlayFn = draw; }
         return nearest;
-      }, q);
+      }, { x: q.x + nx * 14, y: q.y + ny * 14 });
       expect(distance).toBeLessThan(2);
     }
   }

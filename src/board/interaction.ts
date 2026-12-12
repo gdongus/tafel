@@ -1063,16 +1063,20 @@ export class Interaction {
         }
       }
       const dots = this.dots();
-      const o = this.hover;
-      const a = this.edge;
-      if (a && o && !o.locked && this.connecting() && this.hoverDot?.side !== 4) {
-        const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
-        g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
-      }
       for (const d of dots) {
         const active = this.hoverDot?.id === d.id && this.hoverDot.side === d.side;
         g.circle(d.x, d.y, active ? 6 : 4.5).fill(active ? accent : surface).stroke({ width: 1.25, color: accent });
         if (d.side === 4) g.circle(d.x, d.y, 2).fill(active ? surface : accent);
+      }
+      const o = this.hover;
+      const a = this.edge;
+      if (a && o && !o.locked && this.connecting() && this.hoverDot?.side !== 4) {
+        const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
+        // Keep the preview outside, aligned with the fixed side dots.
+        const x = a.ax - 0.5, y = a.ay - 0.5;
+        if (Math.abs(x) >= Math.abs(y)) p.x += Math.sign(x) * DOT_OFFSET;
+        else p.y += Math.sign(y) * DOT_OFFSET;
+        g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
       }
     }
 
