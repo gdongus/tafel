@@ -1,3 +1,4 @@
+import { icon } from './icons';
 import { isHex, parseColor } from '../board/theme';
 import type { Hex } from '../model/types';
 import type { Ctx } from './ctx';
@@ -37,12 +38,13 @@ function picker(ctx: Ctx, original: string, pick: (c: Hex) => void, field?: stri
   const ids = field ? app.selected().map(o => o.id) : [];
   const box = html(`<div class="popover color-picker" role="dialog" aria-label="Freie Farbe">
     <div class="sv" tabindex="0" aria-label="Sättigung und Helligkeit"><i></i></div>
+    <div class="tones"><button class="btn-icon" aria-label="Ausgangsfarbe" data-tip="Ausgangsfarbe"><i></i></button>
     <input type="range" min="0" max="360" aria-label="Farbton">
     <input type="range" min="0" max="255" aria-label="Deckkraft">
-    <div><button aria-label="Ausgangsfarbe" data-tip="Ausgangsfarbe"><i></i></button>
+    </div><div class="actions">
+    <button class="btn-icon" aria-label="Pipette" data-tip="Farbe von der Tafel aufnehmen">${icon('crosshair')}</button>
     <input class="field" aria-label="HEX" maxlength="9" spellcheck="false">
-    <button aria-label="Pipette" data-tip="Farbe von der Tafel aufnehmen">⌖</button>
-    <button class="btn-primary" aria-label="Übernehmen">✓</button></div></div>`);
+    <button class="btn-primary" aria-label="Übernehmen">Übernehmen</button></div></div>`);
   const [hue, opacity, hex] = box.querySelectorAll('input');
   const [before, drop, done] = box.querySelectorAll('button');
   const sv = box.querySelector<HTMLElement>('.sv')!;
@@ -145,7 +147,7 @@ function picker(ctx: Ctx, original: string, pick: (c: Hex) => void, field?: stri
   const narrow = innerWidth < 600;
   const bottom = bounds && (bounds.y + bounds.h/2)*app.cam.z + app.cam.y < innerHeight/2;
   const left = bounds && (bounds.x + bounds.w/2)*app.cam.z + app.cam.x > innerWidth/2;
-  openPopover(ctx.root, box, { x: narrow ? (innerWidth-238)/2 : left ? 12 : innerWidth-250, y: narrow ? (bottom ? innerHeight-352 : 4) : (innerHeight-370)/2 }, {
+  openPopover(ctx.root, box, { x: narrow ? (innerWidth-288)/2 : left ? 12 : innerWidth-300, y: narrow ? (bottom ? innerHeight-352 : 4) : (innerHeight-332)/2 }, {
     onClose: () => {
       stop();
       preview();

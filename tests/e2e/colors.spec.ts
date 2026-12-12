@@ -98,3 +98,22 @@ test('Colors_When_exporting_then_a_translucent_value_round_trips_exactly', async
   expect((await byType(reopened, 'note'))[0].color).toBe('#13579B03');
   await reopened.close();
 });
+
+test('Colors_When_opening_picker_then_crosshair_is_centered_and_full_hex_fits', async ({ page }) => {
+  await open(page);
+  await createNote(page, 400, 300, 'A');
+  const hex = await picker(page);
+  await hex.fill('#99336680');
+  const dialog = page.locator('.color-picker');
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const button = dialog.getByRole('button', { name: 'Pipette' });
+  const offset = await button.evaluate(el => {
+    const icon = el.querySelector('svg')!.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    return Math.hypot(icon.x + icon.width / 2 - b.x - b.width / 2, icon.y + icon.height / 2 - b.y - b.height / 2);
+  });
+  expect(offset).toBeLessThan(1);
+  expect(await hex.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'Ausgangsfarbe' }).click();
+  await expect(hex).toHaveValue('#F6EE8C');
+});
