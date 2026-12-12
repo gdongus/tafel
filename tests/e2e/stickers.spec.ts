@@ -18,3 +18,14 @@ test('Sticker_When_using_a_keyboard_emoji_then_it_can_be_placed_and_changed', as
   await field.press('Enter');
   await expect.poll(async () => (await byType(page, 'stamp'))[0]?.emoji).toBe('🇩🇪');
 });
+
+test('Sticker_When_opening_the_picker_then_more_emojis_are_available_to_click', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-id="more-tools"]').click();
+  await page.locator('.more-fly [data-tool="stamp"]').click();
+  const sticker = page.getByRole('button', { name: '🚀', exact: true });
+  await expect(sticker).toBeVisible();
+  await sticker.click();
+  await page.mouse.click(550, 350);
+  await expect.poll(async () => (await byType(page, 'stamp'))[0]?.emoji).toBe('🚀');
+});

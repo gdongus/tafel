@@ -239,7 +239,7 @@ test('Mobile_When_placing_a_custom_sticker_then_the_emoji_stays_intact', async (
   await open(page);
   await page.locator('.toolbar [data-tool="stamp"]').tap();
   const dialog = page.getByRole('dialog', { name: 'Sticker' });
-  await expect(dialog.locator('.emoji-grid button')).toHaveCount(10);
+  await expect(dialog.getByRole('button', { name: '🚀', exact: true })).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Weitere Emojis' }).fill('👩🏽‍🚀');
   await dialog.getByRole('button', { name: 'Übernehmen' }).tap();
   await page.touchscreen.tap(200, 200);

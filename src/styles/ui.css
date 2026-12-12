@@ -366,7 +366,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
   .bottomleft [data-help] { display: none; }
   .toolbar { top: auto; bottom: 64px; left: 50%; transform: translateX(-50%); flex-direction: row; max-width: calc(100vw - 24px); overflow-x: auto; padding: 4px; gap: 1px; }
   .toolbar .btn-icon { width: min(34px, calc(10vw - 4.2px)); height: 34px; }
-  .toolbar .sep, .toolbar [data-id="hand"], .toolbar [data-id="templates"], .toolbar [data-id="more-tools"] { display: none; }
+  .toolbar .sep, .toolbar [data-id="templates"], .toolbar [data-id="more-tools"] { display: none; }
   .toolbar .is-overflow:not([data-id="templates"]) { display: inline-grid; }
   .zoombar .zoom-label { display: none; }
 }
@@ -422,7 +422,8 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 .width-btn i { display: block; border-radius: 50%; background: currentColor; }
 .width-btn.line i { width: 18px; border-radius: 4px; }
 .emoji-btn.sm { width: 32px; height: 32px; font-size: 18px; }
-.emoji-grid { display: grid; grid-template-columns: repeat(5, 36px); gap: 2px; }
+.stickers { max-width: 380px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, 36px); max-height: 240px; overflow: auto; }
 .menu.compact { min-width: 140px; }
 .menu-item[aria-checked="true"] { font-weight: 650; }
 .menu-item:disabled { color: var(--text-faint); background: transparent; cursor: default; }

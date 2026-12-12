@@ -7,6 +7,8 @@ tafel is an infinite whiteboard for small teams. Draw, take notes, connect shape
 ## Using a board
 
 - Press `N`, click the canvas and start typing. Use the plus handle to add a nearby note. Press `?` for **Keyboard shortcuts**.
+- In the selection tool, click or tap an object to select it. Pan with a trackpad, Space and drag, or a right-button drag. On touchscreens, drag the empty canvas to pan and pinch to zoom.
+- Browse the scrollable emoji grid in the sticker picker. For variants such as skin tones or flags, enter one emoji using your device's emoji keyboard or paste it into the field.
 - The browser saves your board in IndexedDB. To keep a backup or share a copy, save the board as **HTML**. The file includes the app and board content. Opening copies of the same board merges their changes.
 - For live collaboration, share the board link. Browsers connect directly over WebRTC with end-to-end encryption. The access key stays in the link fragment (`#…`). Anyone with the full link has the key.
 - Export to PNG, JPG, PDF (one page per frame), HTML or JSON.
