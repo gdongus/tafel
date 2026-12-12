@@ -8,7 +8,7 @@ import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/t
 import { focusAction } from '../ui/dom';
 
 /** Abstand zum Rand (Bildschirm-px), ab dem ein Linienende genau dort statt an der Seitenmitte andockt. */
-const EDGE_TOL = 12;
+const EDGE_TOL = 16;
 /** Touch: so lange ohne Bewegung drücken, bis aus Verschieben ein Auswahlrahmen wird. */
 const LONG_PRESS_MS = 450;
 /** Touch: Bewegung in px, bis zu der eine Berührung als Antippen gilt. */
@@ -41,6 +41,7 @@ export class Interaction {
   private pendingLine: Extract<Drag, { kind: 'line' }> | null = null;
   private drag: Drag | null = null;
   private hover: Obj | null = null;
+  private edge: ReturnType<typeof edgeAnchor> = null;
   private hoverDot: { id: string; side: number } | null = null;
   private readonly guides = new Guides();
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -855,6 +856,7 @@ export class Interaction {
 
   private setHover(o: Obj | null): void {
     if (this.hover?.id === o?.id) return;
+    this.edge = null;
     this.hover = o;
     this.app.renderer.requestRender();
   }
@@ -960,6 +962,7 @@ export class Interaction {
     const dot = this.dotAt(s);
     const hit = dot && dot.id !== exclude ? this.app.board.get(dot.id) : this.connectTarget(w, exclude);
     this.setHover(hit ?? (prev && prev.id !== exclude && this.nearDots(prev, s) ? prev : null));
+    this.edge = hit ? edgeAnchor(hit, w, EDGE_TOL / this.z) : null;
     const next = this.dotAt(s);
     this.app.renderer.requestRender();
     this.hoverDot = next;
@@ -985,8 +988,8 @@ export class Interaction {
   private connectTarget(w: { x: number; y: number }, exclude?: string): Obj | null {
     const board = this.app.board;
     const all = board.all();
-    // 8 Bildschirm-Pixel Vorlauf, unabhängig vom Zoom. Nur für Verbindungen.
-    const tol = (5 + this.slop()) / this.z;
+    // Einheitlicher Vorlauf, unabhängig vom Zoom. Nur für Verbindungen.
+    const tol = EDGE_TOL / this.z;
     for (let i = all.length - 1; i >= 0; i--) {
       const o = all[i];
       if (o.id === exclude || o.type === 'line' || o.type === 'pen' || o.type === 'comment' || o.type === 'frame') continue;
@@ -1058,13 +1061,10 @@ export class Interaction {
       }
       const dots = this.dots();
       const o = this.hover;
-      const w = app.pointerWorld;
-      if (dots.length && o && w && !this.hoverDot && this.connectTarget(w)?.id === o.id) {
-        const a = edgeAnchor(o, w, EDGE_TOL / this.z);
-        if (a && a.ax !== 0.5 && a.ay !== 0.5) {
-          const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
-          g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
-        }
+      const a = this.edge;
+      if (dots.length && o && a && this.hoverDot?.side !== 4) {
+        const p = toS(o.x + a.ax * o.w, o.y + a.ay * o.h);
+        g.circle(p.x, p.y, 6).fill(accent).stroke({ width: 2, color: surface });
       }
       for (const d of dots) {
         const active = this.hoverDot?.id === d.id && this.hoverDot.side === d.side;

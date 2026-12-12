@@ -136,6 +136,12 @@ test('Lines_When_moving_a_shape_then_connection_points_only_appear_for_a_connect
   await page.keyboard.press('l');
   const [shape] = await byType(page, 'shape');
   const edge = await toScreen(page, shape.x + shape.w / 4, shape.y);
+  for (const offset of [16, 12, 4, 0]) {
+    await page.mouse.move(edge.x, edge.y - offset);
+    expect(await dots()).toBe(6);
+    await page.mouse.move(edge.x + shape.w / 4 - 10, edge.y - offset);
+    expect(await dots()).toBe(6);
+  }
   await page.mouse.move(edge.x, edge.y - 8);
   expect(await dots()).toBe(6);
   await page.mouse.move(edge.x, edge.y);
@@ -160,9 +166,9 @@ test('Lines_When_approaching_notes_from_outside_then_both_edges_bind_before_cros
   await page.keyboard.press('l');
   const start = await toScreen(page, a.x + a.w, a.y + a.h / 4);
   const end = await toScreen(page, b.x, b.y + b.h / 4);
-  await page.mouse.move(start.x + 8, start.y);
+  await page.mouse.move(start.x + 15, start.y);
   await page.mouse.down();
-  await page.mouse.move(end.x - 8, end.y, { steps: 8 });
+  await page.mouse.move(end.x - 15, end.y, { steps: 8 });
   await page.mouse.up();
   expect(await byType(page, 'line')).toMatchObject([{
     from: { id: a.id, ax: 1, ay: 0.25 }, to: { id: b.id, ax: 0, ay: 0.25 },
