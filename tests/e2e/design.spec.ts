@@ -293,3 +293,24 @@ test.describe('Design_When_selecting_on_a_wide_desktop', () => {
     expect(bar.y + bar.height).toBeLessThanOrEqual(900);
   });
 });
+
+test('Tooltip_When_moving_across_a_tool_icon_then_the_hint_stays_visible', async ({ page }) => {
+  await open(page);
+  const tool = page.locator('.toolbar [data-tool="note"]');
+  const tip = page.getByRole('tooltip');
+  await tool.hover({ position: { x: 4, y: 18 } });
+  await expect(tip).toHaveClass(/show/);
+  const changes = await tip.evaluateHandle(el => {
+    const observer = new MutationObserver(records => count += records.length);
+    let count = 0;
+    observer.observe(el, { attributes: true, attributeFilter: ['class'], childList: true });
+    return () => { observer.disconnect(); return count; };
+  });
+  const r = await box(page, '.toolbar [data-tool="note"]');
+  await page.mouse.move(r.x + r.width - 4, r.y + r.height / 2, { steps: 18 });
+  expect(await changes.evaluate(read => read())).toBe(0);
+  await page.locator('.toolbar [data-tool="text"]').hover();
+  await expect(tip).toContainText('Text');
+  await page.mouse.move(20, 200);
+  await expect(tip).not.toHaveClass(/show/);
+});

@@ -62,15 +62,20 @@ export function initTooltips(root: HTMLElement): void {
     clearTimeout(tipTimer);
     tipEl?.classList.remove('show');
   };
+  // Moving between a button and its SVG paths stays within the same tooltip.
+  const changedTip = (e: PointerEvent) => {
+    const el = (e.target as Element).closest<HTMLElement>('[data-tip]');
+    return e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-tip]') === el ? null : el;
+  };
   root.addEventListener('pointerover', e => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    const el = changedTip(e);
     if (!el || e.pointerType === 'touch') return;
     clearTimeout(tipTimer);
     const warm = performance.now() - tipWarm < 600;
     tipTimer = window.setTimeout(() => show(el), warm ? 0 : 450);
   });
   root.addEventListener('pointerout', e => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    const el = changedTip(e);
     if (!el) return;
     if (tipEl?.classList.contains('show')) tipWarm = performance.now();
     hide();
