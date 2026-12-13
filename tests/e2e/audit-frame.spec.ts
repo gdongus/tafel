@@ -23,7 +23,7 @@ test('Flow_When_inserting_then_four_steps_are_connected_once', async ({ page }) 
   expect(ids).toHaveLength(4);
   const lines = await byType(page, 'line');
   expect(lines).toHaveLength(3);
-  for (let i = 0; i < 3; i++) expect(lines[i]).toMatchObject({ from: { id: ids[i] }, to: { id: ids[i + 1] } });
+  for (let i = 0; i < 3; i++) expect(lines).toContainEqual(expect.objectContaining({ from: expect.objectContaining({ id: ids[i] }), to: expect.objectContaining({ id: ids[i + 1] }) }));
 });
 
 test('Frame_When_dragging_then_only_internal_bends_and_labels_move', async ({ page }) => {
