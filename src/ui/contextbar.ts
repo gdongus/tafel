@@ -321,23 +321,15 @@ export class ContextBar {
           }
           openPopover(this.ctx.root, this.panel(row), b, { side: this.side(), align: 'center' });
         }));
-        const dir = html('<span class="dir-seg" role="group" aria-label="Pfeilrichtung"></span>');
-        const presets: Array<[string, string, Cap, Cap]> = [
-          ['Keine Pfeile', 'noArrow', 'none', 'none'],
-          ['Pfeil vorwärts', 'arrowEnd', 'none', 'arrow'],
-          ['Pfeil rückwärts', 'arrowStart', 'arrow', 'none'],
-          ['Pfeile an beiden Enden', 'arrowBoth', 'arrow', 'arrow'],
-        ];
-        for (const [name, ic, scv, ecv] of presets) {
-          dir.append(this.button(ic, name, () => this.patch(objs, () => ({ startCap: scv, endCap: ecv })), {
-            pressed: objs.every(o => (o as Line).startCap === scv && (o as Line).endCap === ecv),
+        // Cycle forward, reverse, both, neither. Apply one direction to the selection.
+        const start = first.startCap === 'arrow', end = first.endCap === 'arrow';
+        const next = start ? (end ? 'keine' : 'beide') : (end ? 'zum Anfang' : 'zum Ende');
+        out.push(this.button('arrowBoth', `Pfeilspitzen wechseln · ${next}`, () => {
+          this.patch(objs, () => ({
+            startCap: start !== end ? 'arrow' : 'none',
+            endCap: end ? 'none' : 'arrow',
           }));
-        }
-        out.push(dir);
-        out.push(this.button('swapEnds', 'Enden tauschen', () => this.patch(objs, o => {
-          const l = o as Line;
-          return { startCap: l.endCap, endCap: l.startCap };
-        })));
+        }));
         out.push(this.button('', 'Anfang und Ende festlegen', b => this.capMenu(b, objs), { label: 'Enden' }));
         out.push(this.strokeButton(objs, first.color as InkColor, first.width as number, [1, 2, 3, 5, 8], 'color', 'width'));
         out.push(this.button('dash', 'Gestrichelt', () => this.patch(objs, o => ({ dashed: !(o as { dashed?: boolean }).dashed || undefined })), { pressed: !!first.dashed }));
@@ -395,6 +387,13 @@ export class ContextBar {
     openPopover(this.ctx.root, this.panel(
       this.label('Anfang'), row('startCap', 'Anfang', true),
       this.label('Ende'), row('endCap', 'Ende', false),
+      this.button('swapEnds', 'Enden tauschen', () => {
+        closePopover();
+        this.patch(objs, o => {
+          const line = this.ctx.app.board.get(o.id);
+          return line?.type === 'line' ? { startCap: line.endCap, endCap: line.startCap } : null;
+        });
+      }, { label: 'Tauschen' }),
     ), anchor, { side: this.side(), align: 'center' });
   }
 

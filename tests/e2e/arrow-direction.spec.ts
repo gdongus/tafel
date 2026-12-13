@@ -74,29 +74,27 @@ async function selectCurve(page: Page, id: string, additive = false): Promise<vo
 }
 
 const ctxButton = (page: Page, label: string) => page.locator(`.ctx button[aria-label="${label}"]`);
+const cycle = (page: Page) => page.locator('.ctx button[aria-label^="Pfeilspitzen"]');
 const popButton = (page: Page, label: string) => page.locator(`.ctx-pop button[aria-label="${label}"]`);
 
 test.describe('ArrowDirection_When_a_line_is_selected', () => {
-  test('then_the_direction_presets_swap_and_detail_picker_are_discoverable', async ({ page }) => {
+  test('then_the_direction_cycle_swap_and_detail_picker_are_discoverable', async ({ page }) => {
     await open(page);
     const { line } = await setupCurve(page, 160, 'none', 'arrow');
     await selectCurve(page, line);
 
-    // Vier Richtungen als sichtbare Gruppe, plus Tauschen und Detail-Zugang.
-    const group = page.locator('.ctx [role="group"][aria-label="Pfeilrichtung"]');
-    await expect(group).toBeVisible();
-    await expect(group.locator('button')).toHaveCount(4);
-    for (const label of ['Keine Pfeile', 'Pfeil vorwärts', 'Pfeil rückwärts', 'Pfeile an beiden Enden', 'Enden tauschen']) {
-      await expect(ctxButton(page, label)).toBeVisible();
+    await expect(cycle(page)).toHaveCount(1);
+    await expect(cycle(page)).toBeVisible();
+    await expect(ctxButton(page, 'Enden tauschen')).toHaveCount(0);
+    for (const old of ['Keine Pfeile', 'Pfeil vorwärts', 'Pfeil rückwärts', 'Pfeile an beiden Enden']) {
+      await expect(ctxButton(page, old)).toHaveCount(0);
     }
     await expect(ctxButton(page, 'Anfang und Ende festlegen')).toBeVisible();
     await expect(ctxButton(page, 'Anfang und Ende festlegen')).toContainText('Enden');
     // Die alten, kryptischen Zyklus-Knöpfe gibt es nicht mehr.
     await expect(page.locator('.ctx button[aria-label="Anfang"]')).toHaveCount(0);
     await expect(page.locator('.ctx button[aria-label="Ende"]')).toHaveCount(0);
-    // Die aktuelle Richtung (vorwärts) ist markiert.
-    await expect(ctxButton(page, 'Pfeil vorwärts')).toHaveAttribute('aria-pressed', 'true');
-    await expect(ctxButton(page, 'Pfeile an beiden Enden')).toHaveAttribute('aria-pressed', 'false');
+    await expect(cycle(page)).toHaveAccessibleName('Pfeilspitzen wechseln · zum Anfang');
   });
 
   test('then_bidirectional_sets_both_arrowheads_without_changing_curve_geometry_or_pins', async ({ page }) => {
@@ -105,9 +103,10 @@ test.describe('ArrowDirection_When_a_line_is_selected', () => {
     const before = await snapshot(page, line);
     await selectCurve(page, line);
 
-    await ctxButton(page, 'Pfeile an beiden Enden').click();
+    await cycle(page).click();
+    await cycle(page).click();
     await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'arrow' });
-    await expect(ctxButton(page, 'Pfeile an beiden Enden')).toHaveAttribute('aria-pressed', 'true');
+    await expect(cycle(page)).toHaveAccessibleName('Pfeilspitzen wechseln · keine');
 
     const after = await snapshot(page, line);
     expectGeometryUnchanged(before, after);
@@ -115,21 +114,16 @@ test.describe('ArrowDirection_When_a_line_is_selected', () => {
     expect(after.to.id).toBe(b);
   });
 
-  test('then_each_preset_sets_its_start_and_end_caps', async ({ page }) => {
+  test('then_a_single_button_cycles_forward_reverse_both_none_forward', async ({ page }) => {
     await open(page);
     const { line } = await setupCurve(page, 160, 'none', 'arrow');
     const before = await snapshot(page, line);
     await selectCurve(page, line);
 
-    await ctxButton(page, 'Pfeil rückwärts').click();
-    await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'none' });
-
-    await ctxButton(page, 'Keine Pfeile').click();
-    await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'none', endCap: 'none' });
-    await expect(ctxButton(page, 'Keine Pfeile')).toHaveAttribute('aria-pressed', 'true');
-
-    await ctxButton(page, 'Pfeil vorwärts').click();
-    await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'none', endCap: 'arrow' });
+    for (const [startCap, endCap] of [['arrow', 'none'], ['arrow', 'arrow'], ['none', 'none'], ['none', 'arrow']]) {
+      await cycle(page).click();
+      await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap, endCap });
+    }
     expectGeometryUnchanged(before, await snapshot(page, line));
   });
 
@@ -139,11 +133,13 @@ test.describe('ArrowDirection_When_a_line_is_selected', () => {
     const before = await snapshot(page, line);
     await selectCurve(page, line);
 
-    await ctxButton(page, 'Enden tauschen').click();
+    await ctxButton(page, 'Anfang und Ende festlegen').click();
+    await popButton(page, 'Enden tauschen').click();
     await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'dot' });
     expectGeometryUnchanged(before, await snapshot(page, line));
 
-    await ctxButton(page, 'Enden tauschen').click();
+    await ctxButton(page, 'Anfang und Ende festlegen').click();
+    await popButton(page, 'Enden tauschen').click();
     await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'dot', endCap: 'arrow' });
     const after = await snapshot(page, line);
     expectGeometryUnchanged(before, after);
@@ -178,13 +174,13 @@ test.describe('ArrowDirection_When_a_line_is_selected', () => {
     await expect(popButton(page, 'Anfang: Punkt')).toBeHidden();
   });
 
-  test('then_undo_restores_the_caps_after_a_preset_click', async ({ page }) => {
+  test('then_undo_restores_the_caps_after_a_cycle_click', async ({ page }) => {
     await open(page);
     const { line } = await setupCurve(page, 160, 'none', 'arrow');
     await selectCurve(page, line);
 
-    await ctxButton(page, 'Pfeile an beiden Enden').click();
-    await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'arrow' });
+    await cycle(page).click();
+    await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'none' });
 
     await page.keyboard.press(`${mod}+z`);
     await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'none', endCap: 'arrow' });
@@ -192,7 +188,7 @@ test.describe('ArrowDirection_When_a_line_is_selected', () => {
 });
 
 test.describe('ArrowDirection_When_multiple_lines_are_selected', () => {
-  test('then_presets_and_swap_apply_per_line_and_keep_each_geometry', async ({ page }) => {
+  test('then_cycle_and_swap_apply_per_line_and_keep_each_geometry', async ({ page }) => {
     await open(page);
     const one = await setupCurve(page, 160, 'none', 'arrow');
     const two = await setupCurve(page, 480, 'dot', 'none');
@@ -205,11 +201,12 @@ test.describe('ArrowDirection_When_multiple_lines_are_selected', () => {
       () => (window as unknown as { tafel: { app: { state: { selection: Set<string> } } } }).tafel.app.state.selection.size)).toBe(2);
 
     // Tauschen wirkt je Linie: keine Linie übernimmt die Enden der anderen.
-    await ctxButton(page, 'Enden tauschen').click();
+    await ctxButton(page, 'Anfang und Ende festlegen').click();
+    await popButton(page, 'Enden tauschen').click();
     await expect.poll(async () => capsOf(await getLine(page, one.line))).toEqual({ startCap: 'arrow', endCap: 'none' });
     await expect.poll(async () => capsOf(await getLine(page, two.line))).toEqual({ startCap: 'none', endCap: 'dot' });
 
-    await ctxButton(page, 'Pfeile an beiden Enden').click();
+    await cycle(page).click();
     await expect.poll(async () => capsOf(await getLine(page, one.line))).toEqual({ startCap: 'arrow', endCap: 'arrow' });
     await expect.poll(async () => capsOf(await getLine(page, two.line))).toEqual({ startCap: 'arrow', endCap: 'arrow' });
 
@@ -232,14 +229,14 @@ test.describe('ArrowDirection_When_the_viewport_is_narrow', () => {
       lid => (window as unknown as { tafel: { app: { state: { selection: Set<string> } } } }).tafel.app.state.selection.has(lid),
       line)).toBe(true);
 
-    const both = ctxButton(page, 'Pfeile an beiden Enden');
-    await expect(both).toBeVisible();
-    await expect(ctxButton(page, 'Enden tauschen')).toBeVisible();
+    const toggle = cycle(page);
+    await expect(toggle).toBeVisible();
+    await expect(ctxButton(page, 'Enden tauschen')).toHaveCount(0);
 
-    await ctxButton(page, 'Enden tauschen').tap();
+    await toggle.tap();
     await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'none' });
 
-    await both.tap();
+    await toggle.tap();
     await expect.poll(async () => capsOf(await getLine(page, line))).toEqual({ startCap: 'arrow', endCap: 'arrow' });
 
     const after = await snapshot(page, line);
