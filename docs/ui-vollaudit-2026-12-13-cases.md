@@ -7,12 +7,12 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 
 | Gruppe | Vorhandene Browserfälle | Zusatzfälle | Bestanden | Nicht bestanden / blockiert / offen |
 | --- | ---: | ---: | ---: | ---: |
-| A · Arbeitsfläche und Navigation | 45 | 6 | 44 | 7 |
-| B · Elemente und deren Bearbeitung | 60 | 14 | 68 | 6 |
-| C · Auswahl, Gruppen und Bearbeiten | 22 | 5 | 13 | 14 |
-| D · Dateien, Speicher und Datenschutz | 44 | 2 | 40 | 6 |
-| E · Zusammenarbeit | 7 | 1 | 4 | 4 |
-| F · Mobile, Tastatur und Bedienbarkeit | 49 | 2 | 11 | 40 |
+| A · Arbeitsfläche und Navigation | 45 | 6 | 46 | 5 |
+| B · Elemente und deren Bearbeitung | 60 | 14 | 74 | 0 |
+| C · Auswahl, Gruppen und Bearbeiten | 22 | 6 | 20 | 8 |
+| D · Dateien, Speicher und Datenschutz | 44 | 2 | 46 | 0 |
+| E · Zusammenarbeit | 7 | 1 | 7 | 1 |
+| F · Mobile, Tastatur und Bedienbarkeit | 49 | 4 | 33 | 20 |
 
 ## A · Arbeitsfläche und Navigation
 
@@ -61,8 +61,8 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [paper.spec.ts:47](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/paper.spec.ts#L47) / chromium | the frame outline and note shadow are visible | Bestanden |  |
 | [schemes.spec.ts:4](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L4) / chromium | Schemes When switching then twenty paper colors follow the saved choice | Timeout | Test timeout of 45000ms exceeded. |
 | [schemes.spec.ts:25](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L25) / chromium | Schemes When editing a deep shade then the editor uses light text | Bestanden |  |
-| [schemes.spec.ts:44](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L44) / chromium | Schemes When browsing then each name has four preview colors before selection | Nicht ausgeführt |  |
-| [schemes.spec.ts:61](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L61) / chromium | Schemes When custom select is unavailable then the menu still previews every scheme | Nicht ausgeführt |  |
+| [schemes.spec.ts:44](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L44) / chromium | Schemes When browsing then each name has four preview colors before selection | Bestanden |  |
+| [schemes.spec.ts:61](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L61) / chromium | Schemes When custom select is unavailable then the menu still previews every scheme | Bestanden |  |
 | A1 / Zusatz | Space-Pan und Zoom am Mauszeiger | Bestanden |  |
 | A2-Brainstorming / Zusatz | Vorlage einfügen: Brainstorming | Bestanden | Wiederholung bestanden; Erstlauf: Blockiert |
 | A2-Flussdiagramm / Zusatz | Vorlage einfügen: Flussdiagramm | Fehlgeschlagene Assertion | Produktfehler: reproduzierbarer Hänger, bestätigt mit begrenzter Allokationsprobe. |
@@ -128,8 +128,8 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [contextbar.spec.ts:10](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/contextbar.spec.ts#L10) / chromium | plus handles stay quiet until the pointer is near | Bestanden |  |
 | [contextbar.spec.ts:28](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/contextbar.spec.ts#L28) / chromium | keyboard use shows the plus handles | Bestanden |  |
 | [contextbar.spec.ts:40](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/contextbar.spec.ts#L40) / chromium | the context bar avoids the selection at the top edge | Bestanden |  |
-| [stickers.spec.ts:4](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/stickers.spec.ts#L4) / chromium | Sticker When using a keyboard emoji then it can be placed and changed | Nicht ausgeführt |  |
-| [stickers.spec.ts:22](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/stickers.spec.ts#L22) / chromium | Sticker When opening the picker then more emojis are available to click | Nicht ausgeführt |  |
+| [stickers.spec.ts:4](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/stickers.spec.ts#L4) / chromium | Sticker When using a keyboard emoji then it can be placed and changed | Bestanden |  |
+| [stickers.spec.ts:22](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/stickers.spec.ts#L22) / chromium | Sticker When opening the picker then more emojis are available to click | Bestanden |  |
 | B4c / Zusatz | Bild per System-Clipboard und Strg+V | Bestanden | Wiederholung bestanden; Erstlauf: Blockiert |
 | B4a / Zusatz | Bild über Dateiauswahl laden, verschieben, duplizieren, löschen | Bestanden |  |
 | B4b / Zusatz | Bild-Drop-Daten an Board und Position auslösen | Bestanden | Wiederholung bestanden; Erstlauf: Blockiert |
@@ -144,10 +144,10 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | B3 / Zusatz | Kommentar anlegen, mehrzeilig antworten, erledigen, löschen und rückgängig | Bestanden |  |
 | B5 / Zusatz | Sticker setzen, bewegen und löschen | Bestanden |  |
 | B2 / Zusatz | Stift, Textmarker, Radierer und Undo | Bestanden |  |
-| [typography.spec.ts:25](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L25) / chromium | Tafel Roboto 350 is loaded and font note prefers it | Nicht ausgeführt |  |
-| [typography.spec.ts:33](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L33) / chromium | a note uses 350 and minus 0 4 in editor canvas layout and zoom | Nicht ausgeführt |  |
-| [typography.spec.ts:67](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L67) / chromium | a shape uses 350 and minus 0 4 in editor and canvas | Nicht ausgeführt |  |
-| [typography.spec.ts:81](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L81) / chromium | plain text after a note keeps its typography without leak | Nicht ausgeführt |  |
+| [typography.spec.ts:25](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L25) / chromium | Tafel Roboto 350 is loaded and font note prefers it | Bestanden |  |
+| [typography.spec.ts:33](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L33) / chromium | a note uses 350 and minus 0 4 in editor canvas layout and zoom | Bestanden |  |
+| [typography.spec.ts:67](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L67) / chromium | a shape uses 350 and minus 0 4 in editor and canvas | Bestanden |  |
+| [typography.spec.ts:81](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/typography.spec.ts#L81) / chromium | plain text after a note keeps its typography without leak | Bestanden |  |
 
 ## C · Auswahl, Gruppen und Bearbeiten
 
@@ -168,18 +168,19 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [repeat.spec.ts:63](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L63) / chromium | Tools When locking stickers then two copies can be placed | Bestanden |  |
 | [repeat.spec.ts:73](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L73) / chromium | Tools When locking note then typing and escape work across two items | Bestanden |  |
 | [repeat.spec.ts:73](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L73) / chromium | Tools When locking text then typing and escape work across two items | Bestanden |  |
-| [repeat.spec.ts:86](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L86) / chromium | Lines When dragging between dots then releasing outside the target keeps the anchor | Nicht ausgeführt |  |
-| [repeat.spec.ts:105](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L105) / chromium | Lines When moving a shape then connection points only appear for a connector | Nicht ausgeführt |  |
-| [repeat.spec.ts:160](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L160) / chromium | Lines When approaching notes from outside then both edges bind before crossing | Nicht ausgeführt |  |
-| [repeat.spec.ts:178](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L178) / chromium | Lines When approaching retro notes then dynamic dot tracks the edge before contact | Nicht ausgeführt |  |
-| [repeat.spec.ts:211](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L211) / chromium | Lines When clicking inside a retro edge then the start ring stays outside | Nicht ausgeführt |  |
-| C3 / Zusatz | Frame samt zwei Notizen, manuellem Pfeil und Label gemeinsam verschieben | Blockiert | TimeoutError: page.goto: Timeout 45000ms exceeded. |
+| [repeat.spec.ts:86](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L86) / chromium | Lines When dragging between dots then releasing outside the target keeps the anchor | Bestanden |  |
+| [repeat.spec.ts:105](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L105) / chromium | Lines When moving a shape then connection points only appear for a connector | Bestanden |  |
+| [repeat.spec.ts:160](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L160) / chromium | Lines When approaching notes from outside then both edges bind before crossing | Bestanden |  |
+| [repeat.spec.ts:178](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L178) / chromium | Lines When approaching retro notes then dynamic dot tracks the edge before contact | Timeout | Test timeout of 45000ms exceeded. |
+| [repeat.spec.ts:211](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/repeat.spec.ts#L211) / chromium | Lines When clicking inside a retro edge then the start ring stays outside | Bestanden |  |
+| C3 / Zusatz | Frame samt zwei Notizen, manuellem Pfeil und Label gemeinsam verschieben | Fehlgeschlagene Assertion | Bestätigt: manuelle Knicke und Label bleiben an der alten Position. |
 | C1 / Zusatz | Gemischte Gruppe verschieben, sperren, entsperren und entgruppieren | Bestanden |  |
-| C2 / Zusatz | Manuell umgeformten Pfeil an beiden Enden nacheinander ziehen; Label und Reload | Blockiert | TimeoutError: page.reload: Timeout 12000ms exceeded. |
-| C4 / Zusatz | Pfeil an Textbox: Umbruch durch Eingabe und anschließenden Breiten-Resize | Fehlgeschlagene Assertion |  |
+| C6 / Zusatz | Kurve von Notiz-Ecke zum sichtbaren Ellipsenrand | Fehlgeschlagene Assertion | Bestätigt: Kurve schneidet die Ellipse trotz korrekter gespeicherter Bindung. |
+| C2 / Zusatz | Manuell umgeformten Pfeil an beiden Enden nacheinander ziehen; Label und Reload | Bestanden | Wiederholung bestanden; Erstlauf: Blockiert |
+| C4 / Zusatz | Pfeil an Textbox: Umbruch durch Eingabe und anschließenden Breiten-Resize | Fehlgeschlagene Assertion | Bestätigt: Modellhöhe bleibt 174 px, Text wächst auf 464 px. |
 | C5 / Zusatz | Sichtbare Snapping-Guides und Modellposition direkt prüfen | Bestanden |  |
-| [undo.spec.ts:5](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/undo.spec.ts#L5) / chromium | later changes still become separate undo steps | Nicht ausgeführt |  |
-| [undo.spec.ts:25](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/undo.spec.ts#L25) / chromium | each send is a separate undo step | Nicht ausgeführt |  |
+| [undo.spec.ts:5](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/undo.spec.ts#L5) / chromium | later changes still become separate undo steps | Bestanden |  |
+| [undo.spec.ts:25](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/undo.spec.ts#L25) / chromium | each send is a separate undo step | Bestanden |  |
 
 ## D · Dateien, Speicher und Datenschutz
 
@@ -223,12 +224,12 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [privacy.spec.ts:161](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L161) / chromium | tabs still sync via broadcastchannel with live off | Bestanden |  |
 | [privacy.spec.ts:195](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L195) / chromium | a nonempty sig value is ignored | Bestanden |  |
 | [privacy.spec.ts:207](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L207) / chromium | a nonempty sig does not skip the shared board question | Bestanden |  |
-| [privacy.spec.ts:225](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L225) / chromium | no csp violation or console error happens | Nicht ausgeführt |  |
-| [privacy.spec.ts:281](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L281) / chromium | the image is not loaded from the network | Nicht ausgeführt |  |
-| [storage.spec.ts:26](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L26) / chromium | the chip shows not saved and the toast action starts a download | Nicht ausgeführt |  |
-| [storage.spec.ts:41](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L41) / chromium | clicking the chip starts a download | Nicht ausgeführt |  |
-| [storage.spec.ts:51](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L51) / chromium | the board is gone and other boards stay | Nicht ausgeführt |  |
-| [storage.spec.ts:89](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L89) / chromium | cancelling keeps the board | Nicht ausgeführt |  |
+| [privacy.spec.ts:225](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L225) / chromium | no csp violation or console error happens | Bestanden |  |
+| [privacy.spec.ts:281](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/privacy.spec.ts#L281) / chromium | the image is not loaded from the network | Bestanden |  |
+| [storage.spec.ts:26](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L26) / chromium | the chip shows not saved and the toast action starts a download | Bestanden |  |
+| [storage.spec.ts:41](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L41) / chromium | clicking the chip starts a download | Bestanden |  |
+| [storage.spec.ts:51](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L51) / chromium | the board is gone and other boards stay | Bestanden |  |
+| [storage.spec.ts:89](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/storage.spec.ts#L89) / chromium | cancelling keeps the board | Bestanden |  |
 | D2 / Zusatz | HTML-Datei exportieren und isoliert im Browser öffnen | Bestanden |  |
 | D1 / Zusatz | JPG-Export liefert eine dekodierbare Datei | Bestanden | Wiederholung bestanden; Erstlauf: Blockiert |
 
@@ -240,9 +241,9 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [collab.spec.ts:22](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/collab.spec.ts#L22) / chromium | undo only reverts own changes | Bestanden |  |
 | [collab.spec.ts:39](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/collab.spec.ts#L39) / chromium | concurrent text edits in the same note merge and keep the caret | Bestanden |  |
 | [live.spec.ts:31](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/live.spec.ts#L31) / chromium | both see each others notes | Fehlgeschlagene Assertion | Error: expect(received).toContain(expected) // indexOf |
-| [signaling.spec.ts:7](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/signaling.spec.ts#L7) / chromium | the chip and the share panel show the error after ten seconds | Nicht ausgeführt |  |
-| [signaling.spec.ts:23](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/signaling.spec.ts#L23) / chromium | the own cloudflare service is the default | Nicht ausgeführt |  |
-| [signaling.spec.ts:36](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/signaling.spec.ts#L36) / chromium | the panel stays inside the window and its last button is reachable | Nicht ausgeführt |  |
+| [signaling.spec.ts:7](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/signaling.spec.ts#L7) / chromium | the chip and the share panel show the error after ten seconds | Bestanden |  |
+| [signaling.spec.ts:23](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/signaling.spec.ts#L23) / chromium | the own cloudflare service is the default | Bestanden |  |
+| [signaling.spec.ts:36](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/signaling.spec.ts#L36) / chromium | the panel stays inside the window and its last button is reachable | Bestanden |  |
 | E1 / Zusatz | Timer über zwei Tabs: Start, Pause, +1 min, Weiter, Beenden | Bestanden |  |
 
 ## F · Mobile, Tastatur und Bedienbarkeit
@@ -259,28 +260,28 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [accessibility.spec.ts:133](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/accessibility.spec.ts#L133) / chromium | the live region announces the selection | Bestanden |  |
 | [accessibility.spec.ts:148](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/accessibility.spec.ts#L148) / chromium | the command notiz einfuegen creates a note in the centre and starts editing | Bestanden |  |
 | [accessibility.spec.ts:167](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/accessibility.spec.ts#L167) / chromium | alt arrow right grows the selection width by one | Bestanden |  |
-| [mobile.spec.ts:48](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L48) / android | one finger on the empty canvas moves the view | Nicht ausgeführt |  |
-| [mobile.spec.ts:48](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L48) / iphone | one finger on the empty canvas moves the view | Nicht ausgeführt |  |
-| [mobile.spec.ts:60](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L60) / android | tapping selects and tapping the empty canvas deselects | Nicht ausgeführt |  |
-| [mobile.spec.ts:60](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L60) / iphone | tapping selects and tapping the empty canvas deselects | Nicht ausgeführt |  |
-| [mobile.spec.ts:72](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L72) / android | long press and drag selects with a frame | Nicht ausgeführt |  |
-| [mobile.spec.ts:72](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L72) / iphone | long press and drag selects with a frame | Nicht ausgeführt |  |
-| [mobile.spec.ts:85](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L85) / android | a two finger gesture zooms without selecting | Nicht ausgeführt |  |
-| [mobile.spec.ts:85](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L85) / iphone | a two finger gesture zooms without selecting | Nicht ausgeführt |  |
-| [mobile.spec.ts:97](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L97) / android | dragging a note moves it and the context bar waits until release | Nicht ausgeführt |  |
-| [mobile.spec.ts:97](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L97) / iphone | dragging a note moves it and the context bar waits until release | Nicht ausgeführt |  |
-| [mobile.spec.ts:121](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L121) / android | all tools fit on screen and undo is reachable | Nicht ausgeführt |  |
-| [mobile.spec.ts:121](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L121) / iphone | all tools fit on screen and undo is reachable | Nicht ausgeführt |  |
-| [mobile.spec.ts:143](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L143) / android | the top bars do not overlap | Nicht ausgeführt |  |
-| [mobile.spec.ts:143](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L143) / iphone | the top bars do not overlap | Nicht ausgeführt |  |
-| [mobile.spec.ts:154](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L154) / android | a long press on a note opens its menu | Nicht ausgeführt |  |
-| [mobile.spec.ts:154](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L154) / iphone | a long press on a note opens its menu | Nicht ausgeführt |  |
-| [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / android | a double tap on the empty canvas creates a note | Nicht ausgeführt |  |
-| [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / iphone | a double tap on the empty canvas creates a note | Nicht ausgeführt |  |
-| [mobile.spec.ts:181](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L181) / android | the heading does not cover the frame titles | Nicht ausgeführt |  |
-| [mobile.spec.ts:181](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L181) / iphone | the heading does not cover the frame titles | Nicht ausgeführt |  |
+| [mobile.spec.ts:48](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L48) / android | one finger on the empty canvas moves the view | Bestanden |  |
+| [mobile.spec.ts:48](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L48) / iphone | one finger on the empty canvas moves the view | Bestanden |  |
+| [mobile.spec.ts:60](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L60) / android | tapping selects and tapping the empty canvas deselects | Bestanden |  |
+| [mobile.spec.ts:60](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L60) / iphone | tapping selects and tapping the empty canvas deselects | Bestanden |  |
+| [mobile.spec.ts:72](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L72) / android | long press and drag selects with a frame | Bestanden |  |
+| [mobile.spec.ts:72](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L72) / iphone | long press and drag selects with a frame | Bestanden |  |
+| [mobile.spec.ts:85](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L85) / android | a two finger gesture zooms without selecting | Bestanden |  |
+| [mobile.spec.ts:85](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L85) / iphone | a two finger gesture zooms without selecting | Bestanden |  |
+| [mobile.spec.ts:97](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L97) / android | dragging a note moves it and the context bar waits until release | Bestanden |  |
+| [mobile.spec.ts:97](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L97) / iphone | dragging a note moves it and the context bar waits until release | Bestanden |  |
+| [mobile.spec.ts:121](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L121) / android | all tools fit on screen and undo is reachable | Bestanden |  |
+| [mobile.spec.ts:121](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L121) / iphone | all tools fit on screen and undo is reachable | Bestanden |  |
+| [mobile.spec.ts:143](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L143) / android | the top bars do not overlap | Bestanden |  |
+| [mobile.spec.ts:143](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L143) / iphone | the top bars do not overlap | Bestanden |  |
+| [mobile.spec.ts:154](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L154) / android | a long press on a note opens its menu | Bestanden |  |
+| [mobile.spec.ts:154](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L154) / iphone | a long press on a note opens its menu | Bestanden |  |
+| [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / android | a double tap on the empty canvas creates a note | Fehlgeschlagene Assertion | Error: expect(received).toBe(expected) // Object.is equality |
+| [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / iphone | a double tap on the empty canvas creates a note | Fehlgeschlagene Assertion | Error: expect(received).toBe(expected) // Object.is equality |
+| [mobile.spec.ts:181](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L181) / android | the heading does not cover the frame titles | Bestanden |  |
+| [mobile.spec.ts:181](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L181) / iphone | the heading does not cover the frame titles | Bestanden |  |
 | [mobile.spec.ts:201](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L201) / android | FocusMode When using touch then the exit and menu stay reachable | Nicht ausgeführt |  |
-| [mobile.spec.ts:201](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L201) / iphone | FocusMode When using touch then the exit and menu stay reachable | Nicht ausgeführt |  |
+| [mobile.spec.ts:201](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L201) / iphone | FocusMode When using touch then the exit and menu stay reachable | Bestanden |  |
 | [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 320px | Nicht ausgeführt |  |
 | [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 360px | Nicht ausgeführt |  |
 | [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 412px | Nicht ausgeführt |  |
@@ -297,6 +298,8 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [mobile.spec.ts:276](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L276) / iphone | dragging the middle keeps both notes attached and double tap edits the label | Nicht ausgeführt |  |
 | [mobile.spec.ts:304](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L304) / android | Mobile When reopening a bent arrow then it avoids both offset notes | Nicht ausgeführt |  |
 | [mobile.spec.ts:304](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L304) / iphone | Mobile When reopening a bent arrow then it avoids both offset notes | Nicht ausgeführt |  |
+| F3-android / Zusatz | Doppeltipp auf leerer Boardfläche: android | Bestanden |  |
+| F2 / Zusatz | Fokusmodus: Menü am Rand wieder öffnen, Dialog und dann Modus schließen | Bestanden |  |
 | F1-android / Zusatz | Zwei-Finger-Zoom per Chromium-Touch: android | Bestanden |  |
-| F1-iphone / Zusatz | Zwei-Finger-Zoom per Chromium-Touch: iphone | Fehlgeschlagene Assertion |  |
+| F1-iphone / Zusatz | Zwei-Finger-Zoom per Chromium-Touch: iphone | Bestanden | Wiederholung bestanden; Erstlauf: Fehlgeschlagene Assertion |
 | [webkit.spec.ts:14](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/webkit.spec.ts#L14) / webkit | start note html export and licenses work without console errors | Timeout | Test timeout of 40000ms exceeded. |

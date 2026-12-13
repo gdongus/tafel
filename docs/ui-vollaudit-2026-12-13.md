@@ -30,8 +30,18 @@ Getestet auf dem Anwendungsstand [adacfe8](https://github.com/gdongus/tafel/comm
 
 Einen Pfeil unten an ein Textfeld hängen, dann Text hinzufügen: Die Box wächst von 29 auf 174 px und der Pfeil folgt korrekt nach unten. Anschließend das Textfeld mit dem Seitengriff von 260 auf 110 px Breite ziehen: Der Text braucht jetzt 464 px, die Box bleibt 174 px hoch. Der Pfeil bleibt an der alten Unterkante und startet mitten im sichtbaren Text. Das ist eine weitere Auswirkung von [F05 im Text-Audit](ui-audit-2026-12-13.md#f05--schmaler-gezogenes-textfeld-hat-eine-zu-kurze-auswahlfläche--hoch), kein unabhängiger zweiter Resize-Fehler.
 
+## C · Zwei neue, direkt reproduzierte Pfeilfehler
+
+### C3 · Frame verschiebt die Notizen, aber nicht Knick und Label
+Zwei Notizen in einem Frame verbinden, die Linie zu einem U ziehen und den unteren Abschnitt beschriften. Dann den **Frame am Titel** verschieben. Im Browser wanderte der Frame um `+110, +126`; die Anker folgten den verschobenen Objekten, die manuellen Knicke `[450,435,690,435]` und das Label `[570,435]` blieben an ihren alten Weltpositionen. Die Verbindung verzog sich. Für das Verschieben eines einzelnen Endobjekts sind ortsfeste Knicke zulässig; beim gemeinsamen Frame-Transport ist das Verhalten inkonsistent. [Frame-Inhaltsauswahl und Linien-Ausschluss](https://github.com/gdongus/tafel/blob/adacfe8/src/board/interaction.ts#L353-L365).
+
+Kontrollprobe: Manuell geformte Linie mit Label, dann beide Endobjekte **einzeln** ziehen und neu laden. Bindungen, Knicke und Labelposition wurden im Browser wiederhergestellt. Der Fehler ist damit vom grundlegenden Speichern oder Mitführen der Bindungen zu unterscheiden.
+
+### C6 · Kurve schneidet eine Ellipse beim Andocken schräg oben
+Auf 100 % eine Notiz und eine gleich große Ellipse (beide 140 × 120) in gleicher Höhe mit 150 Welteinheiten Abstand platzieren. `Kurve` wählen. Vom oberen rechten Eck der Notiz (im Prüfraster `440,310`) auf die sichtbare obere rechte Ellipsenkante (etwa `709.5,327.6`) klicken. Beide Objekt-IDs werden korrekt gespeichert. Trotzdem läuft die Kurve vor der Spitze **durch das Ellipseninnere**. Bei echter Zeigereingabe und Kubikabtastung lag ein Pfadpunkt bei `664.44,315.60`, innerhalb der Ellipse (normierter Radius ca. 0,909 statt ≥1). Das ist kein bloß synthetischer Bounding-Box-Anker. [Kurven-Schnellpfad](https://github.com/gdongus/tafel/blob/adacfe8/src/model/geom.ts#L405-L421).
+
 ## B–F und übrige echte Browserabläufe · in Arbeit
 
-Die [Fallliste](ui-vollaudit-2026-12-13-cases.md) ist eine Momentaufnahme. Bestanden sind in isolierten Zusatzproben unter anderem alle acht Formtypen, Bild über Dateiauswahl und anschließendes Bewegen/Duplizieren/Löschen, Sticker, Stift/Radierer, Kommentar-Thread und gemischte Gruppe samt Sperre. JPG-Export und Offline-Öffnen der exportierten HTML-Datei sind bestätigt, ebenso der geteilte Timer in zwei Tabs. Browser-Regressionslauf und gezielte Wiederholungen laufen weiter. Ein Timeout wird nicht automatisch als Produktfehler gezählt.
+Die [Fallliste](ui-vollaudit-2026-12-13-cases.md) ist eine Momentaufnahme. Bestanden sind in isolierten Zusatzproben unter anderem alle acht Formtypen, Bild über Dateiauswahl und anschließendes Bewegen/Duplizieren/Löschen, Sticker, Stift/Radierer, Kommentar-Thread und gemischte Gruppe samt Sperre. JPG-Export und Offline-Öffnen der exportierten HTML-Datei sind bestätigt, ebenso der geteilte Timer in zwei Tabs. Zwei-Finger-Zoom gelang in beiden Chromium-Touchprofilen auf freier Boardfläche. Im Fokusmodus gelang der Escape-Ablauf, nachdem das Menü am Fensterrand wieder eingeblendet wurde. Browser-Regressionslauf und gezielte Wiederholungen laufen weiter. Ein Timeout wird nicht automatisch als Produktfehler gezählt.
 
 **Keine Anwendungsdatei geändert.**
