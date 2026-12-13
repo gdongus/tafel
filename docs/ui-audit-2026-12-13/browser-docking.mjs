@@ -3,7 +3,11 @@ import fs from 'node:fs';
 const ports=JSON.parse(fs.readFileSync('/tmp/tafel-audit-port-fixtures.json','utf8'));
 const palette=Object.keys(ports);
 const accept=new Set(palette.slice(0,13));
-const csv='/tmp/tafel-audit-M1.ndjson';fs.writeFileSync(csv,'');
+const csv='/tmp/tafel-audit-M1.ndjson';
+const prior=process.env.AUDIT_RESUME&&fs.existsSync(csv)?fs.readFileSync(csv,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse):[];
+const done=new Set(prior.filter(r=>r.a&&r.b).map(r=>r.a+'|'+r.b));
+fs.writeFileSync(csv,prior.filter(r=>!r.done).map(r=>JSON.stringify(r)+'\n').join(''));
+
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--num-raster-threads=2']});
 const page=await browser.newPage({viewport:{width:1280,height:850}});
 const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -12,10 +16,18 @@ await page.evaluate(()=>{
  const{board,app}=tafel;
  board.listeners.clear();app.state.listeners.delete('selection');app.state.listeners.delete('drag');
  app.renderer.requestRender=()=>{};app.setCam({x:0,y:0,z:1});
+ app.onPointer=undefined;
+ // Retain the native interaction reset but skip toolbar rendering in the synthetic sweep.
+ const tools=app.state.listeners.get('tool');
+ if(tools){const keep=[...tools].filter(fn=>fn.toString().includes('pendingLine'));if(keep.length){tools.clear();keep.forEach(fn=>tools.add(fn));}}
+ board.undo.destroy();
+
 });
 for(const a of palette){
- for(const b of palette){
-  const summary=await page.evaluate(({a,b,ap,bp,okA,okB})=>{
+ const rest=palette.filter(b=>!done.has(a+'|'+b));
+ for(let k=0;k<rest.length;k+=6){
+  const batch=rest.slice(k,k+6).map(b=>({a,b,ap:ports[a],bp:ports[b],okA:accept.has(a),okB:accept.has(b)}));
+  const summary=await page.evaluate(cases=>cases.map(({a,b,ap,bp,okA,okB})=>{
    const {board,app}=tafel;
    const shape=new Set(['rect','round','ellipse','triangle','diamond','hexagon','star','arrow']);
    const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAYoz1soAAAAASUVORK5CYII=';
@@ -35,7 +47,7 @@ for(const a of palette){
    host.setPointerCapture=()=>{};host.releasePointerCapture=()=>{};
    const canvas=document.querySelector('.board-canvas'),r=canvas.getBoundingClientRect();
    const event=(type,p)=>canvas.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:0,buttons:type==='pointerdown'?1:0,clientX:r.x+p[0],clientY:r.y+p[1]}));
-   board.remove(board.all().map(o=>o.id));board.undo.clear();
+   board.remove(board.all().map(o=>o.id));
    const A=[295,275],B=[700,493],ai=board.create(fixture(a,...A)),bi=board.create(fixture(b,...B));
    const along=(g,p)=>[g[0]+p[0],g[1]+p[1]];
    const raw=[[.5,0],[1,.5],[.5,1],[0,.5],[.5,.5]];
@@ -57,8 +69,8 @@ for(const a of palette){
     if(l)board.remove([l.id]);
    }
    return {a,b,n,passed,missing,unexpectedStart,unexpectedTarget,styleMismatch,bad};
-  },{a,b,ap:ports[a],bp:ports[b],okA:accept.has(a),okB:accept.has(b)});
-  fs.appendFileSync(csv,JSON.stringify(summary)+'\n');
+  }),batch);
+  fs.appendFileSync(csv,summary.map(row=>JSON.stringify(row)+'\n').join(''));
  }
  console.log('M1 source done:',a);
 }

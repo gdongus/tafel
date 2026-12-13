@@ -12,3 +12,10 @@
 2. `geometry-matrix.ts` temporär nach `tests/unit/full-ui-geometry-audit.test.ts` kopieren. `pnpm exec vitest run tests/unit/full-ui-geometry-audit.test.ts`. Die Ergebnisse und die Port-Fixtures landen unter `/tmp/tafel-audit-*`.
 3. `browser-docking.mjs` temporär ins Repo-Hauptverzeichnis kopieren. `pnpm exec playwright install chromium` oder `CHROMIUM` als Pfad zu einem vorhandenen Chromium setzen. In einem zweiten Terminal `pnpm preview` starten. Danach `TAFEL_AUDIT_URL='http://127.0.0.1:4173/?sig=&local' node browser-docking.mjs`. Es entsteht `/tmp/tafel-audit-M1.ndjson`.
 4. Temporäre Kopien wieder entfernen. Der normale Unit-/CI-Lauf startet diese großen Audit-Raster nicht.
+
+## Ergebnisdateien und Darstellungsraster
+
+- [M1 je Objektpaar](docking-results.csv) enthält die Ergebnisse für alle 324 Paare. Wenn `passed=n=150`, haben pro Paar alle Kombinationen bestanden.
+- [M2 je Layoutzustand und Stil](geometry-results.csv) enthält die vollständige Tabelle der aggregierten Warnungen. Überlappungen und synthetische Anker sind keine direkte Feldfehlerquote.
+- `visual-matrix.mjs` führt M4 in Chromium aus. Wie bei M1 im Repo-Stamm kopieren und `TAFEL_AUDIT_URL` auf die lokale Vorschau setzen. Prüft Figurenerzeugung, Stylewerte und unveränderte Pfadgeometrie; kein Vollpixelvergleich.
+- M1 kann mit `AUDIT_RESUME=1` am letzten vollständig protokollierten Objektpaar fortsetzen. Werkzeuge zur Darstellung und Undo-Aufzeichnung werden im synthetischen Lauf nicht benötigt und für den Schnelllauf abgeschaltet. Das ändert die geprüfte Bindungs- und Pointerlogik nicht. Nicht auf produktiven Boards ausführen.
