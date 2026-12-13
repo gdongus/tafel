@@ -3,6 +3,7 @@ import type { Board } from '../model/board';
 import { clamp, contains, polyOf, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
 import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
+import { frameTitles } from './hit';
 import type { Theme } from './theme';
 
 interface Node {
@@ -18,7 +19,7 @@ interface Node {
   /** Signatur ohne Position: gleich = nur verschieben statt neu zeichnen. */
   shapeSig: string;
   counterScale?: Container;
-  titleScaleLimit?: number;
+  titleMetrics?: { width: number; height: number; limit: number };
   /** Text wurde schon einmal gezeigt (gerastert); neue Texte werden gestaffelt eingeblendet. */
   textShown?: boolean;
 }
@@ -234,7 +235,7 @@ export class Renderer {
       this.world.scale.set(cam.z);
       this.updateGrid();
       this.cull();
-      for (const n of this.nodes.values()) if (n.counterScale) n.counterScale.scale.set(Math.min(1 / cam.z, n.titleScaleLimit ?? Infinity));
+      for (const n of this.nodes.values()) if (n.counterScale) n.counterScale.scale.set(Math.min(1 / cam.z, n.titleMetrics?.limit ?? Infinity));
     }
     if (this.pendingText.size) this.revealTexts();
     this.overlay.clear();
@@ -391,7 +392,7 @@ export class Renderer {
     for (const id of this.counters.keys()) {
       const n = this.nodes.get(id)!;
       const f = this.board.get(id);
-      if (f?.type === 'frame' && n.c.visible && f.w * this.cam.z > f.w / n.titleScaleLimit! + 32) yield f;
+      if (f?.type === 'frame' && n.c.visible && f.w * this.cam.z > f.w / n.titleMetrics!.limit + 32) yield f;
     }
   }
 
@@ -471,6 +472,7 @@ export class Renderer {
     if (n && !force && n.type === o.type && n.shapeSig === shapeSig && o.type !== 'line') {
       // Schneller Weg: nur Position oder Stapelreihenfolge geändert (z. B. beim Ziehen).
       n.sig = sig;
+      if (n.titleMetrics) frameTitles.set(o, n.titleMetrics);
       n.c.zIndex = o.z;
       if (this.lifted.has(o.id)) n.c.position.set(o.x + o.w / 2, o.y + o.h / 2);
       else n.c.position.set(o.x, o.y);
@@ -493,7 +495,7 @@ export class Renderer {
     n.c.removeChildren().forEach(ch => ch.destroy({ children: true }));
     n.text = undefined;
     n.counterScale = undefined;
-    n.titleScaleLimit = undefined;
+    n.titleMetrics = undefined;
     n.c.zIndex = o.z;
     n.c.position.set(o.x, o.y);
     n.c.scale.set(1);
@@ -714,10 +716,12 @@ export class Renderer {
     const cs = new Container();
     this.counters.delete(o.id);
     const t = new Text({ text: o.title || 'Frame', resolution: 2, style: {
-      fontFamily: this.theme.font('--font-display'), fontSize: 21, fontWeight: '500', fill: this.theme.color('--text'),
+      fontFamily: this.theme.font('--font-display'), fontSize: 21, lineHeight: 22,
+      wordWrap: true, breakWords: true, whiteSpace: 'pre', wordWrapWidth: Math.max(112, Math.min(o.w - 8, 312)),
+      fontWeight: '500', fill: this.theme.color('--text'),
     } });
-    t.anchor.set(0, 0.5);
-    t.position.set(0, -18);
+    t.anchor.set(0, 1);
+    t.position.set(0, -7);
     cs.addChild(t);
     if (o.marker === 'check' || o.marker === 'warning' || o.marker === 'arrow') {
       const icon = new Graphics();
@@ -744,9 +748,10 @@ export class Renderer {
       cs.addChild(icon, badge, label);
       this.counters.set(o.id, { label, notes });
     }
-    n.titleScaleLimit = o.w / (cs.width + 12);
+    n.titleMetrics = { width: cs.width, height: t.height + 7, limit: o.w / (cs.width + 12) };
+    frameTitles.set(o, n.titleMetrics);
     cs.visible = !this.hidden.has(o.id + ':text');
-    cs.scale.set(Math.min(1 / this.cam.z, n.titleScaleLimit));
+    cs.scale.set(Math.min(1 / this.cam.z, n.titleMetrics.limit));
     n.c.addChild(cs);
     n.counterScale = cs;
   }
@@ -866,7 +871,7 @@ export class Renderer {
     this.hidden.clear();
     for (const n of this.nodes.values()) {
       n.c.visible = intersects(n.bounds, area) && (!onlyIds || onlyIds.has(n.id));
-      if (n.counterScale) n.counterScale.scale.set(Math.min(1 / scale, n.titleScaleLimit ?? Infinity));
+      if (n.counterScale) n.counterScale.scale.set(Math.min(1 / scale, n.titleMetrics?.limit ?? Infinity));
       if (n.text) {
         n.text.visible = true;
         n.textShown = true;

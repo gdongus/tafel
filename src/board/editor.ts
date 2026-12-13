@@ -94,7 +94,7 @@ export class Editor {
     }
     if (this.el.contentEditable !== 'plaintext-only') this.el.contentEditable = 'true';
     this.el.dataset.type = o.type;
-    this.el.style.display = 'flex';
+    this.el.style.display = o.type === 'frame' ? 'block' : 'flex';
     this.app.renderer.setHidden(id + ':text', true);
     this.position();
     this.unsub.push(this.app.onCam(() => this.position()));
@@ -289,10 +289,11 @@ export class Editor {
     } else if (o.type === 'frame') {
       const p = worldToScreen(cam, o.x, o.y);
       Object.assign(s, {
-        left: `${p.x - 4}px`, top: `${p.y - 29}px`, width: `${Math.max(120, Math.min(o.w * z, 320))}px`, height: '22px',
+        left: `${p.x - 4}px`, width: `${Math.max(120, Math.min(o.w * z, 320))}px`, height: 'auto',
         fontSize: '21px', fontWeight: '500', fontFamily: th.font('--font-display'), letterSpacing: 'normal', color: th.raw('--text'), textAlign: 'left',
-        justifyContent: 'flex-start', alignItems: 'center', lineHeight: '22px', padding: '0 4px', transform: 'none',
+        lineHeight: '22px', padding: '0 4px', transform: 'none',
       });
+      s.top = `${Math.max(8, p.y - 7 - this.el.offsetHeight)}px`;
       return;
     }
     const p = worldToScreen(cam, box.x, box.y);

@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { frameTitles } from '../board/hit';
 import type { App } from '../app';
 import { EMBED_ID, fromBase64, toBase64, type Embedded } from '../collab/persist';
 import type { Session } from '../collab/session';
@@ -189,7 +190,11 @@ export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
   if (!b) return null;
   const pad = 32;
   // Frame-Titel stehen über dem Frame
-  const top = objs.some(o => o.type === 'frame') ? 28 : 0;
+  let top = 0;
+  for (const o of objs) if (o.type === 'frame') {
+    const title = frameTitles.get(o);
+    top = Math.max(top, b.y - o.y + (title ? title.height * Math.min(1, title.limit) : 28));
+  }
   return { x: b.x - pad, y: b.y - pad - top, w: b.w + pad * 2, h: b.h + pad * 2 + top };
 }
 

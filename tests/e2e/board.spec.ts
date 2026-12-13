@@ -445,3 +445,33 @@ test.describe('Board_When_using_helpers', () => {
     }
   });
 });
+
+test('Frame_When_editing_multiline_titles_then_the_field_grows_upward_and_shrinks_again', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void } } }).tafel;
+    t.app.setCam({ x: 0, y: 0, z: 1 });
+    t.board.create({ type: 'frame', x: 400, y: 350, w: 300, h: 220, title: 'Eins', fill: 'white' });
+  });
+  const field = page.locator('.text-editor[data-type="frame"]');
+  await page.mouse.dblclick(420, 332);
+  await expect(field).toBeVisible();
+  const first = (await field.boundingBox())!;
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Zwei');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Drei');
+  const box = (await field.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(first.height + 44);
+  expect(box.y + box.height).toBeCloseTo(first.y + first.height);
+  await page.keyboard.press('Escape');
+  expect((await byType(page, 'frame'))[0].title).toBe('Eins\nZwei\nDrei');
+  await page.mouse.dblclick(420, 290);
+  await expect(field).toBeVisible();
+  await page.keyboard.press(mod + '+a');
+  await page.keyboard.type('Kurz');
+  expect((await field.boundingBox())!.height).toBe(first.height);
+  await page.keyboard.insertText(' langer Text für automatische Umbrüche im schmalen Rahmen');
+  expect((await field.boundingBox())!.height).toBeGreaterThan(first.height);
+});
