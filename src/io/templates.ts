@@ -121,7 +121,7 @@ export function insertTemplate(app: App, t: Template): string[] {
         ids.push(app.board.create({ ...o, x: o.x + dx, y: o.y + dy, ...(isFrame ? { z: z++ } : {}) } as NewObj));
       }
       if (t.id === 'flow') {
-        for (let i = 0; i + 1 < ids.length; i++) {
+        for (let i = 0; i + 1 < objs.length; i++) {
           ids.push(app.board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id: ids[i], x: 0, y: 0 }, to: { id: ids[i + 1], x: 0, y: 0 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 }));
         }
       }

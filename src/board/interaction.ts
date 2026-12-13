@@ -363,6 +363,10 @@ export class Interaction {
         if (o.type !== 'line' && b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h) orig.set(o.id, o);
       }
     }
+    // Carry manual paths only when both of their anchors move together.
+    if (orig.size > 1) for (const o of app.board.all()) {
+      if (o.type === 'line' && !o.locked && o.from.id && o.to.id && orig.has(o.from.id) && orig.has(o.to.id)) orig.set(o.id, o);
+    }
     const box = union([...orig.values()].filter(o => o.type !== 'line').map(o => objBounds(o, id => app.board.get(id)))) ?? { x: w.x, y: w.y, w: 0, h: 0 };
     const v = viewRect(app.cam, app.viewW, app.viewH);
     const others = app.board.all()
