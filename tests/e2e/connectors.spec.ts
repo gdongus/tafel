@@ -300,6 +300,102 @@ test.describe('Connectors_When_using_a_high_density_phone_screen', () => {
   });
 });
 
+type Rect160 = { x: number; y: number; w: number; h: number };
+
+/** Samplet Linien- und kubische Kurvensegmente dicht ab und prüft das Innere beider Notizen. */
+function pathCrossesNotes(pts: number[], rects: Rect160[], curve: boolean): boolean {
+  const inside = (x: number, y: number) => rects.some(r => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
+  if (curve) {
+    for (let j = 0; j + 7 < pts.length; j += 6) {
+      for (let s = 0; s <= 40; s++) {
+        const t = s / 40, u = 1 - t;
+        const x = u ** 3 * pts[j] + 3 * u * u * t * pts[j + 2] + 3 * u * t * t * pts[j + 4] + t ** 3 * pts[j + 6];
+        const y = u ** 3 * pts[j + 1] + 3 * u * u * t * pts[j + 3] + 3 * u * t * t * pts[j + 5] + t ** 3 * pts[j + 7];
+        if (inside(x, y)) return true;
+      }
+    }
+    return false;
+  }
+  for (let i = 2; i < pts.length; i += 2) for (let s = 0; s <= 40; s++) {
+    const t = s / 40;
+    if (inside(pts[i - 2] + t * (pts[i] - pts[i - 2]), pts[i - 1] + t * (pts[i + 1] - pts[i - 1]))) return true;
+  }
+  return false;
+}
+
+for (const style of ['straight', 'elbow', 'curve'] as const) {
+  test(`Connectors_When_two_notes_touch_then_a_${style}_line_docks_on_both_bottoms_and_restores_its_pins`, async ({ page }) => {
+    await open(page);
+    const { b, line } = await page.evaluate(st => {
+      const { board } = window.tafel;
+      const note = (x: number, y: number) => board.create({ type: 'note', x, y, w: 160, h: 160, color: 'yellow', text: '', fontSize: 16, align: 'center' });
+      const a = note(100, 100), bb = note(260, 132);
+      const id = board.create({
+        type: 'line', x: 0, y: 0, w: 0, h: 0, style: st, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+        from: { id: a, x: 260, y: 180, ax: 1, ay: .5 }, to: { id: bb, x: 340, y: 292, ax: .5, ay: 1 },
+      });
+      return { b: bb, line: id };
+    }, style);
+    const rects = [{ x: 100, y: 100, w: 160, h: 160 }, { x: 260, y: 132, w: 160, h: 160 }];
+    const pts = await linePointsOf(page, line);
+    expect(pts.slice(0, 2)).toEqual([180, 266]);
+    expect(pts.slice(-2)).toEqual([340, 298]);
+    expect(pathCrossesNotes(pts, rects, style === 'curve')).toBe(false);
+
+    const stored = await getLine(page, line);
+    expect(stored.style).toBe(style);
+    expect(stored.from).toMatchObject({ ax: 1, ay: .5 });
+    expect(stored.to).toMatchObject({ ax: .5, ay: 1 });
+
+    await page.evaluate(bid => window.tafel.board.update(bid, { x: 420 }), b);
+    const apart = await linePointsOf(page, line);
+    expect(apart.slice(0, 2)).toEqual([266, 180]);
+    expect(apart.slice(-2)).toEqual([500, 298]);
+    expect(pathCrossesNotes(apart, [{ ...rects[0] }, { x: 420, y: 132, w: 160, h: 160 }], style === 'curve')).toBe(false);
+  });
+}
+
+test('Connectors_When_a_manual_elbow_is_blocked_then_its_bends_survive_until_the_notes_separate', async ({ page }) => {
+  await open(page);
+  const { b, line } = await page.evaluate(() => {
+    const { board } = window.tafel;
+    const note = (x: number, y: number) => board.create({ type: 'note', x, y, w: 160, h: 160, color: 'yellow', text: '', fontSize: 16, align: 'center' });
+    const a = note(100, 100), bb = note(260, 132);
+    const id = board.create({
+      type: 'line', x: 0, y: 0, w: 0, h: 0, style: 'elbow', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+      from: { id: a, x: 260, y: 180, ax: 1, ay: .5 }, to: { id: bb, x: 340, y: 292, ax: .5, ay: 1 }, waypoints: [266, 320, 500, 320],
+    });
+    return { b: bb, line: id };
+  });
+  expect(await linePointsOf(page, line)).toEqual([180, 266, 266, 320, 500, 320, 340, 298]);
+  await page.evaluate(bid => window.tafel.board.update(bid, { x: 420 }), b);
+  expect(await linePointsOf(page, line)).toEqual([266, 180, 266, 320, 500, 320, 500, 298]);
+  expect((await getLine(page, line)).waypoints).toEqual([266, 320, 500, 320]);
+});
+
+test('Connectors_When_dropping_on_a_note_body_then_the_new_line_uses_auto_attachment_and_edge_drops_stay_explicit', async ({ page }) => {
+  await open(page);
+  const ids = await page.evaluate(() => {
+    const { app, board } = window.tafel;
+    app.setCam({ x: 0, y: 0, z: 1 });
+    const note = (x: number) => board.create({ type: 'note', x, y: 100, w: 160, h: 160, color: 'yellow', text: '', fontSize: 16, align: 'center' });
+    return [note(100), note(420)];
+  });
+  await page.keyboard.press('l');
+  await page.mouse.click(180, 180);
+  await page.mouse.click(470, 130);
+  const [body] = await byType(page, 'line');
+  expect(body.from).toMatchObject({ id: ids[0], ax: .5, ay: .5 });
+  expect(body.to).toMatchObject({ id: ids[1], ax: .5, ay: .5 });
+
+  await page.mouse.click(1000, 670);
+  await page.keyboard.press('l');
+  await page.mouse.click(180, 180);
+  await page.mouse.click(422, 140);
+  const edge = (await byType(page, 'line')).find(l => l.id !== body.id)!;
+  expect(edge.to).toMatchObject({ id: ids[1], ax: 0, ay: .25 });
+});
+
 test('Connectors_When_a_shallow_curve_enters_the_bottom_of_a_note_then_the_shaft_clears_the_arrow_wings', async ({ page }) => {
   await open(page);
   const id = await page.evaluate(() => {

@@ -4,7 +4,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
-import { edgeAnchor, anchorPoint, offsetAnchor, type Anchor, anchorFor, center, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { edgeAnchor, offsetAnchor, type Anchor, anchorFor, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -464,7 +464,7 @@ export class Interaction {
         const other = d.end === 'from' ? line.to.id : line.from.id;
         d.cur = w;
         d.target = this.connectionCandidate(w, other);
-        const ep: Endpoint = d.target ? this.bind(d.target, w, this.endPoint(d.end === 'from' ? line.to : line.from)) : { x: w.x, y: w.y };
+        const ep: Endpoint = d.target ? this.bind(d.target, w) : { x: w.x, y: w.y };
         const pins = dockedEnds(line, id => app.board.get(id));
         const fixed = line.autoDock ? { ...pins, autoDock: undefined, waypoints: routedPoints(line, id => app.board.get(id)).slice(2, -2) } : {};
         this.schedule(() => app.board.update(d.id, { ...fixed, [d.end]: ep } as Partial<Line>));
@@ -802,10 +802,8 @@ export class Interaction {
     let from = d.from;
     if (from.id && !app.board.get(from.id)) from = { x: from.x, y: from.y };
     const fromObj = from.id ? app.board.get(from.id) : undefined;
-    // Ohne festen Startanker zielt das Ende auf den Startpunkt der Geste, sonst auf den Anker.
-    const fromPoint = fromObj && from.ax === undefined ? { x: from.x, y: from.y } : this.endPoint(from);
-    const to: Endpoint = d.target ? this.bind(d.target, d.cur, fromPoint) : { x: d.cur.x, y: d.cur.y };
-    if (fromObj && from.ax === undefined) from = this.bind(fromObj, { x: from.x, y: from.y }, this.endPoint(to));
+    const to: Endpoint = d.target ? this.bind(d.target, d.cur) : { x: d.cur.x, y: d.cur.y };
+    if (fromObj && from.ax === undefined) from = this.bind(fromObj, { x: from.x, y: from.y });
     return { from, to, style: app.state.lineStyle };
   }
 
@@ -1188,19 +1186,11 @@ export class Interaction {
     return hit ?? null;
   }
 
-  /** Gebundener Endpunkt mit festem Anker: am Rand, wenn dort losgelassen, sonst an der Seitenmitte zum Gegenüber. */
-  private bind(o: Obj, p: { x: number; y: number }, toward: { x: number; y: number }): Endpoint {
+  /** Gebundener Endpunkt: fester Anker am Rand oder am Seitenpunkt, sonst automatisch die Mitte. */
+  private bind(o: Obj, p: { x: number; y: number }): Endpoint {
     const q = worldToScreen(this.app.cam, p.x, p.y);
     const dot = this.pointsFor(o).find(d => Math.hypot(d.x - q.x, d.y - q.y) <= 5 + this.slop());
-    return { id: o.id, x: p.x, y: p.y, ...(dot ? DOT_ANCHORS[dot.side] : anchorFor(o, p, toward, EDGE_TOL / this.z)) };
-  }
-
-  /** Weltpunkt eines Endpunkts: Anker, sonst Mitte des Objekts, sonst der freie Punkt. */
-  private endPoint(e: Endpoint): { x: number; y: number } {
-    const o = e.id ? this.app.board.get(e.id) : undefined;
-    if (!o) return { x: e.x, y: e.y };
-    if (e.ax !== undefined && e.ay !== undefined) return anchorPoint(o, { ax: e.ax, ay: e.ay });
-    return center(o);
+    return { id: o.id, x: p.x, y: p.y, ...(dot ? DOT_ANCHORS[dot.side] : anchorFor(o, p, EDGE_TOL / this.z)) };
   }
 
   /** Objekt, an das eine Linie andocken kann (nicht Linien, Stift, Kommentare). */

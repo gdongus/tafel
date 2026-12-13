@@ -194,9 +194,9 @@ export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): An
   return toAnchor(o, q);
 }
 
-/** Anker für einen Endpunkt: genau am Rand, wenn dort losgelassen, sonst die Seitenmitte zum Gegenüber. */
-export function anchorFor(o: Obj, p: { x: number; y: number }, toward: { x: number; y: number }, tol: number): Anchor {
-  return edgeAnchor(o, p, tol) ?? sideAnchor(o, toward);
+/** Anker für einen Endpunkt: genau am Rand, wenn dort losgelassen, sonst automatisch die Mitte (.5,.5). */
+export function anchorFor(o: Obj, p: { x: number; y: number }, tol: number): Anchor {
+  return edgeAnchor(o, p, tol) ?? { ax: .5, ay: .5 };
 }
 
 function legacyAnchor(o: Obj, toward: Point): Anchor {
@@ -250,7 +250,31 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
     const anchor = saved.ax === .5 && saved.ay === .5 ? sideAnchor(o, toward) : saved;
     return offsetAnchor(o, anchor, GAP);
   };
-  return { a: attach(line.from, b), b: attach(line.to, a) };
+  const aEnd = attach(line.from, b), bEnd = attach(line.to, a);
+  const oa = line.from.id ? get(line.from.id) : undefined, ob = line.to.id ? get(line.to.id) : undefined;
+  if (!oa || !ob) return { a: aEnd, b: bEnd };
+  // A pin offset into the other bound contour (touching/overlapping notes)
+  // can never leave that interior. Dock such an end on an exposed side for
+  // rendering only; the stored pins stay untouched and return once separated.
+  // Include boundary contact: a pin on the facing edge would enter the
+  // other object immediately. Probe just inside its bounds for shaped edges.
+  const inside = (o: Obj, p: Point) => p.x >= o.x && p.x <= o.x + o.w && p.y >= o.y && p.y <= o.y + o.h &&
+    (o.type !== 'shape' || contour(o)({ x: clamp(p.x, o.x + 1e-6, o.x + o.w - 1e-6), y: clamp(p.y, o.y + 1e-6, o.y + o.h - 1e-6) }));
+  const blockedA = inside(ob, aEnd), blockedB = inside(oa, bEnd);
+  if (!blockedA && !blockedB) return { a: aEnd, b: bEnd };
+  const sides: Anchor[] = [{ ax: .5, ay: 1 }, { ax: .5, ay: 0 }, { ax: 1, ay: .5 }, { ax: 0, ay: .5 }];
+  const exposed = (o: Obj, other: Obj, end: typeof aEnd) => {
+    const found = sides.map(s => offsetAnchor(o, s, GAP)).filter(p => !inside(other, p) && !inside(o, p));
+    return found.length ? found : [end];
+  };
+  const candA = blockedA ? exposed(oa, ob, aEnd) : [aEnd];
+  const candB = blockedB ? exposed(ob, oa, bEnd) : [bEnd];
+  let bestA = aEnd, bestB = bEnd, bestLen = Infinity;
+  for (const ca of candA) for (const cb of candB) {
+    const len = Math.hypot(cb.x - ca.x, cb.y - ca.y);
+    if (len < bestLen) { bestLen = len; bestA = ca; bestB = cb; }
+  }
+  return { a: bestA, b: bestB };
 }
 
 /** Feste Anker für gebundene Endpunkte ohne Anker, genau dort, wo die Linie gerade andockt (Aussehen bleibt). */

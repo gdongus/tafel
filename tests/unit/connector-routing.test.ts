@@ -174,3 +174,97 @@ it('keeps broad bends when a saved curve must go around the two notes', () => {
   expect(Math.min(...path.filter((_, i) => i % 2))).toBeLessThan(65);
   expect(Math.max(...path.filter((_, i) => i % 2))).toBeGreaterThan(155);
 });
+
+// Two 160x160 notes touch at x=260; the left note's right pin resolves 6 units
+// inside the right note. The rendered line must dock on exposed sides instead.
+const note160 = (id: string, x: number, y: number) => ({ ...shape(x, y), id, w: 160, h: 160 });
+const touchA = note160('a', 100, 100), touchB = note160('b', 260, 132);
+const touchGet = (id: string) => id === 'a' ? touchA : touchB;
+const rightToBottom = { from: { id: 'a', x: 260, y: 180, ax: 1, ay: .5 }, to: { id: 'b', x: 340, y: 292, ax: .5, ay: 1 } };
+
+for (const style of ['straight', 'elbow', 'curve'] as const) {
+  it(`docks a ${style} on both bottoms while the notes touch and restores the pins when separated`, () => {
+    const line = { ...rightToBottom, style };
+    const before = JSON.stringify(line);
+    const path = polyOf(line, touchGet);
+    expect(path.slice(0, 2)).toEqual([180, 266]);
+    expect(path.slice(-2)).toEqual([340, 298]);
+    expect(crossesInterior(path, [touchA, touchB])).toBe(false);
+    expect(JSON.stringify(line)).toBe(before);
+    const separated = polyOf(line, id => id === 'a' ? touchA : note160('b', 420, 132));
+    expect(separated.slice(0, 2)).toEqual([266, 180]);
+    expect(separated.slice(-2)).toEqual([500, 298]);
+    expect(crossesInterior(separated, [touchA, note160('b', 420, 132)])).toBe(false);
+  });
+
+  it(`docks a ${style} on both bottoms when the end pin is the blocked one`, () => {
+    const line = { style, from: { id: 'b', x: 340, y: 292, ax: .5, ay: 1 }, to: { id: 'a', x: 260, y: 180, ax: 1, ay: .5 } };
+    const path = polyOf(line, touchGet);
+    expect(path.slice(0, 2)).toEqual([340, 298]);
+    expect(path.slice(-2)).toEqual([180, 266]);
+    expect(crossesInterior(path, [touchA, touchB])).toBe(false);
+  });
+}
+
+for (const style of ['straight', 'elbow', 'curve'] as const) {
+  it(`docks a ${style} on both bottoms when both facing pins are blocked`, () => {
+    const line = { style, from: { id: 'a', x: 260, y: 180, ax: 1, ay: .5 }, to: { id: 'b', x: 260, y: 212, ax: 0, ay: .5 } };
+    const path = polyOf(line, touchGet);
+    expect(path.slice(0, 2)).toEqual([180, 266]);
+    expect(path.slice(-2)).toEqual([340, 298]);
+    expect(crossesInterior(path, [touchA, touchB])).toBe(false);
+  });
+}
+
+it('docks on exposed sides when the notes overlap slightly', () => {
+  const b = note160('b', 252, 132);
+  const line = { ...rightToBottom, style: 'curve' as const };
+  const path = polyOf(line, id => id === 'a' ? touchA : b);
+  expect(path.slice(0, 2)).toEqual([180, 266]);
+  expect(path.slice(-2)).toEqual([332, 298]);
+  expect(crossesInterior(path, [touchA, b])).toBe(false);
+});
+
+it('chooses exposed sides for automatic centre anchors and restores the facing sides', () => {
+  const middle = { ax: .5, ay: .5 };
+  const line = { style: 'elbow' as const, from: { id: 'a', x: 180, y: 180, ...middle }, to: { id: 'b', x: 340, y: 212, ...middle } };
+  const path = polyOf(line, touchGet);
+  expect(path.slice(0, 2)).toEqual([180, 266]);
+  expect(path.slice(-2)).toEqual([340, 298]);
+  expect(crossesInterior(path, [touchA, touchB])).toBe(false);
+  const below = (id: string) => id === 'a' ? touchA : note160('b', 100, 420);
+  expect(linePoints(line, below)).toEqual([180, 266, 180, 414]);
+});
+
+it('chooses exposed sides for legacy ends without anchors', () => {
+  const line = { style: 'elbow' as const, from: { id: 'a', x: 0, y: 0 }, to: { id: 'b', x: 0, y: 0 } };
+  const path = polyOf(line, touchGet);
+  expect(path.slice(0, 2)).toEqual([180, 266]);
+  expect(path.slice(-2)).toEqual([340, 298]);
+  expect(crossesInterior(path, [touchA, touchB])).toBe(false);
+  expect(line.from).toEqual({ id: 'a', x: 0, y: 0 });
+  expect(line.to).toEqual({ id: 'b', x: 0, y: 0 });
+});
+
+it('keeps manual curve controls and bends while the pin is blocked', () => {
+  const line = { ...rightToBottom, style: 'curve' as const, ctrl: [180, 340, 340, 340] };
+  expect(linePoints(line, touchGet)).toEqual([180, 266, 180, 340, 340, 340, 340, 298]);
+  expect(line.ctrl).toEqual([180, 340, 340, 340]);
+  expect(line.from).toMatchObject({ ax: 1, ay: .5 });
+  const away = (id: string) => id === 'a' ? touchA : note160('b', 420, 132);
+  expect(linePoints(line, away)).toEqual([266, 180, 180, 340, 340, 340, 500, 298]);
+});
+
+it('keeps manual elbow bends while the pin is blocked and restores them when separated', () => {
+  const line = { ...rightToBottom, style: 'elbow' as const, waypoints: [180, 320, 340, 320] };
+  expect(linePoints(line, touchGet)).toEqual([180, 266, 180, 320, 340, 320, 340, 298]);
+  expect(line.waypoints).toEqual([180, 320, 340, 320]);
+  const away = (id: string) => id === 'a' ? touchA : note160('b', 420, 132);
+  expect(linePoints(line, away)).toEqual([266, 180, 180, 320, 340, 320, 500, 298]);
+});
+
+it('reroutes when the pin clearance ends exactly on the other note border', () => {
+  const b = note160('b', 266, 132);
+  const path = polyOf({ ...rightToBottom, style: 'curve' }, id => id === 'a' ? touchA : b);
+  expect(crossesInterior(path, [touchA, b])).toBe(false);
+});
