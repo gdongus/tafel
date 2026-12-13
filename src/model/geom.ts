@@ -218,11 +218,11 @@ function endpointTarget(e: Endpoint, get: Lookup): Point {
 /** Point outside the contour for both the screen-space grip and the line end. */
 export function offsetAnchor(o: Obj, anchor: Anchor, gap: number) {
   const p = anchorPoint(o, anchor);
+  const poly = o.type === 'shape' ? shapePolygon(o.kind, o.w, o.h) : null;
   let nx = anchor.ax - .5, ny = anchor.ay - .5;
   // Side handles keep their cardinal exit. An arbitrary contour hit uses
   // its local edge (especially the horizontal shaft of the arrow polygon).
   if (o.type === 'shape' && !(nx === 0 && Math.abs(ny) === .5) && !(ny === 0 && Math.abs(nx) === .5)) {
-    const poly = shapePolygon(o.kind, o.w, o.h);
     if (poly) ({ nx, ny } = nearestPolygonEdge(o, p, poly));
     else if (isEllipse(o)) { nx /= o.w || 1; ny /= o.h || 1; }
     else if (o.kind === 'round') {
@@ -231,8 +231,12 @@ export function offsetAnchor(o: Obj, anchor: Anchor, gap: number) {
       ny = p.y - clamp(p.y, o.y + r, o.y + o.h - r);
     }
   }
-  if (Math.abs(nx) >= Math.abs(ny)) return { x: p.x + Math.sign(nx) * gap, y: p.y, side: 'h' as const, sign: Math.sign(nx), box: o };
-  return { x: p.x, y: p.y + Math.sign(ny) * gap, side: 'v' as const, sign: Math.sign(ny), box: o };
+  let horizontal = Math.abs(nx) >= Math.abs(ny);
+  // A ray leaving a concave edge can enter another lobe even beyond the arrow tip.
+  if (poly && cutsPolygon(poly, p.x - o.x, p.y - o.y, horizontal, Math.sign(horizontal ? nx : ny) * Infinity)) horizontal = !horizontal;
+  const sign = Math.sign(horizontal ? nx : ny);
+  return { x: p.x + (horizontal ? sign * gap : 0), y: p.y + (horizontal ? 0 : sign * gap),
+    side: horizontal ? 'h' as const : 'v' as const, sign, box: o };
 }
 
 /** Löst die Endpunkte einer Linie auf. Gebundene Endpunkte mit Anker bleiben an ihrem Punkt des Objekts;
@@ -359,16 +363,18 @@ const LANE = 16;
 function leadPoint(end: RouteEnd, n: Point, facing: number, lane: number, other?: Rect): Point {
   let length = facing > 0 ? Math.min(lane, facing / 3) : lane;
   const r = end.box;
+  let toEdge = 0;
   if (r) {
     const edge = n.x ? (n.x > 0 ? r.x + r.w : r.x) : (n.y > 0 ? r.y + r.h : r.y);
-    length = Math.max(length, (edge - (n.x ? end.x : end.y)) * (n.x || n.y) + GAP);
+    toEdge = (edge - (n.x ? end.x : end.y)) * (n.x || n.y);
+    length = Math.max(length, toEdge + GAP);
   }
   if (other) {
     const aligned = n.x ? end.y >= other.y && end.y <= other.y + other.h
       : end.x >= other.x && end.x <= other.x + other.w;
     const clearance = n.x ? (n.x > 0 ? other.x - end.x : end.x - other.x - other.w)
       : (n.y > 0 ? other.y - end.y : end.y - other.y - other.h);
-    if (aligned && clearance > 0) length = Math.min(length, clearance / 2);
+    if (aligned && clearance > 0) length = Math.min(length, (clearance + Math.max(0, Math.min(toEdge, clearance - GAP))) / 2);
   }
   return offset(end, n, length);
 }
@@ -402,6 +408,71 @@ function curvedRoute(path: Point[], boxes: Rect[]): number[] {
   return curve.flatMap(coordinates);
 }
 
+// Intersection of an axis-aligned segment (or exit ray) with the polygon boundary.
+function cutsPolygon(poly: number[], x: number, y: number, horizontal: boolean, delta: number): boolean {
+  const k = horizontal ? 0 : 1, axis = horizontal ? x : y, cross = horizontal ? y : x;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const t = (cross - poly[j + 1 - k]) / (poly[i + 1 - k] - poly[j + 1 - k]);
+    if (t >= 0 && t <= 1) {
+      const d = (poly[j + k] + t * (poly[i + k] - poly[j + k]) - axis) * Math.sign(delta);
+      if (d > 1e-6 && d < Math.abs(delta)) return true;
+    }
+  }
+  return false;
+}
+
+// Only overlapping bounds need contour checks to find free space between shapes.
+function contour(r: Rect & { kind?: ShapeKind }) {
+  const poly = r.kind && shapePolygon(r.kind, r.w, r.h);
+  return (p: Point, q = p) => {
+    const x = clamp(r.x + r.w / 2, Math.min(p.x, q.x), Math.max(p.x, q.x)) - r.x;
+    const y = clamp(r.y + r.h / 2, Math.min(p.y, q.y), Math.max(p.y, q.y)) - r.y;
+    if (x <= 0 || y <= 0 || x >= r.w || y >= r.h) return false;
+    if (poly) return pointInPolygon(x, y, poly) || cutsPolygon(poly, p.x - r.x, p.y - r.y, p.y === q.y, q.x - p.x || q.y - p.y);
+    if (r.kind === 'ellipse') return (2 * x / r.w - 1) ** 2 + (2 * y / r.h - 1) ** 2 < 1;
+    if (r.kind !== 'round') return true;
+    const d = roundRadius(r);
+    return Math.hypot(x - clamp(x, d, r.w - d), y - clamp(y, d, r.h - d)) < d;
+  };
+}
+
+// A pin in a narrow pocket may need several turns to escape. Search a bounded
+// grid only after the simple detours fail, expanding full rows/columns per turn.
+function gapRoute(a: Point, b: Point, box: Rect, blocked: (p: Point, q: Point) => boolean): Point[] {
+  const axis = (start: number, size: number, u: number, v: number) =>
+    [...new Set([
+      u, v, ...[.25, 1, 2, 4, 8, 16].flatMap(d => [u - d, u + d, v - d, v + d]),
+      ...Array.from({ length: 33 }, (_, i) => start - GAP + (size + GAP * 2) * i / 32),
+    ])].sort((x, y) => x - y);
+  const xs = axis(box.x, box.w, a.x, b.x), ys = axis(box.y, box.h, a.y, b.y);
+  const points = ys.flatMap(y => xs.map(x => ({ x, y })));
+  const index = (p: Point) => ys.indexOf(p.y) * xs.length + xs.indexOf(p.x);
+  const first = index(a), last = index(b);
+  const queue = [first], prev = new Map([[first, -1]]);
+  // Each unobstructed row/column interval only needs to be scanned once.
+  const scanned = new Uint8Array(points.length);
+  for (const i of queue) {
+    for (const d of [1, -1, xs.length, -xs.length]) {
+      const bit = Math.abs(d) === 1 ? 1 : 2;
+      if (scanned[i] & bit) continue;
+      for (let j = i + d; points[j]; j += d) {
+        if (Math.abs(d) === 1 && points[j].y !== points[i].y) break;
+        if (blocked(points[j - d], points[j])) break;
+        scanned[j] |= bit;
+        if (prev.has(j)) continue;
+        prev.set(j, i);
+        if (j === last) {
+          const path = [];
+          for (let k = last; k >= 0; k = prev.get(k)!) path.push(points[k]);
+          return path.reverse();
+        }
+        queue.push(j);
+      }
+    }
+  }
+  return [];
+}
+
 export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[] {
   const dx = b.x - a.x, dy = b.y - a.y;
   if (style === 'straight' || (!dx && !dy)) return [...coordinates(a), ...coordinates(b)];
@@ -413,13 +484,18 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
   };
   const u = direction(a, horizontal, 1), v = direction(b, endHorizontal, -1);
   const facingA = u.x * dx + u.y * dy, facingB = -v.x * dx - v.y * dy;
+  const boxes = [a.box, b.box].filter((r): r is Rect => !!r);
   if (style === 'curve' && facingA > 0 && facingB > 0) {
-    return [a, offset(a, u, facingA / 2), offset(b, v, facingB / 2), b].flatMap(coordinates);
+    const direct = [a, offset(a, u, facingA / 2), offset(b, v, facingB / 2), b].flatMap(coordinates);
+    const path = flattenCurve(direct);
+    if (!boxes.some(box => crossesBox(path, box))) return direct;
   }
   const lane = style === 'curve' ? clamp(distance(a, b) * .32, LANE, 96) : LANE;
-  const start = leadPoint(a, u, facingA, lane, b.box), end = leadPoint(b, v, facingB, lane, a.box);
-  const boxes = [a.box, b.box].filter((r): r is Rect => !!r);
+  let start = leadPoint(a, u, facingA, lane, b.box), end = leadPoint(b, v, facingB, lane, a.box);
   let best: Point[] = [], bestFaults = Infinity, bestLength = Infinity;
+  const contours = boxes.length === 2 && intersects(boxes[0], boxes[1]) ? boxes.map(contour) : [];
+  const blocked = (p: Point, q = p) => contours.some(inside => inside(p, q));
+  let overlap = contours.length > 0 && !blocked(a) && !blocked(b);
   const consider = (...corners: Point[]) => {
     const path: Point[] = [];
     let faults = 0, length = 0;
@@ -428,7 +504,9 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
       if (q && q.x === p.x && q.y === p.y) continue;
       if (q) {
         length += distance(p, q);
-        for (const r of boxes) {
+        if (overlap) {
+          if (blocked(p, q)) return;
+        } else for (const r of boxes) {
           if (Math.max(q.x, p.x) > r.x && Math.min(q.x, p.x) < r.x + r.w &&
               Math.max(q.y, p.y) > r.y && Math.min(q.y, p.y) < r.y + r.h) faults++;
         }
@@ -447,15 +525,34 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
       best = path;
     }
   };
-  // Try both direct corners, a middle lane, and lanes outside the two boxes.
-  consider({ x: start.x, y: end.y });
-  consider({ x: end.x, y: start.y });
-  const left = Math.min(start.x, end.x, ...boxes.map(r => r.x)) - lane;
-  const right = Math.max(start.x, end.x, ...boxes.map(r => r.x + r.w)) + lane;
-  for (const x of [(start.x + end.x) / 2, left, right]) consider({ x, y: start.y }, { x, y: end.y });
-  const top = Math.min(start.y, end.y, ...boxes.map(r => r.y)) - lane;
-  const bottom = Math.max(start.y, end.y, ...boxes.map(r => r.y + r.h)) + lane;
-  for (const y of [(start.y + end.y) / 2, top, bottom]) consider({ x: start.x, y }, { x: end.x, y });
+  const search = () => {
+    // Try both direct corners, a middle lane, and lanes outside the two boxes.
+    consider({ x: start.x, y: end.y });
+    consider({ x: end.x, y: start.y });
+    const left = Math.min(start.x, end.x, ...boxes.map(r => r.x)) - lane;
+    const right = Math.max(start.x, end.x, ...boxes.map(r => r.x + r.w)) + lane;
+    for (const x of [(start.x + end.x) / 2, left, right]) consider({ x, y: start.y }, { x, y: end.y });
+    const top = Math.min(start.y, end.y, ...boxes.map(r => r.y)) - lane;
+    const bottom = Math.max(start.y, end.y, ...boxes.map(r => r.y + r.h)) + lane;
+    for (const y of [(start.y + end.y) / 2, top, bottom]) consider({ x: start.x, y }, { x: end.x, y });
+    // Opposite exits can need a turn around two outside edges.
+    if (bestFaults) for (const x of [left, right]) for (const y of [top, bottom]) {
+      consider({ x, y: start.y }, { x, y }, { x: end.x, y });
+      consider({ x: start.x, y }, { x, y }, { x, y: end.y });
+    }
+  };
+  search();
+  if (overlap && !best.length) {
+    // When the normal lead would enter the other shape, turn right at the pin.
+    start = a;
+    end = b;
+    search();
+  }
+  if (!best.length) best = gapRoute(a, b, union(boxes)!, blocked);
+  if (!best.length) {
+    overlap = false;
+    search();
+  }
   return style === 'elbow' ? best.flatMap(coordinates) : curvedRoute(best, boxes);
 }
 
