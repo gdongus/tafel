@@ -299,3 +299,18 @@ test.describe('Connectors_When_using_a_high_density_phone_screen', () => {
     await expect.poll(density).toBe(2);
   });
 });
+
+test('Connectors_When_a_shallow_curve_enters_the_bottom_of_a_note_then_the_shaft_clears_the_arrow_wings', async ({ page }) => {
+  await open(page);
+  const id = await page.evaluate(() => {
+    const { board } = window.tafel;
+    const note = (x: number, y: number) => board.create({ type: 'note', x, y, w: 160, h: 160, color: 'yellow', text: '', fontSize: 16, align: 'center' });
+    return board.create({
+      type: 'line', x: 0, y: 0, w: 0, h: 0, style: 'curve', startCap: 'none', endCap: 'arrow', color: 'dark', width: 3,
+      from: { id: note(434, 228), x: 434, y: 308, ax: 0, ay: .5 },
+      to: { id: note(100, 100), x: 180, y: 260, ax: .5, ay: 1 },
+    });
+  });
+  const path = await linePointsOf(page, id);
+  expect(path.slice(-8)).toEqual([180, 282, 180, 282, 180, 266, 180, 266]);
+});

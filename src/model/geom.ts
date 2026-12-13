@@ -486,7 +486,18 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
   const facingA = u.x * dx + u.y * dy, facingB = -v.x * dx - v.y * dy;
   const boxes = [a.box, b.box].filter((r): r is Rect => !!r);
   if (style === 'curve' && facingA > 0 && facingB > 0) {
-    const direct = [a, offset(a, u, facingA / 2), offset(b, v, facingB / 2), b].flatMap(coordinates);
+    let direct: number[];
+    if (horizontal !== endHorizontal) {
+      // A stretched cubic turns inside the arrowhead. Join straight leads
+      // with a tangent quarter circle, reserving room at both pins.
+      const span = Math.min(facingA, facingB);
+      const radius = span - Math.min(LANE, span / 2);
+      const p = offset(a, u, facingA - radius), q = offset(b, v, facingB - radius);
+      const handle = radius * 4 / 3 * Math.tan(Math.PI / 8);
+      direct = [a, a, p, p, offset(p, u, handle), offset(q, v, handle), q, q, b, b].flatMap(coordinates);
+    } else {
+      direct = [a, offset(a, u, facingA / 2), offset(b, v, facingB / 2), b].flatMap(coordinates);
+    }
     const path = flattenCurve(direct);
     if (!boxes.some(box => crossesBox(path, box))) return direct;
   }

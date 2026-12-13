@@ -203,3 +203,14 @@ it('Curves_When_rendering_at_max_zoom_then_deviation_is_under_a_tenth_of_a_devic
     expect(12 * Math.abs(2700 * t * (1 - t) - (path[i - 1] + path[i + 1]) / 2)).toBeLessThan(.1);
   }
 });
+
+it('Curves_When_perpendicular_pins_are_reversed_then_the_approach_is_straight_at_both_ends', () => {
+  const a = { x: 428, y: 308, side: 'h' as const, sign: -1 };
+  const b = { x: 180, y: 266, side: 'v' as const, sign: 1 };
+  const forward = flattenCurve(routePoints(a, b, 'curve'));
+  const back = flattenCurve(routePoints(b, a, 'curve'));
+  expect(back[2]).toBe(b.x);
+  expect(back[3] - b.y).toBeGreaterThanOrEqual(16);
+  expect(forward.length).toBe(back.length);
+  forward.forEach((value, i) => expect(value).toBeCloseTo(back[back.length - 2 - i + 2 * (i % 2)]));
+});
