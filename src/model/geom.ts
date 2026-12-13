@@ -291,7 +291,7 @@ export function linePoints(line: Route, get: Lookup): number[] {
   const { a, b } = resolveEnds(dockedEnds(line, get) ?? line, get);
   if (line.style === 'curve') {
     const ctrl = finitePairs(line.ctrl);
-    if (ctrl && ctrl.length === 4) return [a.x, a.y, ctrl[0], ctrl[1], ctrl[2], ctrl[3], b.x, b.y];
+    if (ctrl && ctrl.length % 6 === 4) return [a.x, a.y, ...ctrl, b.x, b.y];
     return routePoints(a, b, line.style);
   }
   const wps = finitePairs(line.waypoints);
@@ -315,7 +315,9 @@ export function polyMidpoint(pts: number[]): { x: number; y: number } {
 }
 
 /** Kubische Bézierkurve (Stützpunkte [p0, c1, c2, p1]) an der Stelle t. */
-export function curvePoint(p: number[], t: number): { x: number; y: number } {
+export function curveMidpoint(p: number[]): Point {
+  if (p.length !== 8) return polyMidpoint(flattenCurve(p));
+  const t = 0.5;
   const u = 1 - t;
   const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
   return { x: a * p[0] + b * p[2] + c * p[4] + d * p[6], y: a * p[1] + b * p[3] + c * p[5] + d * p[7] };

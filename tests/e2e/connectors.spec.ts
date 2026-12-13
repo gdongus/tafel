@@ -203,6 +203,7 @@ test.describe('Connectors_When_resetting_the_routing_from_the_context_menu', () 
   test('then_the_line_returns_to_automatic_routing_and_keeps_its_bindings', async ({ page }) => {
     await open(page);
     const { a, b, line } = await setupLine(page, 'elbow');
+    const automatic = await linePointsOf(page, line);
     await selectLine(page, line);
     const mid = await toScreen(page, 340, 160);
     await dragScreen(page, mid, { x: mid.x, y: mid.y + 120 });
@@ -213,7 +214,7 @@ test.describe('Connectors_When_resetting_the_routing_from_the_context_menu', () 
     await page.getByRole('menuitem', { name: 'Automatische Linienführung' }).click();
     await expect.poll(async () => (await getLine(page, line)).waypoints).toBeUndefined();
     const reset = await getLine(page, line);
-    expect(await linePointsOf(page, line)).toEqual([266, 160, 340, 160, 340, 160, 414, 160]);
+    expect(await linePointsOf(page, line)).toEqual(automatic);
     expect(reset.from.id).toBe(a);
     expect(reset.to.id).toBe(b);
   });

@@ -48,7 +48,7 @@ function validateObject(o: unknown): void {
       const v = o[f];
       if (v !== undefined && (!Array.isArray(v) || v.length % 2 !== 0 || v.some(n => typeof n !== 'number' || !Number.isFinite(n)))) fail(`Punkte falsch: ${f}`);
     }
-    if (o.ctrl !== undefined && (o.ctrl as unknown[]).length !== 4) fail('Punkte falsch: ctrl');
+    if (o.ctrl !== undefined && (o.ctrl as unknown[]).length % 6 !== 4) fail('Punkte falsch: ctrl');
     if (o.labelAt !== undefined && (o.labelAt as unknown[]).length !== 2) fail('Punkte falsch: labelAt');
     for (const end of ['from', 'to']) {
       const e = o[end];

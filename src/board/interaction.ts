@@ -3,7 +3,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
-import { edgeAnchor, anchorPoint, offsetAnchor, type Anchor, anchorFor, center, clamp, curvePoint, dockedEnds, flattenCurve, labelPosOf, linePoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { edgeAnchor, anchorPoint, offsetAnchor, type Anchor, anchorFor, center, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, linePoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -494,7 +494,7 @@ export class Interaction {
         if (Math.hypot(delta.x, delta.y) > 0.01) {
           d.moved = true;
           // Both handles contribute 3/8 at t=0.5. Keep the midpoint under the pointer.
-          const ctrl = d.startCtrl.map((v, i) => v + (i % 2 ? delta.y : delta.x) * 4 / 3);
+          const ctrl = d.startCtrl.map((v, i) => v + (i % 2 ? delta.y : delta.x) * (d.startCtrl.length === 4 ? 4 / 3 : 1));
           this.schedule(() => app.board.update(d.id, { ctrl } as Partial<Line>));
           app.renderer.requestRender();
         }
@@ -1010,8 +1010,8 @@ export class Interaction {
     }
     const pts = linePoints(line, get);
     if (line.style === 'curve') {
-      const startCtrl = pts.slice(2, 6);
-      if (near(curvePoint(pts, 0.5))) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
+      const startCtrl = pts.slice(2, -2);
+      if (near(curveMidpoint(pts))) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
       const seg = segmentAt(flattenCurve(pts), w.x, w.y);
       if (seg && seg.dist <= (6 + this.slop()) / this.z) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
       return null;
@@ -1260,7 +1260,7 @@ export class Interaction {
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
         }
         if (line.style === 'curve') {
-          const m = curvePoint(pts, 0.5);
+          const m = curveMidpoint(pts);
           const p = toS(m.x, m.y);
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
         } else {

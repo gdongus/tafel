@@ -147,6 +147,14 @@ describe('ManualRouting_When_a_line_has_waypoints_or_controls', () => {
     expect(linePoints(line, get)).toEqual([106, 50, 140, 220, 260, 220, 294, 50]);
   });
 
+  it('then_manually_reshaping_a_routed_curve_preserves_every_cubic_join', () => {
+    const curve = { ...bound, style: 'curve' as const, from: { ...bound.from, ax: 0 } };
+    const path = linePoints(curve, get);
+    expect(path.length).toBeGreaterThan(8);
+    const ctrl = path.slice(2, -2).map((value, i) => i % 2 ? value + 40 : value);
+    expect(linePoints({ ...curve, ctrl }, get)).toEqual([...path.slice(0, 2), ...ctrl, ...path.slice(-2)]);
+  });
+
   it('then_a_line_without_manual_fields_routes_automatically_as_before', () => {
     const line = { ...bound, style: 'elbow' as const };
     expect(linePoints(line, get)).toEqual(routePoints({ x: 106, y: 50, side: 'h' }, { x: 294, y: 50, side: 'h' }, 'elbow'));

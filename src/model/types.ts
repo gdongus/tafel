@@ -90,7 +90,7 @@ export interface Line extends Base {
   waypoints?: number[];
   /** A horizontal detour can dock at the top or bottom without losing the original anchors. */
   autoDock?: boolean;
-  /** Manuelle Kurven-Steuerpunkte (curve): [c1x, c1y, c2x, c2y] in Weltkoordinaten. Fehlt = automatisch. */
+  /** Interior points of one or more cubic segments, including the joins. */
   ctrl?: number[];
   /** Beschriftung der Linie (per Doppelklick). */
   label?: string;
