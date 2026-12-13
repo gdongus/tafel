@@ -44,3 +44,50 @@ test('Frame_When_dragging_then_only_internal_bends_and_labels_move', async ({ pa
   expect(lines.find(l => l.label === 'internal')).toMatchObject({ waypoints: [510, 561, 760, 561], labelAt: [635, 561] });
   expect(lines.find(l => l.label === 'external')).toMatchObject({ waypoints: [400, 435, 650, 435], labelAt: [525, 435] });
 });
+
+test('Frame_When_entering_the_body_then_hover_is_independent_of_the_pointer_path', async ({ page }) => {
+  await open(page);
+  const { frame, note } = await page.evaluate(() => {
+    const { board, app } = window.tafel;
+    app.setCam({ x: 0, y: 0, z: 1 });
+    const frame = board.create({ type: 'frame', x: 300, y: 210, w: 500, h: 300, fill: 'white', title: 'Board' });
+    const note = board.create({ type: 'note', x: 400, y: 300, w: 100, h: 100, text: '', align: 'left', fontSize: 0, color: 'yellow' });
+    return { frame, note };
+  });
+  const selected = () => page.evaluate(() => [...window.tafel.app.state.selection]);
+  const outlined = () => page.evaluate(() => new Promise<boolean>(resolve => {
+    const { renderer } = window.tafel;
+    const draw = renderer.overlayFn!;
+    renderer.overlayFn = (g, cam) => {
+      const rect = g.rect;
+      let found = false;
+      g.rect = function(x, y, w, h, ...rest) {
+        found ||= x === 298 && y === 208 && w === 504 && h === 304;
+        return rect.call(this, x, y, w, h, ...rest);
+      };
+      try { draw(g, cam); } finally {
+        g.rect = rect;
+        renderer.overlayFn = draw;
+      }
+      resolve(found);
+    };
+    renderer.requestRender();
+  }));
+  for (const x of [100, 300, 450]) {
+    await page.mouse.move(x, 350);
+    await page.mouse.move(650, 350);
+    expect(await outlined()).toBe(true);
+    expect(await selected()).toEqual([]);
+    await page.mouse.move(812, 350);
+    expect(await outlined()).toBe(false);
+  }
+  await page.mouse.click(650, 350);
+  expect(await selected()).toEqual([frame]);
+  await page.mouse.click(450, 350);
+  expect(await selected()).toEqual([note]);
+  await page.mouse.move(450, 350);
+  expect(await outlined()).toBe(false);
+  await drag(page, { x: 360, y: 260 }, { x: 550, y: 430 });
+  expect(await selected()).toEqual([note]);
+  expect((await byType(page, 'frame'))[0]).toMatchObject({ x: 300, y: 210 });
+});

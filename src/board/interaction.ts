@@ -391,7 +391,7 @@ export class Interaction {
     if (!d) {
       if (this.pendingLine) return this.previewLine(this.pendingLine, w);
       this.updatePlusNear(s);
-      this.updateHover(s, w);
+      this.updateHover(s, w, e.pointerType);
       return;
     }
     switch (d.kind) {
@@ -662,14 +662,22 @@ export class Interaction {
       }
       case 'pen': this.finishPen(d); break;
       case 'erase': break;
-      case 'marquee': break;
+      case 'marquee': {
+        // Defer body clicks so a drag can still select contents inside the frame.
+        if (e.type === 'pointerup' && e.pointerType === 'mouse' && !d.additive &&
+            Math.hypot(w.x - d.start.x, w.y - d.start.y) * this.z < 3) {
+          const hit = hitTest(app.board, d.start.x, d.start.y, this.z, { frameBody: true });
+          if (hit?.type === 'frame') app.state.select(app.withGroups([hit.id]));
+        }
+        break;
+      }
     }
     } finally {
       // Auch bei Abbruch oder Fehlern endet die Geste als ein Undo-Schritt.
       this.endDragAction();
     }
     this.updateCursor();
-    this.updateHover(this.local(e), w);
+    this.updateHover(this.local(e), w, e.pointerType);
     app.renderer.requestRender();
     app.state.emit('selection');
   }
@@ -920,7 +928,7 @@ export class Interaction {
     }
   }
 
-  private updateHover(s: { x: number; y: number }, w: { x: number; y: number }): void {
+  private updateHover(s: { x: number; y: number }, w: { x: number; y: number }, pointerType: string): void {
     const app = this.app;
     if (app.state.tool === 'select') {
       const dot = this.dotAt(s);
@@ -944,9 +952,9 @@ export class Interaction {
         }
       }
       this.updateCursor();
-      const hit = hitTest(app.board, w.x, w.y, this.z) ?? null;
+      const hit = hitTest(app.board, w.x, w.y, this.z, { frameBody: pointerType === 'mouse' }) ?? null;
       // Zwischen Objekt und seinen Verbindungspunkten bleibt der Hover stehen, damit man sie erreicht.
-      if (!hit && this.hover && this.nearDots(this.hover, s)) return;
+      if (!hit && this.hover && this.hover.type !== 'frame' && this.nearDots(this.hover, s)) return;
       this.setHover(hit);
     } else if (app.state.tool === 'line') {
       this.connectionCandidate(w);

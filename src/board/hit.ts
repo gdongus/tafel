@@ -9,21 +9,22 @@ export function setHitSlop(px: number): void {
 }
 
 /** Oberstes Objekt unter einem Weltpunkt. `z` = Zoom, für Toleranzen in Bildschirmpixeln. */
-export function hitTest(board: Board, x: number, y: number, z: number, opts: { skipFrames?: boolean; skip?: Set<string> } = {}): Obj | undefined {
+export function hitTest(board: Board, x: number, y: number, z: number, opts: { skipFrames?: boolean; frameBody?: boolean; skip?: Set<string> } = {}): Obj | undefined {
   const tol = slopPx / z;
   const all = board.all();
-  let frameHit: Obj | undefined;
+  let frameHit: Obj | undefined, body: Obj | undefined;
   for (let i = all.length - 1; i >= 0; i--) {
     const o = all[i];
     if (opts.skip?.has(o.id)) continue;
     if (o.type === 'frame') {
       if (opts.skipFrames || frameHit) continue;
       if (hitFrame(o, x, y, z, tol)) frameHit = o;
+      else if (opts.frameBody && !body && x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h) body = o;
       continue;
     }
     if (hitObj(board, o, x, y, z, tol)) return o;
   }
-  return frameHit;
+  return frameHit ?? body;
 }
 
 // Match the scaled Pixi title, including wrapped lines and the note counter.
