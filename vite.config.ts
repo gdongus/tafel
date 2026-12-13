@@ -42,6 +42,16 @@ function pixiWebglOnly(): Plugin {
   return {
     name: 'tafel-pixi-webgl-only',
     enforce: 'pre',
+    // These Pixi initializers also register Canvas-only pipes, even in a WebGL-only build.
+    // Keep the shared pipes and the separate canvas text rasterizer used by WebGL.
+    transform(code, id) {
+      // Only plain text is used. Pixi tagStyles would enable a separate rich text parser.
+      if (id.endsWith('/pixi.js/lib/scene/text/canvas/CanvasTextMetrics.mjs')) {
+        return code.replace('hasTagStyles(style)', 'false');
+      }
+      if (!/pixi\.js\/lib\/scene\/(graphics|sprite-nine-slice|sprite-tiling)\/init\.mjs$/.test(id.replace(/\\/g, '/'))) return null;
+      return code.replace(/^extensions\.add\(Canvas\w+\);$/gm, '');
+    },
     async resolveId(source, importer, options) {
       // Board shapes use Graphics primitives. SVG icons are rendered by the browser.
       if (source === './svg/SVGParser.mjs' && importer?.endsWith('/graphics/shared/GraphicsContext.mjs')) return '\0tafel-unused-svg-parser';
@@ -55,6 +65,10 @@ function pixiWebglOnly(): Plugin {
     load(id) {
       if (id === '\0tafel-unused-svg-parser') return 'export function SVGParser() { throw Error("Pixi SVG parsing is not bundled"); }';
       if (id === '\0tafel-pixi-unused') return 'export {};';
+      // Shader accepts an optional WebGPU program. WebGL uses its own GlProgram.
+      if (id.endsWith('/pixi.js/lib/rendering/renderers/gpu/shader/GpuProgram.mjs')) {
+        return 'export const GpuProgram = { from: () => undefined };';
+      }
     },
   };
 }
