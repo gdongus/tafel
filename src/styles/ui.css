@@ -255,7 +255,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 /* ---------- Auf der Fläche ---------- */
 /* Kein Tracking (Canvas-Notiztext misst ohne) und keine verwaisten Wörter – wie avoidWidow in board/text.ts. */
 .text-editor {
-  position: absolute; display: none; flex-direction: column; z-index: 20; outline: none; overflow: hidden;
+  position: absolute; display: none; flex-direction: column; z-index: 20; outline: none; overflow: auto; scrollbar-width: none;
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; caret-color: var(--accent);
   letter-spacing: normal;
   user-select: text; -webkit-user-select: text; cursor: text; background: transparent;

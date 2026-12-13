@@ -1,3 +1,4 @@
+import { textHeight } from './text';
 import { drawCap } from './renderer';
 import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
@@ -14,7 +15,7 @@ const LONG_PRESS_MS = 450;
 /** Touch: Bewegung in px, bis zu der eine Berührung als Antippen gilt. */
 const TAP_SLOP = 8;
 const DOT_ANCHORS = [{ ax: 0.5, ay: 0 }, { ax: 1, ay: 0.5 }, { ax: 0.5, ay: 1 }, { ax: 0, ay: 0.5 }, { ax: 0.5, ay: 0.5 }];
-import { hitObj, hitRect, hitTest, setHitSlop } from './hit';
+import { hitObj, hitRect, hitTest, insideLabel, setHitSlop } from './hit';
 
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
@@ -573,8 +574,10 @@ export class Interaction {
         } else if (o.type === 'pen') {
           app.board.update(o.id, { x: nx, y: ny, w: o.w * sx, h: o.h * sy, points: o.points.map((v, i) => (i % 2 ? v * sy : v * sx)) } as Partial<Pen>);
         } else if (o.type === 'text') {
-          if (h === 'e' || h === 'w') app.board.update(o.id, { x: nx, w: Math.max(40, o.w * sx) });
-          else app.board.update(o.id, { x: nx, y: ny, w: o.w * sx, h: o.h * sy, fontSize: Math.max(6, Math.round(o.fontSize * sy * 10) / 10) } as Partial<TextObj>);
+          if (h === 'e' || h === 'w') {
+            const width = Math.max(40, o.w * sx);
+            app.board.update(o.id, { x: h === 'w' && single ? o.x + o.w - width : nx, w: width, h: textHeight({ ...o, w: width }, app.theme) });
+          } else app.board.update(o.id, { x: nx, y: ny, w: o.w * sx, h: o.h * sy, fontSize: Math.max(6, Math.round(o.fontSize * sy * 10) / 10) } as Partial<TextObj>);
         } else if (o.type === 'comment') {
           app.board.update(o.id, { x: nx, y: ny });
         } else {
@@ -1010,7 +1013,7 @@ export class Interaction {
     if (line.label?.trim()) {
       const lp = labelPosOf(line, get);
       const q = worldToScreen(this.app.cam, lp.x, lp.y);
-      if (Math.hypot(s.x - q.x, s.y - q.y) <= 18 + this.slop()) return { kind: 'labeldrag', id: line.id, grab: w, startAt: lp, moved: false };
+      if (insideLabel(line, w.x - lp.x, w.y - lp.y) || Math.hypot(s.x - q.x, s.y - q.y) <= 18 + this.slop()) return { kind: 'labeldrag', id: line.id, grab: w, startAt: lp, moved: false };
     }
     const pts = routedPoints(line, get);
     if (line.style === 'curve') {

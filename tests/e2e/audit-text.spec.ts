@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { byType, drag, lineEnds, open } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.tafel.app.setCam({ x: 0, y: 0, z: 1 }));
+});
+
+for (const type of ['note', 'shape'] as const) {
+  test('Text_When_typing_fixed_size_on_' + type + '_then_all_lines_fit', async ({ page }) => {
+    await page.evaluate(type => {
+      const { board, app } = window.tafel;
+      const id = board.create({ type, x: 340, y: 160, w: 128, h: 128, text: '', fontSize: 40,
+        align: 'left', color: 'yellow', kind: 'ellipse', strokeWidth: 0, fill: 'pink', stroke: 'dark' });
+      app.startEdit(id);
+    }, type);
+    await page.keyboard.insertText('A\nB\nC\nD\nE\nF\nG');
+    const editor = page.locator('.text-editor');
+    await expect.poll(() => editor.evaluate(e => e.clientHeight >= e.scrollHeight)).toBe(true);
+    await page.keyboard.press('Escape');
+    const [o] = await byType(page, type);
+    expect(o.fontSize).toBe(40);
+    expect(o.h).toBeGreaterThanOrEqual(7 * 52);
+  });
+}
+
+test('Text_When_narrowing_then_the_bottom_anchor_tracks_the_last_line', async ({ page }) => {
+  const id = await page.evaluate(() => {
+    const { board, app } = window.tafel;
+    const id = board.create({ type: 'text', x: 300, y: 250, w: 260, h: 87, fontSize: 22, bold: false, align: 'left', color: 'dark',
+      text: 'Ein ganz normaler Satz mit mehreren Worten und mehreren Zeilen.' });
+    const line = board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { id, ax: .5, ay: 1, x: 430, y: 337 },
+      to: { x: 430, y: 700 }, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 });
+    app.state.select([id]);
+    return line;
+  });
+  await drag(page, { x: 560, y: 294 }, { x: 410, y: 294 });
+  const [o] = await byType(page, 'text');
+  expect(o.w).toBeCloseTo(110);
+  expect(o.h).toBeGreaterThan(150);
+  expect(o.fontSize).toBe(22);
+  expect((await lineEnds(page, id)).a.y).toBeCloseTo(o.y + o.h + 6);
+});
+
+test('Label_When_wrapping_then_visible_edges_reopen_the_editor', async ({ page }) => {
+  const label = 'A long connector label with several words and enough text for at least four lines of readable type';
+  await page.evaluate(label => {
+    const { board, app } = window.tafel;
+    const id = board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, from: { x: 200, y: 500 }, to: { x: 700, y: 500 },
+      style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2, label, labelAt: [450, 350] });
+    app.startEdit(id);
+  }, label);
+  const editor = page.locator('.text-editor');
+  expect((await editor.boundingBox())!.height).toBeGreaterThanOrEqual(72);
+  await page.keyboard.press('Escape');
+  await page.mouse.dblclick(510, 325);
+  await expect(page.locator('.text-editor[data-type="line"]')).toBeVisible();
+  expect((await byType(page, 'line'))[0].labelAt).toEqual([450, 350]);
+});
+
+test('Text_When_a_long_token_wraps_then_auto_keeps_the_size_until_height_runs_out', async ({ page }) => {
+  await page.mouse.dblclick(400, 300);
+  const editor = page.locator('.text-editor');
+  await page.keyboard.insertText('Hallo');
+  const size = () => editor.evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+  const short = await size();
+  await page.keyboard.insertText('abcdefgh');
+  expect(await size()).toBe(short);
+  await page.keyboard.insertText('abcdefgh'.repeat(8));
+  expect(await size()).toBeLessThan(short);
+});
+
+test('Text_When_exporting_then_graphemes_survive_canvas_wrap_and_reopening', async ({ page, browser }) => {
+  const text = '👨‍👩‍👧‍👦👩🏽‍💻🇩🇪🙂e\u0301字'.repeat(4);
+  const id = await page.evaluate(text => window.tafel.board.create({ type: 'note', x: 400, y: 200, w: 120, h: 120,
+    color: 'yellow', text, fontSize: 20, align: 'left' }), text);
+  const check = async (p: typeof page) => {
+    expect((await byType(p, 'note'))[0].text).toBe(text);
+    const rendered = await p.evaluate(id => (window as any).tafel.renderer.nodes.get(id).text.text as string, id);
+    const segments = (s: string) => Array.from(new Intl.Segmenter().segment(s), g => g.segment);
+    expect(rendered.split('\n').flatMap(segments)).toEqual(segments(text));
+    expect(rendered).toContain('\n');
+  };
+  await check(page);
+  await page.evaluate(() => window.tafel.ctx.run('file.export'));
+  await page.locator('.dialog.export [data-format] button', { hasText: 'HTML' }).click();
+  const download = page.waitForEvent('download');
+  await page.locator('.dialog.export [data-go]').click();
+  const path = test.info().outputPath('emoji.html');
+  await (await download).saveAs(path);
+  const offline = await browser.newPage();
+  await offline.goto('file://' + path + '?sig=');
+  await offline.waitForFunction(() => window.tafel);
+  await check(offline);
+  await offline.close();
+});

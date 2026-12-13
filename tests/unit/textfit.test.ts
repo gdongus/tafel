@@ -47,3 +47,12 @@ describe('Textfit_When_a_short_text_sits_in_a_note', () => {
     expect(autoFontMax(376, 376)).toBeGreaterThanOrEqual(64);
   });
 });
+
+it('Textfit_When_wrapping_then_graphemes_stay_intact_even_in_narrow_boxes', () => {
+  const units = ['👨‍👩‍👧‍👦', '👩🏽‍💻', '🇩🇪', '🙂', 'e\u0301', '字'];
+  expect(wrap(units.join(''), 10, 6, measure)).toEqual(units);
+});
+
+it('Textfit_When_a_url_fits_on_two_lines_then_auto_keeps_the_maximum', () => {
+  expect(fitFontSize('https://a.test', 120, 100, measure, 8, 20, false)).toBe(20);
+});

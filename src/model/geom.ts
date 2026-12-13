@@ -815,6 +815,8 @@ export function smooth(pts: number[], iterations = 2): number[] {
   return p;
 }
 
+export const labelSizes = new WeakMap<Obj, { w: number; h: number }>();
+
 /** Begrenzungsrechteck eines Objekts in Weltkoordinaten (Linien: aus ihren Endpunkten). */
 export function objBounds(o: Obj, get: Lookup): Rect {
   if (o.type === 'line') {
@@ -822,7 +824,8 @@ export function objBounds(o: Obj, get: Lookup): Rect {
     const b = polyBounds(pts, o.width + 6);
     if (o.label?.trim()) {
       const lp = labelPosOf(o, get);
-      const lb = { x: lp.x - 70, y: lp.y - 16, w: 140, h: 32 };
+      const { w, h } = labelSizes.get(o) ?? { w: 140, h: 32 };
+      const lb = { x: lp.x - w / 2, y: lp.y - h / 2, w, h };
       return { x: Math.min(b.x, lb.x), y: Math.min(b.y, lb.y), w: Math.max(b.x + b.w, lb.x + lb.w) - Math.min(b.x, lb.x), h: Math.max(b.y + b.h, lb.y + lb.h) - Math.min(b.y, lb.y) };
     }
     return b;

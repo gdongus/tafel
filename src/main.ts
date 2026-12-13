@@ -7,6 +7,7 @@ import { captureOriginalHtml } from './io/files';
 captureOriginalHtml();
 
 import { App } from './app';
+import { layoutObject } from './board/text';
 import { Editor } from './board/editor';
 import { Interaction } from './board/interaction';
 import { Renderer } from './board/renderer';
@@ -63,7 +64,8 @@ async function main(): Promise<void> {
   history.replaceState(null, '', location.pathname + location.search + formatHash(session));
 
   const doc = new Y.Doc();
-  const board = new Board(doc);
+  const theme = new Theme();
+  const board = new Board(doc, o => layoutObject(o, theme));
   const store = ephemeral ? null : persist(doc, session);
   await store?.ready;
   if (embedded && (fromFile || embedded.session?.boardId === session.boardId || !embedded.session)) applyEmbedded(doc, embedded);
@@ -81,7 +83,6 @@ async function main(): Promise<void> {
   layer.className = 'layer';
   boardEl.append(layer);
 
-  const theme = new Theme();
   onThemeChange(() => theme.refresh());
   const renderer = await Renderer.create(boardEl, board, theme);
   // Die Zeichenfläche liegt unter der DOM-Ebene.

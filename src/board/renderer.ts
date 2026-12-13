@@ -2,7 +2,7 @@ import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Spr
 import type { Board } from '../model/board';
 import { clamp, contains, polyOf, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
-import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
+import { labelLayout, layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 import { frameTitles } from './hit';
 import type { Theme } from './theme';
 
@@ -673,7 +673,8 @@ export class Renderer {
     n.c.addChild(g);
     if (o.label?.trim()) {
       const lp = labelPosOf(o, id => this.board.get(id));
-      const t = new Text({ text: o.label, resolution: this.textRes, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 14, fill: this.theme.color('--text') } });
+      const layout = labelLayout(o.label, this.theme);
+      const t = new Text({ text: layout.lines.join('\n'), resolution: this.textRes, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 14, lineHeight: layout.lineHeight, align: 'center', fill: this.theme.color('--text') } });
       t.anchor.set(0.5);
       t.position.set(lp.x, lp.y);
       const bg = new Graphics()

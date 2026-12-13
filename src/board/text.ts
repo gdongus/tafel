@@ -1,3 +1,6 @@
+import { shapeTextBox, labelSizes } from '../model/geom';
+import type { Obj, TextObj } from '../model/types';
+import type { Theme } from './theme';
 import { CanvasTextMetrics } from 'pixi.js';
 import { autoFontMax, fitFontSize, LINE_HEIGHT, wrap, type Measure } from '../model/textfit';
 
@@ -59,11 +62,11 @@ export function avoidWidow(lines: string[], source: string, fontSize: number, ma
 
 /** Bricht Text für eine Box um; fontSize 0 = automatisch passend. */
 export function layoutText(text: string, boxW: number, boxH: number, fontSize: number, family: string, weight = 500, balance = false, letterSpacing = 0): Layout {
-  const key = `${text}|${boxW | 0}|${boxH | 0}|${fontSize}|${family}|${weight}|${balance}|${letterSpacing}`;
+  const key = `${text}|${boxW}|${boxH}|${fontSize}|${family}|${weight}|${balance}|${letterSpacing}`;
   const hit = layoutCache.get(key);
   if (hit) return hit;
   const m = measurer(family, weight, letterSpacing);
-  const size = fontSize > 0 ? fontSize : fitFontSize(text, boxW, boxH, m, 8, autoFontMax(boxW, boxH));
+  const size = fontSize > 0 ? fontSize : fitFontSize(text, boxW, boxH, m, 8, autoFontMax(boxW, boxH), false);
   const lines = balance ? [] : wrap(text, size, boxW, m);
   if (balance) {
     // Absatzweise umbrechen, damit avoidWidow keine Zeile über einen manuellen Umbruch verschiebt.
@@ -74,4 +77,31 @@ export function layoutText(text: string, boxW: number, boxH: number, fontSize: n
   if (layoutCache.size > 5_000) layoutCache.clear();
   layoutCache.set(key, res);
   return res;
+}
+
+export function textHeight(o: TextObj, theme: Theme): number {
+  return layoutText(o.text || ' ', o.w, 100000, o.fontSize, theme.font(o.heading ? '--font-display' : '--font-ui'), o.bold ? 700 : 400).height;
+}
+
+export function labelLayout(text: string, theme: Theme): Layout {
+  return layoutText(text, 180, 100000, 14, theme.font('--font-ui'), 400);
+}
+
+// Derive display bounds for old boards and remote edits without writing back into Yjs.
+export function layoutObject(o: Obj, theme: Theme): Obj {
+  if (o.type === 'line' && o.label) {
+    const { lines, height } = labelLayout(o.label, theme);
+    const measure = measurer(theme.font('--font-ui'), 400);
+    labelSizes.set(o, { w: lines.reduce((w, l) => Math.max(w, measure(l, 14)), 0) + 16, h: height + 8 });
+  }
+  if ((o.type === 'note' || o.type === 'shape') && o.text && o.fontSize) {
+    const box = o.type === 'note' ? { w: o.w - 2 * NOTE_PAD, h: o.h - 2 * NOTE_PAD } : shapeTextBox(o.kind, o.w, o.h);
+    const { height } = layoutText(o.text, Math.max(4, box.w), box.h, o.fontSize, theme.font(), NOTE_WEIGHT, o.type === 'note', NOTE_SPACING);
+    if (height > box.h) {
+      // Rectangles and notes use fixed padding. Other shapes reserve a fraction of their height.
+      const ratio = o.type === 'shape' && o.kind !== 'rect' && o.kind !== 'round' && o.h > 0 ? box.h / o.h : 1;
+      o.h += Math.ceil((height - box.h) / ratio);
+    }
+  }
+  return o;
 }

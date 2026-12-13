@@ -1,5 +1,5 @@
 import type { Board } from '../model/board';
-import { distToPoly, intersects, labelPosOf, objBounds, pointInPolygon, polyOf, roundRadius, clamp, shapePolygon } from '../model/geom';
+import { distToPoly, intersects, labelSizes, labelPosOf, objBounds, pointInPolygon, polyOf, roundRadius, clamp, shapePolygon } from '../model/geom';
 import type { Obj, Rect } from '../model/types';
 
 let slopPx = 6;
@@ -41,6 +41,11 @@ export function hitFrame(o: Obj, x: number, y: number, z: number, tol: number): 
   return inOuter && !inInner;
 }
 
+export function insideLabel(o: Obj, dx: number, dy: number): boolean {
+  const size = labelSizes.get(o);
+  return !!size && Math.abs(dx) <= size.w / 2 && Math.abs(dy) <= size.h / 2;
+}
+
 export function hitObj(board: Board, o: Obj, x: number, y: number, z: number, tol: number): boolean {
   switch (o.type) {
     case 'line': {
@@ -49,7 +54,7 @@ export function hitObj(board: Board, o: Obj, x: number, y: number, z: number, to
       if (distToPoly(x, y, polyOf(o, id => board.get(id))) <= Math.max(tol, o.width / 2 + 3 / z)) return true;
       if (o.label?.trim()) {
         const lp = labelPosOf(o, id => board.get(id));
-        return Math.hypot(x - lp.x, y - lp.y) <= 20 / z;
+        return insideLabel(o, x - lp.x, y - lp.y) || Math.hypot(x - lp.x, y - lp.y) <= 20 / z;
       }
       return false;
     }

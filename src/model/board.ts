@@ -41,12 +41,12 @@ export class Board {
   /** Ursprüngliche Zusammenfassungszeit des Undo-Managers (500 ms), wird bei Aktionen aufgehoben. */
   private actionTimeout = 500;
 
-  constructor(doc: Y.Doc = new Y.Doc()) {
+  constructor(doc: Y.Doc = new Y.Doc(), private readonly layout: (o: Obj) => Obj = o => o) {
     this.doc = doc;
     this.objects = doc.getMap('objects');
     this.meta = doc.getMap('meta');
     this.objects.forEach((m, id) => {
-      this.cache.set(id, readObj(id, m));
+      this.cache.set(id, this.layout(readObj(id, m)));
       const t = m.get('t');
       if (t instanceof Y.Text) this.textTypes.set(id, t);
     });
@@ -125,7 +125,7 @@ export class Board {
           const before = this.cache.get(id);
           if (before && 'text' in before) this.scheduleTextRepair(id, before.text);
         }
-        this.cache.set(id, readObj(id, m));
+        this.cache.set(id, this.layout(readObj(id, m)));
         if (t instanceof Y.Text) this.textTypes.set(id, t);
         else this.textTypes.delete(id);
       } else {

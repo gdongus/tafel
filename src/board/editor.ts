@@ -2,7 +2,7 @@ import type { App } from '../app';
 import { mergeText } from '../model/board';
 import { labelPosOf, shapeTextBox, worldToScreen } from '../model/geom';
 import type { Frame, Line, Note, TextObj } from '../model/types';
-import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
+import { labelLayout, textHeight, layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 
 /**
  * Texteingabe direkt auf dem Objekt: ein Eingabefeld (DOM) liegt während des Bearbeitens
@@ -191,8 +191,7 @@ export class Editor {
         }
       }
       if (o.type === 'text') {
-        const lay = layoutText(merged || ' ', o.w, 100000, o.fontSize, this.app.theme.font(o.heading ? '--font-display' : '--font-ui'), o.bold ? 700 : 400);
-        (patch as Partial<TextObj>).h = Math.max(lay.height, o.fontSize * 1.3);
+        (patch as Partial<TextObj>).h = textHeight({ ...o, text: merged }, this.app.theme);
       }
       this.writing = true;
       try {
@@ -278,7 +277,8 @@ export class Editor {
       box = { x: o.x, y: o.y, w: o.w, h: Math.max(o.h, o.fontSize * 1.3) };
     } else if (o.type === 'line') {
       const lp = labelPosOf(o, id => this.app.board.get(id));
-      box = { x: lp.x - 90, y: lp.y - 14, w: 180, h: 28 };
+      const h = Math.max(28, labelLayout(v, th).height);
+      box = { x: lp.x - 90, y: lp.y - h / 2, w: 180, h };
       fontSize = 14;
       weight = 400;
       spacing = 0;
@@ -316,6 +316,7 @@ export class Editor {
       alignItems: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
       padding: '0',
     });
+    if (this.el.scrollHeight > this.el.clientHeight) s.justifyContent = 'flex-start';
   }
 }
 
