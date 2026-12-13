@@ -3,10 +3,11 @@ import { frameTitles } from '../board/hit';
 import type { App } from '../app';
 import { EMBED_ID, fromBase64, toBase64, type Embedded } from '../collab/persist';
 import type { Session } from '../collab/session';
-import { objBounds, union } from '../model/geom';
+import { contains, objBounds, union } from '../model/geom';
 import { newId, type Board } from '../model/board';
 import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
 import { buildPdf } from './pdf';
+import { buildPptx, collectPrims, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
 import { validateObjects, validateUpdate } from './validate';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
@@ -235,6 +236,79 @@ export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames')
   const pdf = await buildPdf(app, areas, onlyIds, boardName(app));
   download(pdf, `${safeName(boardName(app))}.pdf`);
   return areas.length;
+}
+
+function blobToDataUrl(b: Blob): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result as string);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(b);
+  });
+}
+
+/**
+ * PowerPoint: native editable shapes/text, one slide per frame in reading
+ * order (or one slide for the whole board / the selection). Vector mode instead
+ * carries a full-slide SVG picture with a rendered PNG fallback.
+ */
+export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, vector = false): Promise<number> {
+  const objects = app.board.all();
+  const frames = objects.filter((o): o is Frame => o.type === 'frame');
+  const specs: Array<{ area: Rect; only: Set<string> | null }> = [];
+  if (scope === 'frames') {
+    if (!frames.length) return 0;
+    frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => {
+      const title = frameTitles.get(f);
+      const head = title ? title.height * Math.min(1, title.limit) : 36;
+      // PowerPoint retains objects outside the slide. Filter before embedding any media or text.
+      const only = new Set([f.id]);
+      for (const o of objects) {
+        if (o.type !== 'frame' && contains(f, objBounds(o, id => app.board.get(id)))) only.add(o.id);
+      }
+      specs.push({ area: { x: f.x, y: f.y - head, w: f.w, h: f.h + head }, only });
+    });
+  } else {
+    if (scope === 'selection' && !app.state.selection.size) return 0;
+    const area = exportArea(app, scope);
+    if (!area) return 0;
+    specs.push({ area, only: selectionFor(app, scope) });
+  }
+  const size = slideSizeEmu(ratio, specs[0].area);
+  // blob: images exist only in this session; embed them as data URLs instead.
+  const resolved = await Promise.all(objects.map(async o => {
+    if (o.type !== 'image' || !specs.some(s => !s.only || s.only.has(o.id))) return o;
+    try {
+      const src = o.src.startsWith('blob:') ? await blobToDataUrl(await (await fetch(o.src)).blob()) : o.src;
+      if (/^data:image\/(png|jpeg|gif);base64,/i.test(src)) return { ...o, src };
+      if (!src.startsWith('data:image/')) return o;
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return { ...o, src: canvas.toDataURL() };
+    } catch {
+      return { ...o, src: '' };
+    }
+  }));
+  const bg = app.theme.rgba('--canvas');
+  const slides: PptxSlideIn[] = [];
+  for (const spec of specs) {
+    const prims = collectPrims(resolved, spec.area, spec.only, id => app.board.get(id), app.theme);
+    let png: Uint8Array | undefined;
+    if (vector) {
+      const canvas = renderArea(app, spec.area, Math.min(2, 1920 / Math.max(spec.area.w, spec.area.h)), true, spec.only);
+      png = new Uint8Array(await (await toBlob(canvas, 'image/png')).arrayBuffer());
+    }
+    slides.push({ area: spec.area, prims, png, bg: { c: bg.color, a: bg.alpha } });
+  }
+  const bytes = buildPptx(slides, size);
+  download(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), `${safeName(boardName(app))}.pptx`);
+  return slides.length;
 }
 
 // ---------- Bilder einfügen ----------

@@ -18,6 +18,7 @@ tafel is an infinite whiteboard for small teams. Draw, take notes, connect shape
 - The browser saves your board in IndexedDB. To keep a backup or share a copy, save the board as **HTML**. The file includes the app and board content. Opening copies of the same board merges their changes.
 - For live collaboration, share the board link. Browsers connect directly over WebRTC with end-to-end encryption. The access key stays in the link fragment (`#…`). Anyone with the full link has the key.
 - Export to PNG, JPG, vector PDF (embedded Roboto, selectable text and optional per-frame pages), HTML or JSON.
+- Export to [PowerPoint](docs/powerpoint.md) as editable elements or one SVG per slide, with a PNG fallback.
 
 ## Features
 

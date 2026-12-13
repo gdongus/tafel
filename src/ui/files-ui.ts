@@ -1,6 +1,7 @@
 import robotoLicense from '../fonts/OFL.txt?raw';
 import { DELETED_KEY, forgetBoard, formatHash, newSession } from '../collab/session';
-import { exportHtml, exportImage, exportJson, exportPdf } from '../io/files';
+import { exportHtml, exportImage, exportJson, exportPdf, exportPptx } from '../io/files';
+import type { PptxRatio, PptxScope } from '../io/pptx';
 import { esc, html, openDialog, toast } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
@@ -108,11 +109,15 @@ export function openExport(ctx: Ctx): void {
   const hasSel = app.state.selection.size > 0;
   const frames = app.board.all().filter(o => o.type === 'frame').length;
   let format = 'png', scope = hasSel ? 'selection' : 'all', scale = '2', transparent = false, liveAccess = false;
+  let mode = 'edit';
+  let ratio: PptxRatio = '16:9';
   const el = html(`<div class="dialog export" role="dialog" aria-label="Exportieren"><header><h2>Exportieren</h2>
     <button type="button" class="btn-icon" aria-label="Schließen">${icon('x')}</button></header>
     <div class="body form"><div class="f-row"><label>Format</label><div data-format></div></div>
     <div class="f-row"><label>Bereich</label><div data-scope></div></div>
     <div class="f-row" data-scale-row><label>Auflösung</label><div data-scale></div></div>
+    <div class="f-row" data-mode-row><label>Darstellung</label><div data-mode></div></div>
+    <div class="f-row" data-ratio-row><label>Größe</label><div data-ratio></div></div>
     <label class="check" data-transparent-row><input type="checkbox"> Transparenter Hintergrund</label>
     <label class="check" data-live-row><input type="checkbox"> Live-Zugang mitgeben (Empfänger können mitarbeiten)</label>
     <p class="small" data-note></p>
@@ -122,7 +127,7 @@ export function openExport(ctx: Ctx): void {
   const renderScope = () => {
     const opts: Array<[string, string]> = [['all', 'Ganzes Board']];
     if (hasSel) opts.push(['selection', 'Auswahl']);
-    if (format === 'pdf' && frames) opts.push(['frames', `Frames als Seiten (${frames})`]);
+    if ((format === 'pdf' || format === 'pptx') && frames) opts.push(['frames', format === 'pptx' ? `Frames als Folien (${frames})` : `Frames als Seiten (${frames})`]);
     if (format === 'html' || format === 'json') {
       scopeHost.replaceChildren(html('<span class="small">Ganzes Board mit allen Daten – lässt sich wieder öffnen und zusammenführen.</span>'));
       return;
@@ -134,17 +139,22 @@ export function openExport(ctx: Ctx): void {
     renderScope();
     const image = format === 'png' || format === 'jpeg';
     el.querySelector<HTMLElement>('[data-scale-row]')!.hidden = !image;
+    el.querySelector<HTMLElement>('[data-mode-row]')!.hidden = format !== 'pptx';
+    el.querySelector<HTMLElement>('[data-ratio-row]')!.hidden = format !== 'pptx';
     el.querySelector<HTMLElement>('[data-transparent-row]')!.hidden = format !== 'png';
     el.querySelector<HTMLElement>('[data-live-row]')!.hidden = format !== 'html';
     note.textContent = format === 'html'
       ? 'Eine einzelne HTML-Datei: tafel samt Board. Öffnen genügt – auch ohne Internet.'
-      : format === 'pdf' ? 'Vektor-PDF in A4 mit durchsuchbarem Text. Ausrichtung passend zum Inhalt.' : '';
+      : format === 'pdf' ? 'Vektor-PDF in A4 mit durchsuchbarem Text. Ausrichtung passend zum Inhalt.'
+      : format === 'pptx' ? 'PowerPoint mit einzelnen Elementen oder einer Vektorgrafik pro Folie.' : '';
   };
-  el.querySelector('[data-format]')!.append(seg([['png', 'PNG'], ['jpeg', 'JPG'], ['pdf', 'PDF'], ['html', 'HTML'], ['json', 'JSON']], format, v => {
+  el.querySelector('[data-format]')!.append(seg([['png', 'PNG'], ['jpeg', 'JPG'], ['pdf', 'PDF'], ['pptx', 'PPTX'], ['html', 'HTML'], ['json', 'JSON']], format, v => {
     format = v;
     sync();
   }));
   el.querySelector('[data-scale]')!.append(seg([['1', '1×'], ['2', '2×'], ['3', '3×']], scale, v => (scale = v)));
+  el.querySelector('[data-mode]')!.append(seg([['edit', 'Bearbeitbar'], ['svg', 'Vektorgrafik']], mode, v => (mode = v)));
+  el.querySelector('[data-ratio]')!.append(seg([['16:9', '16:9'], ['4:3', '4:3'], ['orig', 'Original']], ratio, v => (ratio = v as PptxRatio)));
   el.querySelector<HTMLInputElement>('[data-transparent-row] input')!.onchange = e => (transparent = (e.target as HTMLInputElement).checked);
   el.querySelector<HTMLInputElement>('[data-live-row] input')!.onchange = e => (liveAccess = (e.target as HTMLInputElement).checked);
   sync();
@@ -163,6 +173,9 @@ export function openExport(ctx: Ctx): void {
       else if (format === 'pdf') {
         const n = await exportPdf(app, scope as 'all' | 'selection' | 'frames');
         toast(`PDF mit ${n} ${n === 1 ? 'Seite' : 'Seiten'} erstellt`);
+      } else if (format === 'pptx') {
+        const n = await exportPptx(app, scope as PptxScope, ratio, mode === 'svg');
+        toast(n ? `PowerPoint mit ${n} ${n === 1 ? 'Folie' : 'Folien'} erstellt` : 'Das Board ist leer');
       } else if (format === 'html') exportHtml(app, ctx.session, liveAccess);
       else exportJson(app, ctx.session.boardId);
       close();

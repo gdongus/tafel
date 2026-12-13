@@ -1,0 +1,200 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { byType, open } from './helpers';
+
+/** Reads a stored ZIP (the PPTX writer stores entries uncompressed). */
+function unzip(buf: Buffer): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  let off = 0;
+  while (buf.readUInt32LE(off) === 0x04034b50) {
+    const nameLen = buf.readUInt16LE(off + 26);
+    const extraLen = buf.readUInt16LE(off + 28);
+    const size = buf.readUInt32LE(off + 18);
+    const name = buf.toString('utf8', off + 30, off + 30 + nameLen);
+    out.set(name, buf.subarray(off + 30 + nameLen + extraLen, off + 30 + nameLen + extraLen + size));
+    off += 30 + nameLen + extraLen + size;
+  }
+  return out;
+}
+
+async function exportPptx(page: import('@playwright/test').Page, opts: { scope?: string; ratio?: string; vector?: boolean } = {}) {
+  await page.evaluate(() => (window as unknown as { tafel: { ctx: { run(id: string): void } } }).tafel.ctx.run('file.export'));
+  await page.locator('.dialog.export [data-format] button', { hasText: 'PPTX' }).click();
+  if (opts.scope) await page.locator('.dialog.export [data-scope] button', { hasText: opts.scope }).click();
+  if (opts.ratio) await page.locator('.dialog.export [data-ratio] button', { hasText: opts.ratio }).click();
+  if (opts.vector) await page.locator('[data-mode] button', { hasText: 'Vektorgrafik' }).click();
+  const dl = page.waitForEvent('download');
+  await page.locator('.dialog.export [data-go]').click();
+  const path = (await (await dl).path())!;
+  const xml = [...unzip(readFileSync(path))].filter(([n]) => /\.(xml|rels|svg)$/.test(n)).map(([, b]) => b.toString());
+  expect(await page.evaluate(parts => parts.every(part => {
+    const doc = new DOMParser().parseFromString(part, 'application/xml');
+    return !doc.querySelector('parsererror') && !doc.querySelector('cubicBezTo > pt > pt');
+  }), xml)).toBe(true);
+  return { entries: unzip(readFileSync(path)), suggested: (await dl).suggestedFilename() };
+}
+
+const slideNames = (entries: Map<string, Buffer>) => [...entries.keys()].filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort();
+const slideText = (entries: Map<string, Buffer>, n: number) => entries.get(`ppt/slides/slide${n}.xml`)!.toString('utf8');
+
+test.describe('Pptx_When_exporting_a_template', () => {
+  test('then_each_frame_becomes_a_slide_with_svg_and_png_fallback', async ({ page }) => {
+    await open(page);
+    await page.locator('.empty-hint .templates button').first().click();
+    const frames = (await byType(page, 'frame')).length;
+    expect(frames).toBeGreaterThan(0);
+    const { entries, suggested } = await exportPptx(page, { scope: 'Frames als Folien', vector: true });
+    expect(suggested).toMatch(/\.pptx$/);
+    expect(slideNames(entries)).toHaveLength(frames);
+    const pres = entries.get('ppt/presentation.xml')!.toString('utf8');
+    expect(pres).toContain('cx="12192000" cy="6858000"');
+    const s1 = slideText(entries, 1);
+    expect(s1).toContain('asvg:svgBlip');
+    expect(s1).not.toContain('<a:t>');
+    const png = entries.get('ppt/media/slide1.png')!;
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(entries.get('ppt/media/slide1.svg')!.toString('utf8')).toContain('<svg');
+  });
+});
+
+test.describe('Pptx_When_exporting_frames', () => {
+  test('then_slides_follow_reading_order_and_stay_isolated', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      const mk = (y: number, title: string, text: string) => {
+        t.board.create({ type: 'frame', x: 0, y, w: 400, h: 300, title, fill: 'white' });
+        t.board.create({ type: 'note', x: 50, y: y + 50, w: 200, h: 160, color: 'yellow', text, fontSize: 16, align: 'center' });
+      };
+      t.board.create({ type: 'note', x: 399, y: 80, w: 200, h: 160, color: 'pink', text: 'Outside', fontSize: 16, align: 'center' });
+      mk(600, 'AlphaFrame', 'AlphaInhalt');
+      mk(0, 'BetaFrame', 'BetaInhalt');
+    });
+    const { entries } = await exportPptx(page, { scope: 'Frames als Folien' });
+    expect(slideNames(entries)).toHaveLength(2);
+    expect(slideText(entries, 1)).not.toContain('Outside');
+    expect(slideText(entries, 1)).toContain('BetaInhalt');
+    expect(slideText(entries, 1)).toContain('BetaFrame');
+    expect(slideText(entries, 1)).not.toContain('AlphaInhalt');
+    expect(slideText(entries, 2)).toContain('AlphaInhalt');
+    expect(slideText(entries, 2)).not.toContain('BetaInhalt');
+  });
+});
+
+test.describe('Pptx_When_exporting_a_selection', () => {
+  test('then_only_selected_objects_and_their_media_are_embedded', async ({ page }) => {
+    await open(page);
+    const ids = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      const note = t.board.create({ type: 'note', x: 0, y: 0, w: 200, h: 160, color: 'yellow', text: 'Links', fontSize: 16, align: 'center' });
+      t.board.create({ type: 'note', x: 600, y: 0, w: 200, h: 160, color: 'pink', text: 'NichtDabeiSecret', fontSize: 16, align: 'center' });
+      const c = document.createElement('canvas');
+      c.width = 32;
+      c.height = 16;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#ff0000';
+      g.fillRect(0, 0, 32, 16);
+      const img = t.board.create({ type: 'image', x: 250, y: 0, w: 200, h: 100, src: c.toDataURL() });
+      return [note, img];
+    });
+    await page.evaluate(sel => (window as unknown as { tafel: { app: { state: { select(ids: string[]): void } } } }).tafel.app.state.select(sel), ids);
+    const { entries } = await exportPptx(page, { scope: 'Auswahl' });
+    expect(slideNames(entries)).toHaveLength(1);
+    expect(slideText(entries, 1)).toContain('<p:grpSp>');
+    expect(slideText(entries, 1)).toContain('<a:t>Links</a:t>');
+    expect([...entries.keys()].some(n => /^ppt\/media\/image\d+\./.test(n))).toBe(true);
+    expect(entries.get('ppt/slides/_rels/slide1.xml.rels')!.toString('utf8')).toContain('media/image1.');
+    const all = [...entries.values()].map(b => b.toString('utf8')).join('\n');
+    expect(all).not.toContain('NichtDabeiSecret');
+  });
+});
+
+test.describe('Pptx_When_exporting_vectors', () => {
+  test('then_curves_connectors_arrowheads_and_shape_text_are_native', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      t.board.create({ type: 'line', from: { x: 100, y: 120 }, to: { x: 350, y: 230 }, x: 0, y: 0, w: 0, h: 0, style: 'curve', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2, label: 'PfeilGrüße' });
+      t.board.create({ type: 'line', from: { x: 100, y: 400 }, to: { x: 300, y: 400 }, x: 0, y: 0, w: 0, h: 0, style: 'straight', startCap: 'none', endCap: 'none', color: 'dark', width: 2 });
+      t.board.create({ type: 'shape', kind: 'rect', x: 100, y: 480, w: 240, h: 110, fill: 'white', stroke: 'dark', strokeWidth: 2, text: 'FormText', fontSize: 16 });
+    });
+    const { entries } = await exportPptx(page);
+    const s1 = slideText(entries, 1);
+    expect(s1).toContain('cubicBezTo');
+    expect(s1).toContain('tailEnd');
+    expect(s1).toContain('<p:cxnSp>');
+    expect(s1).toContain('<a:t>PfeilGrüße</a:t>');
+    expect(s1).toContain('<a:t>FormText</a:t>');
+    expect(entries.has('ppt/media/slide1.svg')).toBe(false);
+    const vector = await exportPptx(page, { vector: true });
+    expect(vector.entries.get('ppt/media/slide1.svg')!.toString('utf8')).toContain('PfeilGrüße');
+  });
+
+  test('then_user_text_is_escaped', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      t.board.create({ type: 'note', x: 0, y: 0, w: 220, h: 160, color: 'yellow', text: '<b>&"x"', fontSize: 16, align: 'center' });
+    });
+    const { entries } = await exportPptx(page);
+    const s1 = slideText(entries, 1);
+    expect(s1).toContain('&lt;b&gt;&amp;');
+    expect(s1).not.toContain('<a:t><b>');
+  });
+
+  test('then_the_43_ratio_changes_the_slide_size', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      t.board.create({ type: 'note', x: 0, y: 0, w: 200, h: 160, color: 'yellow', text: 'Format', fontSize: 16, align: 'center' });
+    });
+    const { entries } = await exportPptx(page, { ratio: '4:3' });
+    expect(entries.get('ppt/presentation.xml')!.toString('utf8')).toContain('cx="9144000" cy="6858000"');
+  });
+});
+
+test.describe('Pptx_When_opening_the_export_dialog', () => {
+  test('then_unavailable_scopes_are_absent_and_available_ones_enable', async ({ page }) => {
+    await open(page);
+    const noteId = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      t.board.create({ type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', fill: 'white' });
+      return t.board.create({ type: 'note', x: 50, y: 50, w: 200, h: 160, color: 'yellow', text: 'Drin', fontSize: 16, align: 'center' });
+    });
+    const openDialog = async () => {
+      await page.evaluate(() => (window as unknown as { tafel: { ctx: { run(id: string): void } } }).tafel.ctx.run('file.export'));
+      await page.locator('.dialog.export [data-format] button', { hasText: 'PPTX' }).click();
+    };
+    await openDialog();
+    const scope = page.locator('.dialog.export [data-scope]');
+    await expect(scope.locator('button', { hasText: 'Frames als Folien' })).toBeVisible();
+    await expect(scope.locator('button', { hasText: 'Auswahl' })).toHaveCount(0);
+    await expect(page.locator('.dialog.export [data-ratio] button', { hasText: '16:9' })).toBeVisible();
+    await expect(page.locator('.dialog.export [data-ratio] button', { hasText: 'Original' })).toBeVisible();
+    await page.locator('.dialog.export [data-cancel]').click();
+    await page.evaluate(id => (window as unknown as { tafel: { app: { state: { select(ids: string[]): void } } } }).tafel.app.state.select([id]), noteId);
+    await openDialog();
+    await expect(page.locator('.dialog.export [data-scope] button', { hasText: 'Auswahl' })).toBeVisible();
+  });
+
+  test('then_all_pptx_controls_fit_a_narrow_viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      t.board.create({ type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', fill: 'white' });
+      t.board.create({ type: 'note', x: 50, y: 50, w: 200, h: 160, color: 'yellow', text: 'Drin', fontSize: 16, align: 'center' });
+    });
+    await page.evaluate(() => (window as unknown as { tafel: { ctx: { run(id: string): void } } }).tafel.ctx.run('file.export'));
+    await page.locator('.dialog.export [data-format] button', { hasText: 'PPTX' }).click();
+    const dialog = page.locator('.dialog.export');
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(391);
+    await expect(page.locator('.dialog.export [data-ratio] button', { hasText: '16:9' })).toBeVisible();
+    await expect(page.locator('.dialog.export [data-ratio] button', { hasText: '4:3' })).toBeVisible();
+    await expect(page.locator('.dialog.export [data-ratio] button', { hasText: 'Original' })).toBeVisible();
+    await expect(page.locator('.dialog.export [data-scope] button', { hasText: 'Frames als Folien' })).toBeVisible();
+    await expect(page.locator('.dialog.export [data-go]')).toBeVisible();
+  });
+});
