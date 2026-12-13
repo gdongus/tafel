@@ -195,3 +195,11 @@ it('Curves_When_zoomed_then_long_bends_stay_within_a_quarter_pixel_of_the_cubic'
   }
   expect(path).toContain(600);
 });
+
+it('Curves_When_rendering_at_max_zoom_then_deviation_is_under_a_tenth_of_a_device_pixel_at_3x', () => {
+  const path = flattenCurve([0, 0, 400, 900, 800, 900, 1200, 0], undefined, 2);
+  for (let i = 2; i < path.length; i += 2) {
+    const t = (path[i - 2] + path[i]) / 2400;
+    expect(12 * Math.abs(2700 * t * (1 - t) - (path[i - 1] + path[i + 1]) / 2)).toBeLessThan(.1);
+  }
+});

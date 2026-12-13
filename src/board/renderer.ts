@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
-import { clamp, contains, polyOf, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
+import { clamp, contains, flattenCurve, routedPoints, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
 import { labelLayout, layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 import { frameTitles } from './hit';
@@ -233,9 +233,10 @@ export class Renderer {
     const { cam } = this;
     // Supersample thin diagonals only on boards with connectors. Cap the extra
     // pixel count on large screens and keep native density on high-DPI displays.
-    const density = Math.min(window.devicePixelRatio || 1, 2);
-    const extra = this.smoothLines && this.lineEnds.size ? Math.sqrt(5_000_000 / (this.width * this.height)) : 0;
-    const resolution = Math.max(density, Math.min(2, extra));
+    const dpr = window.devicePixelRatio || 1;
+    const density = Math.min(dpr, 2);
+    const extra = this.smoothLines && this.lineEnds.size ? Math.sqrt(8_294_400 / (this.width * this.height)) : 0;
+    const resolution = Math.max(density, Math.min(clamp(dpr, 2, 3), extra));
     if (resolution !== this.app.renderer.resolution) {
       this.app.renderer.resize(this.width, this.height, resolution);
       this.applyTextRes();
@@ -667,7 +668,10 @@ export class Renderer {
 
   private drawLine(n: Node, o: Line): void {
     n.c.position.set(0, 0);
-    const poly = polyOf(o, id => this.board.get(id));
+    const path = routedPoints(o, id => this.board.get(id));
+    // Twice the samples give a quarter of the interpolation error without
+    // increasing the cost of hit tests or obstacle routing.
+    const poly = o.style === 'curve' ? flattenCurve(path, undefined, 2) : path;
     const { color, alpha } = this.theme.rgba(`--ink-${o.color}`);
     const g = new Graphics();
     // Linie am Pfeil etwas kürzen, damit die Spitze sauber endet.
@@ -679,8 +683,9 @@ export class Renderer {
     }
     g.stroke({ width: o.width, color, cap: 'round', join: 'round' });
     g.alpha = alpha;
-    drawCap(g, poly, false, o.startCap, o.width, color);
-    drawCap(g, poly, true, o.endCap, o.width, color);
+    // The first and last distinct Bézier controls give the exact endpoint tangents.
+    drawCap(g, path, false, o.startCap, o.width, color);
+    drawCap(g, path, true, o.endCap, o.width, color);
     n.c.addChild(g);
     if (o.label?.trim()) {
       const lp = labelPosOf(o, id => this.board.get(id));

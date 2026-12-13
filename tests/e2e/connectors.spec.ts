@@ -283,3 +283,19 @@ test('Connectors_When_bending_with_minor_sideways_drift_then_the_arc_is_symmetri
     return canvas.width / canvas.clientWidth;
   })).toBeGreaterThan(1);
 });
+
+test.describe('Connectors_When_using_a_high_density_phone_screen', () => {
+  test.use({ viewport: { width: 420, height: 800 }, deviceScaleFactor: 3 });
+
+  test('then_thin_lines_render_at_native_density_while_the_board_has_connectors', async ({ page }) => {
+    await open(page);
+    const density = () => page.evaluate(() => {
+      const canvas = window.tafel.renderer.app.canvas;
+      return canvas.width / canvas.clientWidth;
+    });
+    const { line } = await setupLine(page, 'curve');
+    await expect.poll(density).toBe(3);
+    await page.evaluate(id => window.tafel.board.remove([id]), line);
+    await expect.poll(density).toBe(2);
+  });
+});
