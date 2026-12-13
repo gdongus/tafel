@@ -22,6 +22,7 @@ export type ActionId =
   | 'view.zoomSelection' | 'view.minimap' | 'view.frames' | 'view.present'
   | 'board.new'
   | 'file.save' | 'file.export' | 'file.open'
+  | 'line.resetRoute'
   | 'collab.share' | 'collab.timer' | 'collab.vote'
   | 'help.palette' | 'help.search' | 'help.shortcuts';
 

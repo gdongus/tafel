@@ -63,6 +63,16 @@ describe('Validate_When_importing_board_data', () => {
     expect(() => validateObjects([line])).toThrow(/x/);
   });
 
+  it('then_a_line_with_manual_routing_and_label_passes', () => {
+    const line = { id: 'l1', type: 'line', x: 0, y: 0, w: 1, h: 1, z: 1, from: { x: 0, y: 0 }, to: { x: 9, y: 9 }, style: 'elbow', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2, waypoints: [1, 2, 3, 4], ctrl: [1, 2, 3, 4], label: 'Fluss', labelAt: [5, 6] };
+    expect(() => validateObjects([line])).not.toThrow();
+  });
+
+  it('then_a_line_with_broken_manual_routing_fails', () => {
+    const line = { id: 'l1', type: 'line', x: 0, y: 0, w: 1, h: 1, z: 1, from: { x: 0, y: 0 }, to: { x: 9, y: 9 }, style: 'elbow', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2, waypoints: [1, Number.NaN] };
+    expect(() => validateObjects([line])).toThrow(/waypoints|Punkte/);
+  });
+
   it('then_a_non_string_text_fails', () => {
     expect(() => validateObjects([note({ text: 42 })])).toThrow(/text/);
   });

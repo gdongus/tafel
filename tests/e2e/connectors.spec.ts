@@ -1,0 +1,249 @@
+import { expect, test, type Page } from '@playwright/test';
+import { byType, lineEnds, objects, open, toScreen, type Obj } from './helpers';
+
+type End = { id?: string; x: number; y: number; ax?: number; ay?: number };
+type LineObj = Obj & { from: End; to: End; style: string; waypoints?: number[]; ctrl?: number[]; label?: string; labelAt?: number[] };
+
+/** Zwei Notizen nebeneinander (Alpha links, Beta rechts) und eine gebundene Linie. */
+async function setupLine(page: Page, style: 'straight' | 'elbow' | 'curve'): Promise<{ a: string; b: string; line: string }> {
+  return page.evaluate(st => {
+    type T = { board: { create(o: object): string } };
+    const t = (window as unknown as { tafel: T }).tafel;
+    const note = (x: number, text: string) => t.board.create({ type: 'note', x, y: 100, w: 160, h: 120, color: 'yellow', text, fontSize: 16, align: 'center' });
+    const a = note(100, 'Alpha');
+    const b = note(420, 'Beta');
+    const line = t.board.create({
+      type: 'line', x: 0, y: 0, w: 0, h: 0, style: st, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+      from: { id: a, x: 260, y: 160, ax: 1, ay: 0.5 }, to: { id: b, x: 420, y: 160, ax: 0, ay: 0.5 },
+    });
+    return { a, b, line };
+  }, style);
+}
+
+async function getLine(page: Page, id: string): Promise<LineObj> {
+  const l = (await objects(page)).find(o => o.id === id);
+  if (!l) throw new Error(`Linie fehlt: ${id}`);
+  return l as LineObj;
+}
+
+async function linePointsOf(page: Page, id: string): Promise<number[]> {
+  return page.evaluate(lid => (window as unknown as { tafel: { linePoints(id: string): number[] } }).tafel.linePoints(lid), id);
+}
+
+async function dragScreen(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 6 });
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+}
+
+async function selectLine(page: Page, id: string): Promise<void> {
+  const pts = await linePointsOf(page, id);
+  const mid = await toScreen(page, (pts[0] + pts[pts.length - 2]) / 2, (pts[1] + pts[pts.length - 1]) / 2);
+  await page.mouse.click(mid.x, mid.y);
+  await expect.poll(() => page.evaluate(lid => (window as unknown as { tafel: { app: { state: { selection: Set<string> } } } }).tafel.app.state.selection.has(lid), id)).toBe(true);
+}
+
+/** Segment schneidet das Innere des Rechtecks? (Berühren der Kante zählt nicht.) */
+function segmentCrossesRect(p: number[], seg: number, r: { x: number; y: number; w: number; h: number }): boolean {
+  const x0 = p[seg * 2], y0 = p[seg * 2 + 1], x1 = p[seg * 2 + 2], y1 = p[seg * 2 + 3];
+  const eps = 0.5;
+  const inX = Math.max(Math.min(x0, x1), r.x + eps) < Math.min(Math.max(x0, x1), r.x + r.w - eps);
+  const inY = Math.max(Math.min(y0, y1), r.y + eps) < Math.min(Math.max(y0, y1), r.y + r.h - eps);
+  return x0 === x1 ? x0 > r.x + eps && x0 < r.x + r.w - eps && inY
+    : y0 > r.y + eps && y0 < r.y + r.h - eps && inX;
+}
+
+function expectOrthogonalNoCrossing(pts: number[], rects: Array<{ x: number; y: number; w: number; h: number }>): void {
+  for (let s = 0; s + 3 < pts.length; s += 2) {
+    expect(pts[s] === pts[s + 2] || pts[s + 1] === pts[s + 3], `Segment ${s / 2} ist nicht achsparallel`).toBe(true);
+    for (const r of rects) expect(segmentCrossesRect(pts, s / 2, r), `Segment ${s / 2} kreuzt eine Notiz`).toBe(false);
+  }
+}
+
+for (const style of ['straight', 'elbow'] as const) {
+  test.describe(`Connectors_When_pulling_the_middle_of_a_${style}_line_down`, () => {
+    test('then_a_movable_orthogonal_u_with_longer_legs_keeps_both_bindings', async ({ page }) => {
+      await open(page);
+      const { a, b, line } = await setupLine(page, style);
+      const notes = await byType(page, 'note');
+      await selectLine(page, line);
+      const pts0 = await linePointsOf(page, line);
+      const mid = await toScreen(page, (pts0[0] + pts0[pts0.length - 2]) / 2, (pts0[1] + pts0[pts0.length - 1]) / 2);
+      await dragScreen(page, mid, { x: mid.x, y: mid.y + 130 });
+
+      await expect.poll(async () => (await getLine(page, line)).waypoints?.length).toBe(4);
+      const moved = await getLine(page, line);
+      expect(moved.from.id).toBe(a);
+      expect(moved.to.id).toBe(b);
+      const pts = await linePointsOf(page, line);
+      expectOrthogonalNoCrossing(pts, notes);
+      expect(pts).toEqual([180, 226, 180, 290, 500, 290, 500, 226]);
+      // Längere Beine: die Polylinie ist deutlich länger als die gerade Verbindung.
+      let length = 0;
+      for (let i = 0; i + 3 < pts.length; i += 2) length += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+      expect(length).toBeGreaterThan(400);
+      expect(pts[3]).toBeGreaterThan(pts0[1] + 100);
+
+      // Rueckgaengig macht die automatische Führung wiederher, Wiederholen stellt das U wieder her.
+      await page.keyboard.press('Control+z');
+      await expect.poll(async () => (await getLine(page, line)).waypoints).toBeUndefined();
+      await page.keyboard.press('Control+Shift+z');
+      await expect.poll(async () => (await getLine(page, line)).waypoints?.length).toBe(4);
+    });
+  });
+}
+
+test.describe('Connectors_When_dragging_segments_further', () => {
+  test('then_the_u_moves_and_a_second_detour_adds_more_bends_without_crossing_notes', async ({ page }) => {
+    await open(page);
+    const { line } = await setupLine(page, 'straight');
+    const notes = await byType(page, 'note');
+    await selectLine(page, line);
+    const pts0 = await linePointsOf(page, line);
+    const mid = await toScreen(page, (pts0[0] + pts0[pts0.length - 2]) / 2, (pts0[1] + pts0[pts0.length - 1]) / 2);
+    await dragScreen(page, mid, { x: mid.x, y: mid.y + 130 });
+    await expect.poll(async () => (await getLine(page, line)).waypoints?.length).toBe(4);
+
+    // Unterkante des U nach unten ziehen: beide Ecken wandern, die Schenkel werden laenger.
+    const bottom = await toScreen(page, 340, 290);
+    await dragScreen(page, bottom, { x: bottom.x, y: bottom.y + 50 });
+    await expect.poll(async () => (await getLine(page, line)).waypoints?.[1]).toBeCloseTo(340, 0);
+    expect((await getLine(page, line)).waypoints).toHaveLength(4);
+
+    // Ersten Schenkel nach rechts ziehen: ein zweiter Umweg entsteht (vier Ecken).
+    const leg = await toScreen(page, 180, 270);
+    await dragScreen(page, leg, { x: leg.x + 60, y: leg.y });
+    await expect.poll(async () => (await getLine(page, line)).waypoints?.length).toBe(8);
+    expectOrthogonalNoCrossing(await linePointsOf(page, line), notes);
+  });
+});
+
+test.describe('Connectors_When_dragging_the_midpoint_of_a_curve', () => {
+  test('then_the_curve_is_reshaped_and_the_bindings_stay', async ({ page }) => {
+    await open(page);
+    const { a, b, line } = await setupLine(page, 'curve');
+    await selectLine(page, line);
+    const before = await linePointsOf(page, line);
+    const midAt = (p: number[]) => ({ x: (p[0] + 3 * p[2] + 3 * p[4] + p[6]) / 8, y: (p[1] + 3 * p[3] + 3 * p[5] + p[7]) / 8 });
+    const m0 = midAt(before);
+    const s = await toScreen(page, m0.x, m0.y);
+    await dragScreen(page, s, { x: s.x, y: s.y + 110 });
+
+    await expect.poll(async () => (await getLine(page, line)).ctrl?.length).toBe(4);
+    const moved = await getLine(page, line);
+    expect(moved.from.id).toBe(a);
+    expect(moved.to.id).toBe(b);
+    const after = midAt(await linePointsOf(page, line));
+    expect(after.y).toBeCloseTo(m0.y + 110, 0);
+    expect(Math.abs(after.x - m0.x)).toBeLessThan(5);
+  });
+});
+
+test.describe('Connectors_When_sliding_an_endpoint_along_the_edge', () => {
+  test('then_it_stays_attached_and_a_deliberate_drop_on_another_note_reconnects', async ({ page }) => {
+    await open(page);
+    const { a, b, line } = await setupLine(page, 'straight');
+    await selectLine(page, line);
+    const endA = await toScreen(page, 266, 160);
+    await dragScreen(page, endA, { x: endA.x, y: endA.y + 45 });
+
+    await expect.poll(async () => (await getLine(page, line)).from.ay).toBeGreaterThan(0.7);
+    const slid = await getLine(page, line);
+    expect(slid.from.id).toBe(a);
+    expect(slid.from.ax).toBeCloseTo(1, 1);
+    expect(slid.from.ay).toBeLessThanOrEqual(1);
+
+    const now = await lineEnds(page, line);
+    const handle = await toScreen(page, now.a.x, now.a.y);
+    const c = await page.evaluate(() => (window as unknown as { tafel: { board: { create(o: object): string } } }).tafel.board.create({
+      type: 'note', x: 100, y: 340, w: 160, h: 120, color: 'blue', text: 'Gamma', fontSize: 16, align: 'center',
+    }));
+    await dragScreen(page, handle, await toScreen(page, 180, 400));
+    await expect.poll(async () => (await getLine(page, line)).from.id).toBe(c);
+    expect((await getLine(page, line)).to.id).toBe(b);
+  });
+});
+
+test.describe('Connectors_When_double_clicking_a_line', () => {
+  test('then_a_movable_label_can_be_added_moved_and_cleared', async ({ page }) => {
+    await open(page);
+    const { line } = await setupLine(page, 'straight');
+    await selectLine(page, line);
+    const mid = await toScreen(page, 340, 160);
+    await page.mouse.dblclick(mid.x, mid.y);
+    await expect.poll(async () => page.evaluate(() => (document.querySelector('.text-editor') as HTMLElement | null)?.style.display)).toBe('flex');
+    await page.keyboard.type('Fluss');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await getLine(page, line)).label).toBe('Fluss');
+    const labelled = await getLine(page, line);
+    expect(labelled.labelAt).toHaveLength(2);
+
+    // Beschriftung mit der Maus verschieben.
+    const at = labelled.labelAt!;
+    const from = await toScreen(page, at[0], at[1]);
+    await dragScreen(page, from, { x: from.x + 70, y: from.y + 10 });
+    await expect.poll(async () => Math.abs((await getLine(page, line)).labelAt![0] - at[0])).toBeGreaterThan(40);
+
+    // Erneut doppelklicken und leeren: Die Linie bleibt, die Beschriftung verschwindet.
+    const moved = await getLine(page, line);
+    const pos = await toScreen(page, moved.labelAt![0], moved.labelAt![1]);
+    await page.mouse.dblclick(pos.x, pos.y);
+    await expect.poll(async () => page.evaluate(() => (document.querySelector('.text-editor') as HTMLElement | null)?.style.display)).toBe('flex');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await getLine(page, line)).label).toBeFalsy();
+    expect((await getLine(page, line)).from.id).toBeTruthy();
+  });
+});
+
+test.describe('Connectors_When_resetting_the_routing_from_the_context_menu', () => {
+  test('then_the_line_returns_to_automatic_routing_and_keeps_its_bindings', async ({ page }) => {
+    await open(page);
+    const { a, b, line } = await setupLine(page, 'elbow');
+    await selectLine(page, line);
+    const mid = await toScreen(page, 340, 160);
+    await dragScreen(page, mid, { x: mid.x, y: mid.y + 120 });
+    await expect.poll(async () => (await getLine(page, line)).waypoints?.length).toBe(4);
+
+    const bottom = await toScreen(page, 340, 280);
+    await page.mouse.click(bottom.x, bottom.y, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Automatische Linienführung' }).click();
+    await expect.poll(async () => (await getLine(page, line)).waypoints).toBeUndefined();
+    const reset = await getLine(page, line);
+    expect(await linePointsOf(page, line)).toEqual([266, 160, 340, 160, 340, 160, 414, 160]);
+    expect(reset.from.id).toBe(a);
+    expect(reset.to.id).toBe(b);
+  });
+});
+
+test.describe('Connectors_When_a_bound_note_moves_after_manual_routing', () => {
+  test('then_the_ends_follow_the_notes_and_the_bends_persist_after_reload', async ({ page }) => {
+    await open(page, { local: false });
+    const { b, line } = await setupLine(page, 'straight');
+    await selectLine(page, line);
+    const mid = await toScreen(page, 340, 160);
+    await dragScreen(page, mid, { x: mid.x, y: mid.y + 130 });
+    await expect.poll(async () => (await getLine(page, line)).waypoints?.length).toBe(4);
+    const bends = (await getLine(page, line)).waypoints!;
+
+    await page.evaluate(bid => {
+      const t = (window as unknown as { tafel: { board: { update(id: string, p: object): void } } }).tafel;
+      t.board.update(bid, { x: 470 });
+    }, b);
+    const ends = await lineEnds(page, line);
+    expect(ends.b.x).toBeCloseTo(470 + 80, 0);
+    expect((await getLine(page, line)).waypoints).toEqual(bends);
+    await page.waitForTimeout(500);
+
+    await page.reload();
+    await page.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
+    await expect.poll(async () => (await byType(page, 'line')).length).toBe(1);
+    const reloaded = (await byType(page, 'line'))[0] as LineObj;
+    expect(reloaded.waypoints).toEqual(bends);
+    expect(reloaded.from.id).toBeTruthy();
+    expect(reloaded.to.id).toBe(b);
+  });
+});

@@ -1,7 +1,7 @@
 import { formatHash, recentBoards } from '../collab/session';
 import { defaults, NOTE_SIZE } from '../commands';
-import { objBounds } from '../model/geom';
-import type { Frame, NewObj, Obj } from '../model/types';
+import { hasManualRouting, objBounds } from '../model/geom';
+import type { Frame, Line, NewObj, Obj } from '../model/types';
 import { anchorOf, closePopover, esc, html, isMac, keys, openDialog, openPopover, toast } from './dom';
 import type { ActionId, Ctx } from './ctx';
 import { icon } from './icons';
@@ -42,6 +42,16 @@ export function openCanvasMenu(ctx: Ctx, at: { x: number; y: number }, w: { x: n
     el.append(actionItem(ctx, 'arrange.front'), actionItem(ctx, 'arrange.back'));
     if (sel.length > 1) el.append(actionItem(ctx, sel.some(o => (o as Obj & { group?: string }).group) ? 'arrange.ungroup' : 'arrange.group'));
     el.append(actionItem(ctx, 'arrange.lock', sel.every(o => o.locked) ? 'Entsperren' : 'Sperren'));
+    if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
+      const line = sel[0] as Line;
+      const lab = item(line.label ? 'Beschriftung bearbeiten' : 'Beschriftung hinzufügen', 'text');
+      lab.onclick = () => {
+        closePopover();
+        app.startEdit(line.id, false);
+      };
+      el.append(lab);
+      if (hasManualRouting(line)) el.append(actionItem(ctx, 'line.resetRoute', 'Automatische Linienführung'));
+    }
     sep();
     el.append(actionItem(ctx, 'view.zoomSelection'));
     const del = actionItem(ctx, 'edit.delete');

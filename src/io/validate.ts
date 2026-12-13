@@ -11,7 +11,7 @@ const REQ_STR: Record<string, string[]> = {
 };
 const TYPES = [...Object.keys(REQ_STR), 'line', 'pen', 'comment'];
 /** Optionale Textfelder: falls vorhanden, müssen sie Text sein. */
-const OPT_STR = ['color', 'align', 'author', 'kind', 'fill', 'stroke', 'style', 'startCap', 'endCap'];
+const OPT_STR = ['color', 'align', 'author', 'kind', 'fill', 'stroke', 'style', 'startCap', 'endCap', 'label'];
 function fail(msg: string): never {
   throw new Error(msg);
 }
@@ -44,6 +44,12 @@ function validateObject(o: unknown): void {
     if (!Array.isArray(o.points) || o.points.some(p => typeof p !== 'number' || !Number.isFinite(p))) fail('Punkte falsch');
   }
   if (type === 'line') {
+    for (const f of ['waypoints', 'ctrl', 'labelAt']) {
+      const v = o[f];
+      if (v !== undefined && (!Array.isArray(v) || v.length % 2 !== 0 || v.some(n => typeof n !== 'number' || !Number.isFinite(n)))) fail(`Punkte falsch: ${f}`);
+    }
+    if (o.ctrl !== undefined && (o.ctrl as unknown[]).length !== 4) fail('Punkte falsch: ctrl');
+    if (o.labelAt !== undefined && (o.labelAt as unknown[]).length !== 2) fail('Punkte falsch: labelAt');
     for (const end of ['from', 'to']) {
       const e = o[end];
       if (!isObj(e)) fail('Objekt falsch');

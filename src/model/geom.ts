@@ -262,10 +262,84 @@ export function pinEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup): Pick<Line
   return { from: pin(line.from, b), to: pin(line.to, a) };
 }
 
-/** Polylinie bzw. Kurven-Stützpunkte einer Linie. Kurven: Startpunkt, dann je Segment zwei Kontrollpunkte und Endpunkt. */
-export function linePoints(line: Pick<Line, 'from' | 'to' | 'style'>, get: Lookup): number[] {
-  const { a, b } = resolveEnds(line, get);
+const finitePairs = (pts: number[] | undefined): number[] | null =>
+  Array.isArray(pts) && pts.length >= 2 && pts.length % 2 === 0 && pts.every(Number.isFinite) ? pts : null;
+
+/** Hat die Linie eine manuelle Führung (Ecken oder Kurven-Steuerpunkte)? */
+export function hasManualRouting(line: Pick<Line, 'waypoints' | 'autoDock' | 'ctrl'>): boolean {
+  return !!finitePairs(line.waypoints) || !!finitePairs(line.ctrl);
+}
+
+type Route = Pick<Line, 'from' | 'to' | 'style' | 'waypoints' | 'autoDock' | 'ctrl'>;
+
+/** Keep the original pins for Reset. Materialize the visible pins for further manual edits. */
+export function dockedEnds(line: Route, get: Lookup) {
+  if (!line.autoDock || line.waypoints?.length !== 4 || !line.from.id || !line.to.id) return;
+  const left = get(line.from.id), right = get(line.to.id);
+  if (!left || !right) return;
+  const y = line.waypoints[1];
+  const below = y > Math.max(left.y + left.h, right.y + right.h) + GAP * 2;
+  if (!below && y >= Math.min(left.y, right.y) - GAP * 2) return;
+  const pin = { ax: 0.5, ay: below ? 1 : 0 };
+  return { from: { ...line.from, ...pin }, to: { ...line.to, ...pin } };
+}
+
+/** Polylinie bzw. Kurven-Stützpunkte einer Linie. Kurven: [p0, c1, c2, p1].
+ *  Manuelle Führungen (waypoints/ctrl) stehen in Weltkoordinaten und bleiben
+ *  stehen, wenn gebundene Objekte sich bewegen; ältere Linien ohne sie werden automatisch geroutet. */
+export function linePoints(line: Route, get: Lookup): number[] {
+  const { a, b } = resolveEnds(dockedEnds(line, get) ?? line, get);
+  if (line.style === 'curve') {
+    const ctrl = finitePairs(line.ctrl);
+    if (ctrl && ctrl.length === 4) return [a.x, a.y, ctrl[0], ctrl[1], ctrl[2], ctrl[3], b.x, b.y];
+    return routePoints(a, b, line.style);
+  }
+  const wps = finitePairs(line.waypoints);
+  if (wps && line.autoDock && wps.length === 4) return [a.x, a.y, a.x, wps[1], b.x, wps[1], b.x, b.y];
+  if (wps) return [a.x, a.y, ...wps, b.x, b.y];
   return routePoints(a, b, line.style);
+}
+
+/** Punkt bei halber Polylinien-Länge (Beschriftungs- und Kurvenmitte). */
+export function polyMidpoint(pts: number[]): { x: number; y: number } {
+  if (pts.length < 2) return { x: 0, y: 0 };
+  let total = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) total += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+  let left = total / 2;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const len = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+    if (left <= len && len > 0) return { x: pts[i] + ((pts[i + 2] - pts[i]) * left) / len, y: pts[i + 1] + ((pts[i + 3] - pts[i + 1]) * left) / len };
+    left -= len;
+  }
+  return { x: pts[pts.length - 2], y: pts[pts.length - 1] };
+}
+
+/** Kubische Bézierkurve (Stützpunkte [p0, c1, c2, p1]) an der Stelle t. */
+export function curvePoint(p: number[], t: number): { x: number; y: number } {
+  const u = 1 - t;
+  const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+  return { x: a * p[0] + b * p[2] + c * p[4] + d * p[6], y: a * p[1] + b * p[3] + c * p[5] + d * p[7] };
+}
+
+/** Mögliche Mitte der Beschriftung: explizite Position oder Mitte der Linie. */
+export function labelPosOf(line: Route & Pick<Line, 'labelAt'>, get: Lookup): { x: number; y: number } {
+  const at = finitePairs(line.labelAt);
+  if (at) return { x: at[0], y: at[1] };
+  return polyMidpoint(polyOf(line, get));
+}
+
+/** Nächstes Segment einer offenen Polylinie zu einem Punkt (Index, Lage und Abstand). */
+export function segmentAt(pts: number[], x: number, y: number): { seg: number; t: number; dist: number } | null {
+  if (pts.length < 4) return null;
+  let best: { seg: number; t: number; dist: number } | null = null;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 ? clamp(((x - pts[i]) * dx + (y - pts[i + 1]) * dy) / l2, 0, 1) : 0;
+    const dist = Math.hypot(x - (pts[i] + dx * t), y - (pts[i + 1] + dy * t));
+    if (!best || dist < best.dist) best = { seg: i / 2, t, dist };
+  }
+  return best;
 }
 
 interface RouteEnd extends Point {
@@ -387,7 +461,7 @@ export function flattenCurve(p: number[], steps = 24): number[] {
   return out;
 }
 
-export function polyOf(line: Pick<Line, 'from' | 'to' | 'style'>, get: Lookup): number[] {
+export function polyOf(line: Route, get: Lookup): number[] {
   const pts = linePoints(line, get);
   return line.style === 'curve' ? flattenCurve(pts) : pts;
 }
@@ -595,6 +669,15 @@ export function smooth(pts: number[], iterations = 2): number[] {
 
 /** Begrenzungsrechteck eines Objekts in Weltkoordinaten (Linien: aus ihren Endpunkten). */
 export function objBounds(o: Obj, get: Lookup): Rect {
-  if (o.type === 'line') return polyBounds(polyOf(o, get), o.width + 6);
+  if (o.type === 'line') {
+    const pts = polyOf(o, get);
+    const b = polyBounds(pts, o.width + 6);
+    if (o.label?.trim()) {
+      const lp = labelPosOf(o, get);
+      const lb = { x: lp.x - 70, y: lp.y - 16, w: 140, h: 32 };
+      return { x: Math.min(b.x, lb.x), y: Math.min(b.y, lb.y), w: Math.max(b.x + b.w, lb.x + lb.w) - Math.min(b.x, lb.x), h: Math.max(b.y + b.h, lb.y + lb.h) - Math.min(b.y, lb.y) };
+    }
+    return b;
+  }
   return { x: o.x, y: o.y, w: o.w, h: o.h };
 }

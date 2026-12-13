@@ -2,8 +2,8 @@ import { drawCap } from './renderer';
 import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
-import { cloneObjects, defaults, NOTE_SIZE } from '../commands';
-import { edgeAnchor, anchorPoint, offsetAnchor, anchorFor, center, clamp, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Anchor, type Cam } from '../model/geom';
+import { cloneObjects, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
+import { edgeAnchor, anchorPoint, offsetAnchor, type Anchor, anchorFor, center, clamp, curvePoint, dockedEnds, flattenCurve, labelPosOf, linePoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -26,6 +26,10 @@ type Drag =
   | { kind: 'create'; start: { x: number; y: number }; cur: { x: number; y: number } }
   | { kind: 'line'; from: Endpoint; cur: { x: number; y: number }; target: Obj | null; moved: boolean }
   | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null; cur?: { x: number; y: number } }
+  | { kind: 'segdrag'; id: string; seg: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
+  | { kind: 'wptdrag'; id: string; index: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
+  | { kind: 'curvedrag'; id: string; grab: { x: number; y: number }; startCtrl: number[]; moved: boolean }
+  | { kind: 'labeldrag'; id: string; grab: { x: number; y: number }; startAt: { x: number; y: number }; moved: boolean }
   | { kind: 'pen'; points: number[] }
   | { kind: 'erase'; removed: Set<string> }
   | { kind: 'pinch'; d0: number; cam: Cam; mid: { x: number; y: number } };
@@ -270,6 +274,14 @@ export class Interaction {
         app.state.emit('drag');
         return;
       }
+      // Segment, Ecke, Kurvenmitte oder Beschriftung ziehen (nur bei Auswahl sichtbar).
+      const feature = this.lineFeature(sel[0], s, w);
+      if (feature) {
+        this.beginDragAction();
+        this.drag = feature;
+        app.state.emit('drag');
+        return;
+      }
     }
     const handle = this.handleAt(s);
     if (handle) {
@@ -448,8 +460,53 @@ export class Interaction {
         d.cur = w;
         d.target = this.connectionCandidate(w, other);
         const ep: Endpoint = d.target ? this.bind(d.target, w, this.endPoint(d.end === 'from' ? line.to : line.from)) : { x: w.x, y: w.y };
-        this.schedule(() => app.board.update(d.id, { [d.end]: ep } as Partial<Line>));
+        const pins = dockedEnds(line, id => app.board.get(id));
+        const fixed = line.autoDock ? { ...pins, autoDock: undefined, waypoints: linePoints(line, id => app.board.get(id)).slice(2, -2) } : {};
+        this.schedule(() => app.board.update(d.id, { ...fixed, [d.end]: ep } as Partial<Line>));
         app.renderer.requestRender();
+        return;
+      }
+      case 'segdrag': {
+        const wpts = this.segDragWaypoints(d, w);
+        if (wpts.length !== d.startWpts.length || wpts.some((v, i) => v !== d.startWpts[i])) {
+          d.moved = true;
+          const line = app.board.get(d.id);
+          if (line?.type !== 'line') return;
+          const patch: Partial<Line> = { waypoints: wpts };
+          if (!d.startWpts.length && d.startPts[1] === d.startPts[3] && line.from.id && line.to.id) patch.autoDock = true;
+          if (line.autoDock && wpts.length > 4) Object.assign(patch, dockedEnds(line, id => app.board.get(id)), { autoDock: undefined });
+          this.schedule(() => app.board.update(d.id, patch));
+          app.renderer.requestRender();
+        }
+        return;
+      }
+      case 'wptdrag': {
+        const wpts = this.wptDragWaypoints(d, w);
+        if (wpts.some((v, i) => v !== d.startWpts[i])) {
+          d.moved = true;
+          this.schedule(() => app.board.update(d.id, { waypoints: wpts } as Partial<Line>));
+          app.renderer.requestRender();
+        }
+        return;
+      }
+      case 'curvedrag': {
+        const delta = { x: w.x - d.grab.x, y: w.y - d.grab.y };
+        if (Math.hypot(delta.x, delta.y) > 0.01) {
+          d.moved = true;
+          // Both handles contribute 3/8 at t=0.5. Keep the midpoint under the pointer.
+          const ctrl = d.startCtrl.map((v, i) => v + (i % 2 ? delta.y : delta.x) * 4 / 3);
+          this.schedule(() => app.board.update(d.id, { ctrl } as Partial<Line>));
+          app.renderer.requestRender();
+        }
+        return;
+      }
+      case 'labeldrag': {
+        const delta = { x: w.x - d.grab.x, y: w.y - d.grab.y };
+        if (Math.hypot(delta.x, delta.y) > 0.01) {
+          d.moved = true;
+          this.schedule(() => app.board.update(d.id, { labelAt: [d.startAt.x + delta.x, d.startAt.y + delta.y] } as Partial<Line>));
+          app.renderer.requestRender();
+        }
         return;
       }
       case 'pen': {
@@ -474,7 +531,10 @@ export class Interaction {
       for (const o of d.orig.values()) {
         if (o.type === 'line') {
           const mv = (e: Endpoint): Endpoint => (e.id && app.board.has(e.id) ? e : { ...(e.id ? { id: e.id } : {}), x: e.x + dx, y: e.y + dy });
-          app.board.update(o.id, { from: mv(o.from), to: mv(o.to) } as Partial<Line>);
+          // Wandern beide Enden mit (frei oder an mitbewegten Objekten), wandern Ecken und Beschriftung mit.
+          const shifted = (e: Endpoint) => !(e.id && app.board.has(e.id)) || d.orig.has(e.id);
+          const points = shifted(o.from) && shifted(o.to) ? mapLinePoints(o, (x, y) => [x + dx, y + dy]) : {};
+          app.board.update(o.id, { from: mv(o.from), to: mv(o.to), ...points } as Partial<Line>);
         } else app.board.update(o.id, { x: o.x + dx, y: o.y + dy });
       }
     });
@@ -502,8 +562,10 @@ export class Interaction {
       for (const o of d.orig.values()) {
         const nx = x0 + (o.x - b.x) * sx, ny = y0 + (o.y - b.y) * sy;
         if (o.type === 'line') {
-          const mv = (e: Endpoint): Endpoint => (e.id ? e : { x: x0 + (e.x - b.x) * sx, y: y0 + (e.y - b.y) * sy });
-          app.board.update(o.id, { from: mv(o.from), to: mv(o.to) } as Partial<Line>);
+          const mv = (e: Endpoint): Endpoint => (e.id && app.board.has(e.id) ? e : { x: x0 + (e.x - b.x) * sx, y: y0 + (e.y - b.y) * sy });
+          const scaled = (e: Endpoint) => !(e.id && app.board.has(e.id)) || d.orig.has(e.id);
+          const points = scaled(o.from) && scaled(o.to) ? mapLinePoints(o, (x, y) => [x0 + (x - b.x) * sx, y0 + (y - b.y) * sy]) : {};
+          app.board.update(o.id, { from: mv(o.from), to: mv(o.to), ...points } as Partial<Line>);
         } else if (o.type === 'pen') {
           app.board.update(o.id, { x: nx, y: ny, w: o.w * sx, h: o.h * sy, points: o.points.map((v, i) => (i % 2 ? v * sy : v * sx)) } as Partial<Pen>);
         } else if (o.type === 'text') {
@@ -566,6 +628,16 @@ export class Interaction {
         if (e.type !== 'pointercancel') this.finishLine(d);
         break;
       case 'endpoint': break;
+      case 'segdrag': case 'wptdrag': case 'curvedrag': case 'labeldrag': {
+        if (!d.moved) {
+          // Zweiter Klick ohne Ziehen auf der Linie: Beschriftung bearbeiten.
+          const now = performance.now();
+          const isDouble = now - this.lastClick.t < 400 && Math.hypot(w.x - this.lastClick.x, w.y - this.lastClick.y) * this.z < 6;
+          this.lastClick = { t: now, x: w.x, y: w.y };
+          if (isDouble) this.dblclickAt(w);
+        }
+        break;
+      }
       case 'pen': this.finishPen(d); break;
       case 'erase': break;
       case 'marquee': break;
@@ -767,7 +839,7 @@ export class Interaction {
       return;
     }
     if (hit && !hit.locked) {
-      if (hit.type === 'note' || hit.type === 'text' || hit.type === 'shape' || hit.type === 'frame') {
+      if (hit.type === 'note' || hit.type === 'text' || hit.type === 'shape' || hit.type === 'frame' || hit.type === 'line') {
         app.state.select([hit.id]);
         app.startEdit(hit.id, false);
       } else if (hit.type === 'comment') app.openComment(hit.id);
@@ -844,6 +916,13 @@ export class Interaction {
         this.setCursor('crosshair');
         return;
       }
+      const selNow = app.selected();
+      if (selNow.length === 1 && selNow[0].type === 'line' && !selNow[0].locked && !app.editingId) {
+        if (this.endpointAt(selNow[0], s) || this.lineFeature(selNow[0], s, w)) {
+          this.setCursor('move');
+          return;
+        }
+      }
       this.updateCursor();
       const hit = hitTest(app.board, w.x, w.y, this.z) ?? null;
       // Zwischen Objekt und seinen Verbindungspunkten bleibt der Hover stehen, damit man sie erreicht.
@@ -915,6 +994,111 @@ export class Interaction {
     if (Math.hypot(s.x - a.x, s.y - a.y) <= 6 + this.slop()) return 'from';
     if (Math.hypot(s.x - b.x, s.y - b.y) <= 6 + this.slop()) return 'to';
     return null;
+  }
+
+  /** Greifbare Teile einer ausgewählten Linie: Beschriftung, Ecken, Kurvenmitte, Segmente. */
+  private lineFeature(line: Line, s: { x: number; y: number }, w: { x: number; y: number }): Drag | null {
+    const get = (id: string) => this.app.board.get(id);
+    const near = (p: { x: number; y: number }) => {
+      const q = worldToScreen(this.app.cam, p.x, p.y);
+      return Math.hypot(s.x - q.x, s.y - q.y) <= 6 + this.slop();
+    };
+    if (line.label?.trim()) {
+      const lp = labelPosOf(line, get);
+      const q = worldToScreen(this.app.cam, lp.x, lp.y);
+      if (Math.hypot(s.x - q.x, s.y - q.y) <= 18 + this.slop()) return { kind: 'labeldrag', id: line.id, grab: w, startAt: lp, moved: false };
+    }
+    const pts = linePoints(line, get);
+    if (line.style === 'curve') {
+      const startCtrl = pts.slice(2, 6);
+      if (near(curvePoint(pts, 0.5))) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
+      const seg = segmentAt(flattenCurve(pts), w.x, w.y);
+      if (seg && seg.dist <= (6 + this.slop()) / this.z) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
+      return null;
+    }
+    // A flat automatic elbow has two coincident corners. Drag it as one segment.
+    if (!line.waypoints && pts.length === 8 && pts[2] === pts[4] && pts[3] === pts[5]) pts.splice(2, 4);
+    const startWpts = pts.slice(2, -2);
+    for (let i = 0; i < startWpts.length; i += 2) {
+      if (near({ x: startWpts[i], y: startWpts[i + 1] })) return { kind: 'wptdrag', id: line.id, index: i / 2, grab: w, startPts: pts, startWpts, moved: false };
+    }
+    const seg = segmentAt(pts, w.x, w.y);
+    if (seg && seg.dist <= (6 + this.slop()) / this.z) return { kind: 'segdrag', id: line.id, seg: seg.seg, grab: w, startPts: pts, startWpts, moved: false };
+    return null;
+  }
+
+  /** Neue Ecken beim Ziehen eines Segments: Innere Segmente wandern, an den Enden entsteht ein Umweg. */
+  private segDragWaypoints(d: Extract<Drag, { kind: 'segdrag' }>, w: { x: number; y: number }): number[] {
+    const P = d.startPts;
+    const seg = d.seg;
+    const px = P[seg * 2], py = P[seg * 2 + 1], qx = P[seg * 2 + 2], qy = P[seg * 2 + 3];
+    const dx = qx - px, dy = qy - py;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) return d.startWpts;
+    const nx = -dy / len, ny = dx / len;
+    const amt = (w.x - d.grab.x) * nx + (w.y - d.grab.y) * ny;
+    if (Math.abs(amt) < 0.01) return d.startWpts.slice();
+    const off = { x: nx * amt, y: ny * amt };
+    const wpts = d.startWpts.slice();
+    const W = wpts.length / 2;
+    if (seg >= 1 && seg <= W - 1) {
+      // Beide Enden sind Ecken: das Segment wandern lassen (Mitte des U).
+      wpts.splice((seg - 1) * 2, 4, px + off.x, py + off.y, qx + off.x, qy + off.y);
+    } else if (W) {
+      // Keep a short lead at the bound end and avoid doubling back along the next segment.
+      const k = seg === 0 ? 0.25 : 0.75;
+      const x = px + k * dx, y = py + k * dy;
+      if (seg === 0) wpts.splice(0, 2, x, y, x + off.x, y + off.y, qx + off.x, qy + off.y);
+      else wpts.splice(wpts.length - 2, 2, px + off.x, py + off.y, x + off.x, y + off.y, x, y);
+    } else {
+      // Segment an einem Linienende: Umweg mit zwei neuen Ecken quer zur Richtung.
+      wpts.splice(seg * 2, 0, px + off.x, py + off.y, qx + off.x, qy + off.y);
+    }
+    return wpts;
+  }
+
+  /** Neue Ecken beim Ziehen einer Ecke: achsparallel bleibt achsparallel, Nachbarn wandern mit. */
+  private wptDragWaypoints(d: Extract<Drag, { kind: 'wptdrag' }>, w: { x: number; y: number }): number[] {
+    const P = d.startPts;
+    const wi = d.index;
+    const pi = wi + 1;
+    const pt = (i: number) => ({ x: P[i * 2], y: P[i * 2 + 1] });
+    const prev = pt(pi - 1), cur = pt(pi), next = pt(pi + 1);
+    const prevEnd = pi - 1 === 0;
+    const nextEnd = pi + 1 === P.length / 2 - 1;
+    const delta = { x: w.x - d.grab.x, y: w.y - d.grab.y };
+    const wpts = d.startWpts.slice();
+    const setW = (i: number, x: number, y: number) => { wpts[i * 2] = x; wpts[i * 2 + 1] = y; };
+    const shiftW = (i: number, mx: number, my: number) => setW(i, wpts[i * 2] + mx, wpts[i * 2 + 1] + my);
+    const axisOf = (a: { x: number; y: number }, b: { x: number; y: number }): 'h' | 'v' | null => {
+      if (Math.abs(b.x - a.x) < 0.5 && Math.abs(b.y - a.y) < 0.5) return null;
+      if (Math.abs(b.y - a.y) < 0.5) return 'h';
+      if (Math.abs(b.x - a.x) < 0.5) return 'v';
+      return null;
+    };
+    const A = axisOf(prev, cur), B = axisOf(cur, next);
+    if (A && B && !prevEnd && !nextEnd) {
+      if (A === B) {
+        if (A === 'h') setW(wi, cur.x + delta.x, cur.y); else setW(wi, cur.x, cur.y + delta.y);
+      } else if (Math.abs(delta.x) >= Math.abs(delta.y)) {
+        setW(wi, cur.x + delta.x, cur.y);
+        shiftW(A === 'h' ? wi + 1 : wi - 1, delta.x, 0);
+      } else {
+        setW(wi, cur.x, cur.y + delta.y);
+        shiftW(A === 'v' ? wi + 1 : wi - 1, 0, delta.y);
+      }
+    } else if (A && B && prevEnd && !nextEnd) {
+      const mv = A === 'v' ? { x: 0, y: delta.y } : { x: delta.x, y: 0 };
+      setW(wi, cur.x + mv.x, cur.y + mv.y);
+      shiftW(wi + 1, mv.x, mv.y);
+    } else if (A && B && nextEnd && !prevEnd) {
+      const mv = B === 'v' ? { x: 0, y: delta.y } : { x: delta.x, y: 0 };
+      setW(wi, cur.x + mv.x, cur.y + mv.y);
+      shiftW(wi - 1, mv.x, mv.y);
+    } else {
+      setW(wi, cur.x + delta.x, cur.y + delta.y);
+    }
+    return wpts;
   }
 
   /** Only the object under a connector or a moving endpoint offers anchors. */
@@ -1069,10 +1253,25 @@ export class Interaction {
         g.roundRect(h.x - HANDLE_R + 2.5, h.y - HANDLE_R + 2.5, HANDLE_R * 2 - 5, HANDLE_R * 2 - 5, 2).fill(surface).stroke({ width: 1.25, color: accent });
       }
       if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
-        const pts = polyOf(sel[0], id => app.board.get(id));
+        const line = sel[0];
+        const pts = linePoints(line, id => app.board.get(id));
         for (const [x, y] of [[pts[0], pts[1]], [pts[pts.length - 2], pts[pts.length - 1]]]) {
           const p = toS(x, y);
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
+        }
+        if (line.style === 'curve') {
+          const m = curvePoint(pts, 0.5);
+          const p = toS(m.x, m.y);
+          g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });
+        } else {
+          for (let i = 2; i < pts.length - 2; i += 2) {
+            const p = toS(pts[i], pts[i + 1]);
+            g.rect(p.x - 5, p.y - 5, 10, 10).fill(surface).stroke({ width: 1.25, color: accent });
+          }
+          for (let i = 0; i + 3 < pts.length; i += 2) {
+            const p = toS((pts[i] + pts[i + 2]) / 2, (pts[i + 1] + pts[i + 3]) / 2);
+            g.circle(p.x, p.y, 3.5).fill(accent);
+          }
         }
       }
       const dots = this.dots();

@@ -2,7 +2,7 @@ import { moreColors, paint } from './color';
 import { papers } from './schemes';
 import { pickSticker } from './stickers';
 import { toggleVote } from '../commands';
-import { worldToScreen } from '../model/geom';
+import { hasManualRouting, worldToScreen } from '../model/geom';
 import {
   INK_COLORS, SHAPE_KINDS,
   type Cap, type Fill, type InkColor, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
@@ -317,7 +317,7 @@ export class ContextBar {
               closePopover();
               s.lineStyle = st;
               s.emit('prefs');
-              this.patch(objs, () => ({ style: st }));
+              this.patch(objs, () => ({ style: st, waypoints: undefined, autoDock: undefined, ctrl: undefined }));
             }, { pressed: st === style }));
           }
           openPopover(this.ctx.root, this.panel(row), b, { side: this.side(), align: 'center' });
@@ -327,6 +327,8 @@ export class ContextBar {
         out.push(this.button(capIcon(ec, false), 'Ende', () => this.patch(objs, () => ({ endCap: nextCap(ec) }))));
         out.push(this.strokeButton(objs, first.color as InkColor, first.width as number, [1, 2, 3, 5, 8], 'color', 'width'));
         out.push(this.button('dash', 'Gestrichelt', () => this.patch(objs, o => ({ dashed: !(o as { dashed?: boolean }).dashed || undefined })), { pressed: !!first.dashed }));
+        if (objs.length === 1) out.push(this.button('text', first.label ? 'Beschriftung bearbeiten' : 'Beschriftung hinzufügen', () => app.startEdit(first.id, false)));
+        if (objs.some(o => o.type === 'line' && hasManualRouting(o))) out.push(this.button('straight', 'Automatische Linienführung', () => this.ctx.run('line.resetRoute')));
         break;
       }
       case 'pen':

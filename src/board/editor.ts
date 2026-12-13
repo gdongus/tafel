@@ -1,7 +1,7 @@
 import type { App } from '../app';
 import { mergeText } from '../model/board';
-import { shapeTextBox, worldToScreen } from '../model/geom';
-import type { Frame, Note, TextObj } from '../model/types';
+import { labelPosOf, shapeTextBox, worldToScreen } from '../model/geom';
+import type { Frame, Line, Note, TextObj } from '../model/types';
 import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 
 /**
@@ -83,7 +83,7 @@ export class Editor {
     if (this.id) this.stop();
     this.id = id;
     this.app.editingId = id;
-    const text = o.type === 'frame' ? o.title : 'text' in o ? (o as Note).text : '';
+    const text = o.type === 'frame' ? o.title : o.type === 'line' ? (o.label ?? '') : 'text' in o ? (o as Note).text : '';
     this.base = text;
     this.composing = false;
     this.el.textContent = text;
@@ -170,18 +170,26 @@ export class Editor {
       this.position();
       return;
     }
-    if (!('text' in o)) {
+    if (o.type !== 'line' && !('text' in o)) {
       this.position();
       return;
     }
-    const cur = (o as Note).text ?? '';
+    const cur = o.type === 'line' ? o.label ?? '' : (o as Note).text ?? '';
     if (cur === this.base && local === cur) {
       this.position();
       return;
     }
     const merged = cur === this.base ? local : mergeText(this.base, local, cur);
     if (merged !== cur) {
-      const patch: Partial<Note> = { text: merged };
+      let patch: Partial<Note> | Partial<Line> = { text: merged };
+      if (o.type === 'line') {
+        patch = { label: merged.trim() ? merged : undefined };
+        if (!merged.trim()) patch.labelAt = undefined;
+        else if (!o.labelAt) {
+          const lp = labelPosOf(o, id => this.app.board.get(id));
+          patch.labelAt = [lp.x, lp.y];
+        }
+      }
       if (o.type === 'text') {
         const lay = layoutText(merged || ' ', o.w, 100000, o.fontSize, this.app.theme.font(o.heading ? '--font-display' : '--font-ui'), o.bold ? 700 : 400);
         (patch as Partial<TextObj>).h = Math.max(lay.height, o.fontSize * 1.3);
@@ -268,6 +276,16 @@ export class Editor {
       align = o.align;
       justify = 'flex-start';
       box = { x: o.x, y: o.y, w: o.w, h: Math.max(o.h, o.fontSize * 1.3) };
+    } else if (o.type === 'line') {
+      const lp = labelPosOf(o, id => this.app.board.get(id));
+      box = { x: lp.x - 90, y: lp.y - 14, w: 180, h: 28 };
+      fontSize = 14;
+      weight = 400;
+      spacing = 0;
+      family = th.font('--font-ui');
+      color = th.raw('--text');
+      align = 'center';
+      justify = 'center';
     } else if (o.type === 'frame') {
       const p = worldToScreen(cam, o.x, o.y);
       Object.assign(s, {

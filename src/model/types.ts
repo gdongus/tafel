@@ -86,6 +86,16 @@ export interface Line extends Base {
   color: InkColor;
   width: number;
   dashed?: boolean;
+  /** Manuelle Führung (straight/elbow): innere Punkte in Weltkoordinaten [x0, y0, …]. Fehlt = automatisch. */
+  waypoints?: number[];
+  /** A horizontal detour can dock at the top or bottom without losing the original anchors. */
+  autoDock?: boolean;
+  /** Manuelle Kurven-Steuerpunkte (curve): [c1x, c1y, c2x, c2y] in Weltkoordinaten. Fehlt = automatisch. */
+  ctrl?: number[];
+  /** Beschriftung der Linie (per Doppelklick). */
+  label?: string;
+  /** Mitte der Beschriftung in Weltkoordinaten [x, y]; fehlt = Mitte der Linie. */
+  labelAt?: number[];
 }
 
 export interface Pen extends Base {

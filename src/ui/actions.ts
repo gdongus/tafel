@@ -2,6 +2,7 @@ import { fetchUpdates, IndexeddbPersistence } from 'y-indexeddb';
 import * as cmd from '../commands';
 import { applyImported, exportHtml, insertImages, parseJsonFile, pickFiles, validateImport, type ImportData } from '../io/files';
 import { formatHash, FROM_FILE_KEY, newSession, resolveKey, validBoardId } from '../collab/session';
+import { hasManualRouting } from '../model/geom';
 import { extractEmbedded } from '../collab/persist';
 import * as Y from 'yjs';
 import { Board, newId } from '../model/board';
@@ -192,7 +193,7 @@ export function registerActions(ctx: Ctx): void {
     id: 'edit.text', label: 'Text bearbeiten', group: 'Bearbeiten', kbd: 'Enter', hidden: true,
     run: () => {
       const [o] = app.selected();
-      if (o && app.state.selection.size === 1 && !o.locked && ['note', 'text', 'shape', 'frame'].includes(o.type)) app.startEdit(o.id, false);
+      if (o && app.state.selection.size === 1 && !o.locked && ['note', 'text', 'shape', 'frame', 'line'].includes(o.type)) app.startEdit(o.id, false);
       else if (o?.type === 'comment') app.openComment(o.id);
     },
   });
@@ -205,6 +206,12 @@ export function registerActions(ctx: Ctx): void {
       const bold = !texts.every(o => o.type === 'text' && o.bold);
       app.board.transact(() => texts.forEach(o => app.board.update(o.id, { bold } as never)));
     },
+  });
+
+  add({
+    id: 'line.resetRoute', label: 'Linienführung automatisch', group: 'Bearbeiten', icon: 'straight',
+    run: () => cmd.resetRouting(app),
+    enabled: () => app.selected().some(o => o.type === 'line' && !o.locked && hasManualRouting(o)),
   });
 
   // ---------- Anordnen ----------

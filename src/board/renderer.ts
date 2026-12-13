@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
-import { clamp, contains, polyOf, intersects, roundRadius, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
+import { clamp, contains, polyOf, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
 import { layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
 import type { Theme } from './theme';
@@ -669,6 +669,19 @@ export class Renderer {
     drawCap(g, poly, false, o.startCap, o.width, color);
     drawCap(g, poly, true, o.endCap, o.width, color);
     n.c.addChild(g);
+    if (o.label?.trim()) {
+      const lp = labelPosOf(o, id => this.board.get(id));
+      const t = new Text({ text: o.label, resolution: this.textRes, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 14, fill: this.theme.color('--text') } });
+      t.anchor.set(0.5);
+      t.position.set(lp.x, lp.y);
+      const bg = new Graphics()
+        .roundRect(lp.x - t.width / 2 - 8, lp.y - t.height / 2 - 4, t.width + 16, t.height + 8, 6)
+        .fill({ color: this.theme.color('--surface'), alpha: 0.94 })
+        .stroke({ width: 1, color, alpha: 0.35 });
+      n.c.addChild(bg, t);
+      n.text = t;
+      n.fontSize = 14;
+    }
   }
 
   private drawPen(n: Node, o: Pen): void {

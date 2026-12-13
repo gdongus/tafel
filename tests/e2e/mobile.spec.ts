@@ -271,3 +271,32 @@ test('Mobile_When_choosing_a_custom_color_then_tapping_the_square_and_sliders_up
   await page.touchscreen.tap(140, 180);
   expect((await byType(page, 'note'))[0].color).toBe(hex);
 });
+
+test.describe('Mobile_When_editing_a_connector', () => {
+  test('then_dragging_the_middle_keeps_both_notes_attached_and_double_tap_edits_the_label', async ({ page }) => {
+    await open(page);
+    const [a, b] = await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void } } }).tafel;
+      t.app.setCam({ x: 0, y: 0, z: 1 });
+      const [a, b] = [30, 250].map(x => t.board.create({ type: 'note', x, y: 200, w: 100, h: 100, color: 'yellow', text: '', fontSize: 0, align: 'center' }));
+      t.board.create({
+        type: 'line', x: 0, y: 0, w: 0, h: 0, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+        from: { id: a, x: 130, y: 250, ax: 1, ay: 0.5 }, to: { id: b, x: 250, y: 250, ax: 0, ay: 0.5 },
+      });
+      return [a, b];
+    });
+    const touch = await touchApi(page);
+    await touch.tap([190, 250]);
+    await touch.swipe([190, 250], [190, 400]);
+    const [line] = await byType(page, 'line');
+    expect(line.from).toMatchObject({ id: a });
+    expect(line.to).toMatchObject({ id: b });
+    expect((line.waypoints as number[])[1]).toBeCloseTo(400, 0);
+    await page.touchscreen.tap(190, 400);
+    await page.touchscreen.tap(190, 400);
+    await expect(page.locator('.text-editor')).toBeVisible();
+    await page.keyboard.type('Test');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await byType(page, 'line'))[0].label).toBe('Test');
+  });
+});

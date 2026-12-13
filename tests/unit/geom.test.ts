@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeAnchor, fitRect, linePoints, pinEnds, pointInPolygon, routePoints, screenToWorld, shapePolygon, sideAnchor, simplify, snapRect, worldToScreen, zoomAt } from '../../src/model/geom';
+import { edgeAnchor, fitRect, labelPosOf, linePoints, objBounds, pinEnds, pointInPolygon, routePoints, screenToWorld, segmentAt, shapePolygon, sideAnchor, simplify, snapRect, worldToScreen, zoomAt } from '../../src/model/geom';
 import type { Obj } from '../../src/model/types';
 
 describe('Camera_When_zooming', () => {
@@ -112,5 +112,69 @@ describe('Line_When_its_ends_have_fixed_anchors', () => {
     expect(pinned.from).toMatchObject({ ax: 1, ay: 0.5 });
     expect(pinned.to).toMatchObject({ ax: 0, ay: 0.5 });
     expect(linePoints({ ...old, ...pinned }, get)).toEqual(linePoints(old, get));
+  });
+});
+
+describe('ManualRouting_When_a_line_has_waypoints_or_controls', () => {
+  const note = (id: string, x: number, y: number): Obj => ({ id, type: 'note', x, y, w: 100, h: 100, z: 1, color: 'yellow', text: '', fontSize: 0, align: 'center' });
+  const objs: Record<string, Obj> = { a: note('a', 0, 0), b: note('b', 300, 0) };
+  const get = (id: string) => objs[id];
+  const bound = { from: { id: 'a', x: 0, y: 0, ax: 1, ay: 0.5 }, to: { id: 'b', x: 0, y: 0, ax: 0, ay: 0.5 } };
+
+  it('then_straight_waypoints_form_an_orthogonal_u_below_side_by_side_notes', () => {
+    const line = { ...bound, style: 'straight' as const, waypoints: [106, 200, 294, 200] };
+    const p = linePoints(line, get);
+    expect(p).toEqual([106, 50, 106, 200, 294, 200, 294, 50]);
+    for (let i = 0; i + 3 < p.length; i += 2) expect(p[i] === p[i + 2] || p[i + 1] === p[i + 3]).toBe(true);
+  });
+
+  it('then_pulling_above_or_below_docks_on_the_nearest_face_without_overwriting_the_pins', () => {
+    const route = (y: number) => linePoints({ ...bound, style: 'straight', autoDock: true, waypoints: [106, y, 294, y] }, get);
+    expect(route(-50)).toEqual([50, -6, 50, -50, 350, -50, 350, -6]);
+    expect(route(180)).toEqual([50, 106, 50, 180, 350, 180, 350, 106]);
+    expect(route(80)).toEqual([106, 50, 106, 80, 294, 80, 294, 50]);
+    expect(bound.from).toMatchObject({ ax: 1, ay: 0.5 });
+    expect(bound.to).toMatchObject({ ax: 0, ay: 0.5 });
+  });
+
+  it('then_elbow_waypoints_are_used_verbatim', () => {
+    const line = { ...bound, style: 'elbow' as const, waypoints: [106, 200, 294, 200] };
+    expect(linePoints(line, get)).toEqual([106, 50, 106, 200, 294, 200, 294, 50]);
+  });
+
+  it('then_curve_controls_replace_the_automatic_controls', () => {
+    const line = { ...bound, style: 'curve' as const, ctrl: [140, 220, 260, 220] };
+    expect(linePoints(line, get)).toEqual([106, 50, 140, 220, 260, 220, 294, 50]);
+  });
+
+  it('then_a_line_without_manual_fields_routes_automatically_as_before', () => {
+    const line = { ...bound, style: 'elbow' as const };
+    expect(linePoints(line, get)).toEqual(routePoints({ x: 106, y: 50, side: 'h' }, { x: 294, y: 50, side: 'h' }, 'elbow'));
+  });
+
+  it('then_manual_bounds_include_the_bends', () => {
+    const line = { id: 'l', type: 'line' as const, x: 0, y: 0, w: 0, h: 0, z: 3, ...bound, style: 'straight' as const, waypoints: [106, 200, 294, 200], startCap: 'none' as const, endCap: 'arrow' as const, color: 'dark' as const, width: 2 };
+    const b = objBounds(line, get);
+    expect(b.y + b.h).toBeGreaterThan(200);
+  });
+
+  it('then_the_label_defaults_to_the_line_midpoint_and_honours_an_explicit_position', () => {
+    const base = { ...bound, style: 'straight' as const, waypoints: [106, 200, 294, 200] };
+    expect(labelPosOf(base, get)).toEqual({ x: 200, y: 200 });
+    expect(labelPosOf({ ...base, labelAt: [42, 84] }, get)).toEqual({ x: 42, y: 84 });
+  });
+
+  it('then_segment_at_finds_the_nearest_segment_and_parameter', () => {
+    const hit = segmentAt([0, 0, 100, 0, 100, 100], 60, 4)!;
+    expect(hit.seg).toBe(0);
+    expect(hit.t).toBeCloseTo(0.6);
+    expect(hit.dist).toBeCloseTo(4);
+    expect(segmentAt([0, 0, 10, 0], 500, 500)!.dist).toBeGreaterThan(100);
+  });
+
+  it('then_perimeter_anchor_slides_along_the_edge_and_around_corners', () => {
+    expect(edgeAnchor(objs.a, { x: 130, y: 20 }, 40)).toEqual({ ax: 1, ay: 0.2 });
+    expect(edgeAnchor(objs.a, { x: 130, y: 130 }, 45)).toEqual({ ax: 1, ay: 1 });
+    expect(edgeAnchor(objs.a, { x: 50, y: -30 }, 40)).toEqual({ ax: 0.5, ay: 0 });
   });
 });

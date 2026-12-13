@@ -1,5 +1,5 @@
 import type { Board } from '../model/board';
-import { distToPoly, intersects, objBounds, pointInPolygon, polyOf, roundRadius, clamp, shapePolygon } from '../model/geom';
+import { distToPoly, intersects, labelPosOf, objBounds, pointInPolygon, polyOf, roundRadius, clamp, shapePolygon } from '../model/geom';
 import type { Obj, Rect } from '../model/types';
 
 let slopPx = 6;
@@ -40,7 +40,12 @@ export function hitObj(board: Board, o: Obj, x: number, y: number, z: number, to
     case 'line': {
       const b = objBounds(o, id => board.get(id));
       if (x < b.x - tol || x > b.x + b.w + tol || y < b.y - tol || y > b.y + b.h + tol) return false;
-      return distToPoly(x, y, polyOf(o, id => board.get(id))) <= Math.max(tol, o.width / 2 + 3 / z);
+      if (distToPoly(x, y, polyOf(o, id => board.get(id))) <= Math.max(tol, o.width / 2 + 3 / z)) return true;
+      if (o.label?.trim()) {
+        const lp = labelPosOf(o, id => board.get(id));
+        return Math.hypot(x - lp.x, y - lp.y) <= 20 / z;
+      }
+      return false;
     }
     case 'pen':
       if (x < o.x - tol || x > o.x + o.w + tol || y < o.y - tol || y > o.y + o.h + tol) return false;

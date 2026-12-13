@@ -47,6 +47,29 @@ export function deleteSelection(app: App): void {
   app.state.clearSelection();
 }
 
+/** Wendet eine Abbildung auf alle freien Punkte einer Linie an (Ecken, Steuerpunkte, Beschriftung). */
+export function mapLinePoints(o: Line, fn: (x: number, y: number) => [number, number]): Partial<Line> {
+  const map = (pts: number[]) => {
+    const result: number[] = [];
+    for (let i = 0; i < pts.length; i += 2) result.push(...fn(pts[i], pts[i + 1]));
+    return result;
+  };
+  const p: Partial<Line> = {};
+  if (o.waypoints) p.waypoints = map(o.waypoints);
+  if (o.ctrl) p.ctrl = map(o.ctrl);
+  if (o.labelAt) p.labelAt = map(o.labelAt);
+  return p;
+}
+
+/** Manuelle Linienführung der Auswahl verwerfen: Die Linie wird wieder automatisch geroutet. */
+export function resetRouting(app: App): void {
+  const lines = app.selected().filter(o => o.type === 'line' && !o.locked);
+  if (!lines.length) return;
+  app.board.action(() => app.board.transact(() => {
+    for (const o of lines) if (o.type === 'line') app.board.update(o.id, { waypoints: undefined, autoDock: undefined, ctrl: undefined, labelAt: undefined } as Partial<Line>);
+  }));
+}
+
 function freeEnd(app: App, l: Line, end: 'from' | 'to') {
   const e = l[end];
   const o = app.board.get(e.id!);
@@ -79,7 +102,7 @@ export function cloneObjects(app: App, objs: Obj[], dx: number, dy: number): str
       if (o.type !== 'line') continue;
       const nid = idMap.get(o.id)!;
       const remap = (e: Line['from']) => (e.id && idMap.has(e.id) ? { ...e, id: idMap.get(e.id), x: e.x + dx, y: e.y + dy } : { x: e.x + dx, y: e.y + dy, ...(e.id && !idMap.has(e.id) ? { id: e.id } : {}) });
-      app.board.update(nid, { from: remap(o.from), to: remap(o.to) } as Partial<Line>);
+      app.board.update(nid, { from: remap(o.from), to: remap(o.to), ...mapLinePoints(o, (x, y) => [x + dx, y + dy]) } as Partial<Line>);
     }
   });
   return created;
@@ -220,7 +243,12 @@ export function nudge(app: App, dx: number, dy: number): void {
       if (o.type === 'line') {
         const from = o.from.id && app.state.selection.has(o.from.id) ? o.from : { ...o.from, x: o.from.x + dx, y: o.from.y + dy, id: o.from.id };
         const to = o.to.id && app.state.selection.has(o.to.id) ? o.to : { ...o.to, x: o.to.x + dx, y: o.to.y + dy, id: o.to.id };
-        if (!o.from.id || !o.to.id) app.board.update(o.id, { from: stripId(from, o.from.id), to: stripId(to, o.to.id) } as Partial<Line>);
+        // Wandern beide Enden mit (frei oder an mitbewegten Objekten), wandern die freien Punkte mit.
+        const moves = (e: Line['from']) => !e.id || app.state.selection.has(e.id);
+        const points = moves(o.from) && moves(o.to) ? mapLinePoints(o, (x, y) => [x + dx, y + dy]) : {};
+        if (!o.from.id || !o.to.id || Object.keys(points).length) {
+          app.board.update(o.id, { ...points, ...(!o.from.id || !o.to.id ? { from: stripId(from, o.from.id), to: stripId(to, o.to.id) } : {}) } as Partial<Line>);
+        }
       } else app.board.update(o.id, { x: o.x + dx, y: o.y + dy });
     }
   });
