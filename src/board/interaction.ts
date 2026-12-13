@@ -27,7 +27,7 @@ type Drag =
   | { kind: 'create'; start: { x: number; y: number }; cur: { x: number; y: number } }
   | { kind: 'line'; from: Endpoint; cur: { x: number; y: number }; target: Obj | null; moved: boolean }
   | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null; cur?: { x: number; y: number } }
-  | { kind: 'segdrag'; id: string; seg: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
+  | { kind: 'segdrag'; id: string; original: Line; seg: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
   | { kind: 'wptdrag'; id: string; index: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
   | { kind: 'curvedrag'; id: string; grab: { x: number; y: number }; startCtrl: number[]; chord?: number[]; moved: boolean }
   | { kind: 'labeldrag'; id: string; grab: { x: number; y: number }; startAt: { x: number; y: number }; moved: boolean }
@@ -45,7 +45,11 @@ export class Interaction {
   // Between two clicks the preview is local, with no open undo transaction.
   private pendingLine: Extract<Drag, { kind: 'line' }> | null = null;
   private drag: Drag | null = null;
-  private hover: Obj | null = null;
+  private hoverId?: string;
+  // Board updates replace objects, including the waypoints of a hovered line.
+  private get hover(): Obj | null {
+    return this.hoverId ? this.app.board.get(this.hoverId) ?? null : null;
+  }
   private edge: ReturnType<typeof edgeAnchor> = null;
   private hoverDot: { id: string; side: number } | null = null;
   private readonly guides = new Guides();
@@ -473,7 +477,15 @@ export class Interaction {
       }
       case 'segdrag': {
         const wpts = this.segDragWaypoints(d, w);
-        if (wpts.length !== d.startWpts.length || wpts.some((v, i) => v !== d.startWpts[i])) {
+        if (wpts === d.startWpts) {
+          // Replace any pending offset when the pointer returns to its starting lane.
+          if (d.moved) {
+            const { waypoints, autoDock, from, to } = d.original;
+            this.schedule(() => app.board.update(d.id, {
+              waypoints, autoDock, ...(autoDock ? { from, to } : {}),
+            }));
+          }
+        } else {
           d.moved = true;
           const line = app.board.get(d.id);
           if (line?.type !== 'line') return;
@@ -954,7 +966,7 @@ export class Interaction {
       this.updateCursor();
       const hit = hitTest(app.board, w.x, w.y, this.z, { frameBody: pointerType === 'mouse' }) ?? null;
       // Zwischen Objekt und seinen Verbindungspunkten bleibt der Hover stehen, damit man sie erreicht.
-      if (!hit && this.hover && this.hover.type !== 'frame' && this.nearDots(this.hover, s)) return;
+      if (!hit && this.hover && this.hover.type !== 'frame' && this.hover.type !== 'line' && this.nearDots(this.hover, s)) return;
       this.setHover(hit);
     } else if (app.state.tool === 'line') {
       this.connectionCandidate(w);
@@ -962,9 +974,9 @@ export class Interaction {
   }
 
   private setHover(o: Obj | null): void {
-    if (this.hover?.id === o?.id) return;
+    if (this.hoverId === o?.id) return;
     this.edge = null;
-    this.hover = o;
+    this.hoverId = o?.id;
     this.app.renderer.requestRender();
   }
 
@@ -1052,7 +1064,7 @@ export class Interaction {
       if (near({ x: startWpts[i], y: startWpts[i + 1] })) return { kind: 'wptdrag', id: line.id, index: i / 2, grab: w, startPts: pts, startWpts, moved: false };
     }
     const seg = segmentAt(pts, w.x, w.y);
-    if (seg && seg.dist <= (6 + this.slop()) / this.z) return { kind: 'segdrag', id: line.id, seg: seg.seg, grab: w, startPts: pts, startWpts, moved: false };
+    if (seg && seg.dist <= (6 + this.slop()) / this.z) return { kind: 'segdrag', id: line.id, original: line, seg: seg.seg, grab: w, startPts: pts, startWpts, moved: false };
     return null;
   }
 
@@ -1066,7 +1078,7 @@ export class Interaction {
     if (len < 1e-6) return d.startWpts;
     const nx = -dy / len, ny = dx / len;
     const amt = (w.x - d.grab.x) * nx + (w.y - d.grab.y) * ny;
-    if (Math.abs(amt) < 0.01) return d.startWpts.slice();
+    if (Math.abs(amt) < 0.01) return d.startWpts;
     const off = { x: nx * amt, y: ny * amt };
     const wpts = d.startWpts.slice();
     const W = wpts.length / 2;

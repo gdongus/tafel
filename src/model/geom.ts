@@ -554,7 +554,8 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
       path.push(p);
     }
     length += path.length; // Prefer fewer corners on otherwise equal routes.
-    if (faults < bestFaults || (faults === bestFaults && length < bestLength)) {
+    // Keep the first equal-length lane despite roundoff at fractional zoom.
+    if (faults < bestFaults || (faults === bestFaults && length < bestLength - 1e-8)) {
       bestFaults = faults;
       bestLength = length;
       best = path;

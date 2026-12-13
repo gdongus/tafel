@@ -268,3 +268,10 @@ it('reroutes when the pin clearance ends exactly on the other note border', () =
   const path = polyOf({ ...rightToBottom, style: 'curve' }, id => id === 'a' ? touchA : b);
   expect(crossesInterior(path, [touchA, b])).toBe(false);
 });
+
+it('keeps the same elbow lane when equal path lengths differ only by rounding', () => {
+  const a = shape(120.6123, 160.091);
+  const line = { from, to: { ...to, ax: 0, ay: .5 }, style: 'elbow' as const };
+  const path = (i: number) => polyOf(line, id => id === 'a' ? a : shape(680 - i / .73, 360 + i / .73));
+  expect(path(163)[2]).toBeCloseTo(path(162)[2]);
+});

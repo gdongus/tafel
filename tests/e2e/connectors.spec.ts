@@ -410,3 +410,66 @@ test('Connectors_When_a_shallow_curve_enters_the_bottom_of_a_note_then_the_shaft
   const path = await linePointsOf(page, id);
   expect(path.slice(-8)).toEqual([180, 282, 180, 282, 180, 266, 180, 266]);
 });
+
+test('Connectors_When_dragging_an_elbow_back_to_its_origin_then_no_offset_segment_remains', async ({ page }) => {
+  await open(page);
+  const { line } = await setupLine(page, 'elbow');
+  await selectLine(page, line);
+  const original = await linePointsOf(page, line);
+  const mid = await toScreen(page, 340, 160);
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.down();
+  await page.mouse.move(mid.x, mid.y + 130);
+  await expect.poll(() => linePointsOf(page, line)).toEqual([180, 226, 180, 290, 500, 290, 500, 226]);
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.up();
+  expect(await linePointsOf(page, line)).toEqual(original);
+  expect((await getLine(page, line)).waypoints).toBeUndefined();
+});
+
+test('Connectors_When_moving_a_bound_note_at_fractional_zoom_then_the_long_leg_stays_in_one_lane', async ({ page }) => {
+  await open(page);
+  const { a, b, line } = await setupLine(page, 'elbow');
+  const positions = await page.evaluate(({ a, b, line }) => {
+    const { board, app } = window.tafel;
+    app.setCam({ x: 0, y: 0, z: .73 });
+    board.update(a, { x: 100.6123, y: 160.091 });
+    return Array.from({ length: 200 }, (_, i) => {
+      board.update(b, { x: 680 - i / .73, y: 360 + i / .73 });
+      return window.tafel.linePoints(line)![2];
+    });
+  }, { a, b, line });
+  expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(.01);
+});
+
+test('Connectors_When_deselecting_after_a_segment_drag_then_the_hover_never_draws_the_old_elbow', async ({ page }) => {
+  await open(page);
+  const { b, line } = await setupLine(page, 'elbow');
+  await page.evaluate(id => {
+    window.tafel.app.setCam({ x: 0, y: 0, z: 1 });
+    window.tafel.board.update(id, { x: 680, y: 360 });
+  }, b);
+  const x = (await linePointsOf(page, line))[2];
+  await page.mouse.click(x, 300);
+  await dragScreen(page, { x, y: 300 }, { x: 440, y: 300 });
+  await page.keyboard.press('Escape');
+  expect((await linePointsOf(page, line))[2]).toBe(440);
+  // Inspect the actual overlay, since the stored waypoints alone can be correct.
+  const strokes = await page.evaluate(() => {
+    const { renderer } = window.tafel;
+    const draw = renderer.overlayFn!;
+    const xs: number[] = [];
+    renderer.overlayFn = (g, cam) => {
+      const lineTo = g.lineTo;
+      g.lineTo = function(x, y) {
+        xs.push(x);
+        return lineTo.call(this, x, y);
+      };
+      try { draw(g, cam); } finally { g.lineTo = lineTo; }
+    };
+    try { renderer.renderNow(); } finally { renderer.overlayFn = draw; }
+    return xs;
+  });
+  expect(strokes).not.toContain(x);
+  expect(strokes).toContain(440);
+});
