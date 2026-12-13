@@ -298,7 +298,7 @@ export function hasManualRouting(line: Pick<Line, 'waypoints' | 'autoDock' | 'ct
   return !!finitePairs(line.waypoints) || !!finitePairs(line.ctrl);
 }
 
-type Route = Pick<Line, 'from' | 'to' | 'style' | 'waypoints' | 'autoDock' | 'ctrl'>;
+type Route = Pick<Line, 'from' | 'to' | 'style' | 'waypoints' | 'autoDock' | 'ctrl'> & Partial<Pick<Line, 'width'>>;
 
 /** Keep the original pins for Reset. Materialize the visible pins for further manual edits. */
 export function dockedEnds(line: Route, get: Lookup) {
@@ -325,7 +325,7 @@ export function linePoints(line: Route, get: Lookup): number[] {
   const wps = finitePairs(line.waypoints);
   if (wps && line.autoDock && wps.length === 4) return [a.x, a.y, a.x, wps[1], b.x, wps[1], b.x, b.y];
   if (wps) return [a.x, a.y, ...wps, b.x, b.y];
-  return routePoints(a, b, line.style);
+  return routePoints(a, b, line.style, line.width);
 }
 
 /** Punkt bei halber Polylinien-Länge (Beschriftungs- und Kurvenmitte). */
@@ -384,8 +384,8 @@ const offset = (p: Point, n: Point, k: number) => ({ x: p.x + n.x * k, y: p.y + 
 const LANE = 16;
 
 /** Leave the endpoint's box before turning. Share a narrow gap with the other endpoint. */
-function leadPoint(end: RouteEnd, n: Point, facing: number, lane: number, other?: Rect): Point {
-  let length = facing > 0 ? Math.min(lane, facing / 3) : lane;
+function leadPoint(end: RouteEnd, n: Point, facing: number, lane: number, other?: Rect, min = 0): Point {
+  let length = facing > 0 ? Math.max(min, Math.min(lane, facing / 3)) : lane;
   const r = end.box;
   let toEdge = 0;
   if (r) {
@@ -497,7 +497,7 @@ function gapRoute(a: Point, b: Point, box: Rect, blocked: (p: Point, q: Point) =
   return [];
 }
 
-export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[] {
+export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle, width = 2): number[] {
   const dx = b.x - a.x, dy = b.y - a.y;
   if (style === 'straight' || (!dx && !dy)) return [...coordinates(a), ...coordinates(b)];
   const horizontal = a.side ? a.side === 'h' : Math.abs(dx) >= Math.abs(dy);
@@ -526,7 +526,15 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
     if (!boxes.some(box => crossesBox(path, box))) return direct;
   }
   const lane = style === 'curve' ? clamp(distance(a, b) * .32, LANE, 96) : LANE;
-  let start = leadPoint(a, u, facingA, lane, b.box), end = leadPoint(b, v, facingB, lane, a.box);
+  // Reserve the wing length plus a stroke at both pins so swapping tips
+  // leaves the route unchanged. Opposing pins must share a narrow gap.
+  const lead = (pin: RouteEnd, normal: Point, facing: number, other?: Rect) => {
+    if (style !== 'elbow' || !pin.box) return leadPoint(pin, normal, facing, lane, other);
+    const room = 7 + width * 3.6;
+    const min = horizontal === endHorizontal && facing > 0 ? Math.min(facing / 2, room) : room;
+    return leadPoint(pin, normal, facing, Math.max(lane, room), other, min);
+  };
+  let start = lead(a, u, facingA, b.box), end = lead(b, v, facingB, a.box);
   let best: Point[] = [], bestFaults = Infinity, bestLength = Infinity;
   const contours = boxes.length === 2 && intersects(boxes[0], boxes[1]) ? boxes.map(contour) : [];
   const blocked = (p: Point, q = p) => contours.some(inside => inside(p, q));
@@ -656,7 +664,7 @@ export function routedPoints(line: Route, get: Lookup, flatten = false): number[
     return box && (crossesBox(path, box) || (!curve && crossedLeg(path, i ? path.length - 4 : 0)));
   })) {
     const { a, b } = resolveEnds(dockedEnds(line, get) ?? line, get);
-    const detour = routePoints(a, b, curve ? 'curve' : 'elbow');
+    const detour = routePoints(a, b, curve ? 'curve' : 'elbow', line.width);
     return curve && flatten ? flattenCurve(detour) : detour;
   }
   return flatten ? path : raw;

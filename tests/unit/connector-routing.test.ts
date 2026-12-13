@@ -275,3 +275,18 @@ it('keeps the same elbow lane when equal path lengths differ only by rounding', 
   const path = (i: number) => polyOf(line, id => id === 'a' ? a : shape(680 - i / .73, 360 + i / .73));
   expect(path(163)[2]).toBeCloseTo(path(162)[2]);
 });
+
+it('reserves space for thick elbow tips at either end of a narrow turn', () => {
+  const lower = { ...shape(180, 388), w: 128, h: 128 };
+  const upper = { ...shape(100, 100), w: 128, h: 128 };
+  const get = (id: string) => id === 'a' ? lower : upper;
+  const bottom = { ...from, ax: .5, ay: 0 };
+  const right = { ...to, ax: 1, ay: .5 };
+  for (const width of [1, 2, 3, 5, 8]) {
+    const line = { style: 'elbow' as const, width, from: right, to: bottom };
+    const path = polyOf(line, get);
+    expect(path[2] - path[0]).toBeGreaterThan((7 + width * 2.6) * Math.cos(.46) + width);
+    expect(path[3]).toBe(path[1]);
+    expect(crossesInterior(path, [lower, upper])).toBe(false);
+  }
+});

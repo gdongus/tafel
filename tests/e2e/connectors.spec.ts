@@ -473,3 +473,23 @@ test('Connectors_When_deselecting_after_a_segment_drag_then_the_hover_never_draw
   expect(strokes).not.toContain(x);
   expect(strokes).toContain(440);
 });
+
+test('Connectors_When_a_thick_elbow_approaches_a_nearly_aligned_note_then_the_bend_clears_the_arrowhead', async ({ page }) => {
+  await open(page);
+  const line = await page.evaluate(() => {
+    const { board } = window.tafel;
+    const note = (x: number, y: number) => board.create({ type: 'note', x, y, w: 128, h: 128, color: 'teal', text: '', fontSize: 16, align: 'center' });
+    return board.create({
+      type: 'line', x: 0, y: 0, w: 0, h: 0, style: 'elbow', startCap: 'none', endCap: 'arrow', color: 'dark', width: 8,
+      from: { id: note(180, 388), x: 244, y: 388, ax: .5, ay: 0 },
+      to: { id: note(100, 100), x: 228, y: 164, ax: 1, ay: .5 },
+    });
+  });
+  const path = await linePointsOf(page, line);
+  expect(path.slice(-2)).toEqual([234, 164]);
+  expect(path.at(-3)).toBe(164);
+  expect(path.at(-4)! - 234).toBeGreaterThan(32);
+  expectOrthogonalNoCrossing(path, await byType(page, 'note'));
+  await page.evaluate(id => window.tafel.board.update(id, { startCap: 'arrow', endCap: 'none' }), line);
+  expect(await linePointsOf(page, line)).toEqual(path);
+});
