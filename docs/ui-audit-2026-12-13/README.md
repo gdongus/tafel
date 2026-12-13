@@ -1,0 +1,14 @@
+# Prüfraster zum Tafel-Vollaudit
+
+[Ergebnisse](../ui-vollaudit-2026-12-13.md) · [Prüfplan](../ui-vollaudit-2026-12-13-plan.md)
+
+- `geometry-matrix.ts` enthält die vollständigen Faktoren, die Schleifen und die Prüforakel für M2. Ein Beispiel: `note, star, E, E75, curve, Resize-beide`. Für den geometrischen Fall werden zwei modellierte Objekte und die angegebenen Anker erzeugt; geprüft werden Endpunkte, endliche Koordinaten und Durchquerung des Objektinneren. M1 verwendet daraus die korrekten sichtbaren Standardgriff-Koordinaten.
+- `browser-docking.mjs` führt M1 paarweise in Chromium aus. Es verwendet synthetische Pointer-Ereignisse; Modell-Setup, Pointer-Capture-Attrappe und deaktivierte Zeichen-/Auswahllistener sind im Script sichtbar. Es prüft die gespeicherte Bindung, nicht jedes Pixel.
+- Das Raster enthält nicht explizit alle Zeilen in Markdown, sondern erzeugt die Kombinationen deterministisch. M2 schreibt je Zustand aggregierte Zahlen, M1 je gerichtetem Objektpaar 150 Fälle mit Stichproben bei Abweichungen. Die manuell bzw. per echter Browser-Eingabe geprüften Fälle stehen separat im Ergebnisbericht.
+
+## Reproduzieren (Linux oder WSL, separates Checkout)
+
+1. `pnpm install --frozen-lockfile` und `pnpm build` im Checkout des geprüften Stands `adacfe8`.
+2. `geometry-matrix.ts` temporär nach `tests/unit/full-ui-geometry-audit.test.ts` kopieren. `pnpm exec vitest run tests/unit/full-ui-geometry-audit.test.ts`. Die Ergebnisse und die Port-Fixtures landen unter `/tmp/tafel-audit-*`.
+3. `browser-docking.mjs` temporär ins Repo-Hauptverzeichnis kopieren. `pnpm exec playwright install chromium` oder `CHROMIUM` als Pfad zu einem vorhandenen Chromium setzen. In einem zweiten Terminal `pnpm preview` starten. Danach `TAFEL_AUDIT_URL='http://127.0.0.1:4173/?sig=&local' node browser-docking.mjs`. Es entsteht `/tmp/tafel-audit-M1.ndjson`.
+4. Temporäre Kopien wieder entfernen. Der normale Unit-/CI-Lauf startet diese großen Audit-Raster nicht.
