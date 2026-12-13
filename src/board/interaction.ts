@@ -3,7 +3,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
-import { edgeAnchor, anchorPoint, offsetAnchor, type Anchor, anchorFor, center, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, linePoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { edgeAnchor, anchorPoint, offsetAnchor, type Anchor, anchorFor, center, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -461,7 +461,7 @@ export class Interaction {
         d.target = this.connectionCandidate(w, other);
         const ep: Endpoint = d.target ? this.bind(d.target, w, this.endPoint(d.end === 'from' ? line.to : line.from)) : { x: w.x, y: w.y };
         const pins = dockedEnds(line, id => app.board.get(id));
-        const fixed = line.autoDock ? { ...pins, autoDock: undefined, waypoints: linePoints(line, id => app.board.get(id)).slice(2, -2) } : {};
+        const fixed = line.autoDock ? { ...pins, autoDock: undefined, waypoints: routedPoints(line, id => app.board.get(id)).slice(2, -2) } : {};
         this.schedule(() => app.board.update(d.id, { ...fixed, [d.end]: ep } as Partial<Line>));
         app.renderer.requestRender();
         return;
@@ -1008,7 +1008,7 @@ export class Interaction {
       const q = worldToScreen(this.app.cam, lp.x, lp.y);
       if (Math.hypot(s.x - q.x, s.y - q.y) <= 18 + this.slop()) return { kind: 'labeldrag', id: line.id, grab: w, startAt: lp, moved: false };
     }
-    const pts = linePoints(line, get);
+    const pts = routedPoints(line, get);
     if (line.style === 'curve') {
       const startCtrl = pts.slice(2, -2);
       if (near(curveMidpoint(pts))) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
@@ -1254,7 +1254,7 @@ export class Interaction {
       }
       if (sel.length === 1 && sel[0].type === 'line' && !sel[0].locked) {
         const line = sel[0];
-        const pts = linePoints(line, id => app.board.get(id));
+        const pts = routedPoints(line, id => app.board.get(id));
         for (const [x, y] of [[pts[0], pts[1]], [pts[pts.length - 2], pts[pts.length - 1]]]) {
           const p = toS(x, y);
           g.circle(p.x, p.y, 5).fill(surface).stroke({ width: 1.25, color: accent });

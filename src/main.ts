@@ -15,7 +15,7 @@ import { Collab, isLive, loadSignaling } from './collab/collab';
 import { applyEmbedded, deleteBoardDatabase, fromBase64, persist, readEmbedded } from './collab/persist';
 import { DELETED_KEY, formatHash, FROM_FILE_KEY, loadUser, newSession, parseHash, recentBoards, rememberBoard, resolveKey, validBoardId, type Session } from './collab/session';
 import { Board } from './model/board';
-import { linePoints, viewRect } from './model/geom';
+import { routedPoints, viewRect } from './model/geom';
 import { registerActions } from './ui/actions';
 import { buildChrome } from './ui/chrome';
 import { ContextBar } from './ui/contextbar';
@@ -243,7 +243,7 @@ async function main(): Promise<void> {
   }
 
   // Zugriff für Tests und Leistungsmessungen
-  (window as unknown as { tafel: unknown }).tafel = { app, board, renderer, collab, ctx, linePoints: (id: string) => { const l = board.get(id); return l?.type === 'line' ? linePoints(l, i => board.get(i)) : null; } };
+  (window as unknown as { tafel: unknown }).tafel = { app, board, renderer, collab, ctx, linePoints: (id: string) => { const l = board.get(id); return l?.type === 'line' ? routedPoints(l, i => board.get(i)) : null; } };
 }
 
 main().catch(e => {

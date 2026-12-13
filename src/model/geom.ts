@@ -463,9 +463,45 @@ export function flattenCurve(p: number[], steps = 24): number[] {
   return out;
 }
 
+// Clip each rendered segment against the open rectangle. Touching the edge is fine.
+function crossesBox(path: number[], box: Rect): boolean {
+  for (let i = 2; i < path.length; i += 2) {
+    let lo = 0, hi = 1;
+    for (let axis = 0; axis < 2; axis++) {
+      const start = path[i - 2 + axis], delta = path[i + axis] - start;
+      const min = axis ? box.y : box.x, max = min + (axis ? box.h : box.w);
+      if (!delta) {
+        if (start <= min || start >= max) hi = 0;
+      } else {
+        const a = (min - start) / delta, b = (max - start) / delta;
+        lo = Math.max(lo, Math.min(a, b));
+        hi = Math.min(hi, Math.max(a, b));
+      }
+    }
+    if (lo < hi) return true;
+  }
+  return false;
+}
+
+/** Preserve the saved pins and bends. Use the same clear path for grips, hits and rendering. */
+export function routedPoints(line: Route, get: Lookup, flatten = false): number[] {
+  const raw = linePoints(line, get);
+  const curve = line.style === 'curve';
+  const check = line.style === 'straight' || hasManualRouting(line);
+  const path = curve && (flatten || check) ? flattenCurve(raw) : raw;
+  if (check && [line.from, line.to].some(e => {
+    const box = e.id && get(e.id);
+    return box && crossesBox(path, box);
+  })) {
+    const { a, b } = resolveEnds(dockedEnds(line, get) ?? line, get);
+    const detour = routePoints(a, b, curve ? 'curve' : 'elbow');
+    return curve && flatten ? flattenCurve(detour) : detour;
+  }
+  return flatten ? path : raw;
+}
+
 export function polyOf(line: Route, get: Lookup): number[] {
-  const pts = linePoints(line, get);
-  return line.style === 'curve' ? flattenCurve(pts) : pts;
+  return routedPoints(line, get, true);
 }
 
 export function polyBounds(pts: number[], pad = 0): Rect {

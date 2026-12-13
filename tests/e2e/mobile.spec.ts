@@ -300,3 +300,23 @@ test.describe('Mobile_When_editing_a_connector', () => {
     await expect.poll(async () => (await byType(page, 'line'))[0].label).toBe('Test');
   });
 });
+
+test('Mobile_When_reopening_a_bent_arrow_then_it_avoids_both_offset_notes', async ({ page }) => {
+  await open(page);
+  const pts = await page.evaluate(() => {
+    const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void }; linePoints(id: string): number[] } }).tafel;
+    t.app.setCam({ x: 0, y: 0, z: 1 });
+    const note = (x: number, y: number) => t.board.create({ type: 'note', x, y, w: 90, h: 90, color: 'green', text: '', fontSize: 16, align: 'center' });
+    const from = note(250, 300), to = note(80, 230);
+    const id = t.board.create({
+      type: 'line', x: 0, y: 0, w: 0, h: 0, style: 'curve', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+      from: { id: from, x: 295, y: 300, ax: .5, ay: 0 }, to: { id: to, x: 125, y: 320, ax: .5, ay: 1 },
+      ctrl: [40, 480, -20, 480],
+    });
+    return t.linePoints(id);
+  });
+  expect(pts.slice(0, 2)).toEqual([295, 294]);
+  expect(pts.slice(-2)).toEqual([125, 326]);
+  expect(pts[3]).toBeLessThanOrEqual(294);
+  expect(pts.at(-3)).toBeGreaterThanOrEqual(326);
+});

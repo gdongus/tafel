@@ -145,3 +145,23 @@ it('keeps polygon vertex hits on their visible vertex, including the arrowhead s
     }
   }
 });
+
+for (const style of ['straight', 'elbow', 'curve'] as const) {
+  it(`keeps a manually bent ${style} outside both notes when an endpoint moves`, () => {
+    const boxes = [shape(260, 100), shape(0, 0)];
+    const line = { style, from: { ...from, ax: .5, ay: 0 }, to, ctrl: [50, 350, -30, 350], waypoints: [330, 340, 70, 340] };
+    for (const y of [100, 220, 0]) {
+      boxes[0].y = y;
+      const path = polyOf(line, id => boxes[id === 'a' ? 0 : 1]);
+      expect(crossesInterior(path, boxes)).toBe(false);
+      expect(path.slice(0, 2)).toEqual([330, y - 6]);
+      expect(path.slice(-2)).toEqual([70, 126]);
+    }
+  });
+}
+
+it('routes a straight connector around the original anchors after swapping sides', () => {
+  const boxes = [shape(300, 0), shape(0, 0)];
+  const path = polyOf({ from, to: { ...to, ax: 0, ay: .5 }, style: 'straight' }, id => boxes[id === 'a' ? 0 : 1]);
+  expect(crossesInterior(path, boxes)).toBe(false);
+});
