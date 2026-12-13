@@ -29,7 +29,7 @@ type Drag =
   | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null; cur?: { x: number; y: number } }
   | { kind: 'segdrag'; id: string; seg: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
   | { kind: 'wptdrag'; id: string; index: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
-  | { kind: 'curvedrag'; id: string; grab: { x: number; y: number }; startCtrl: number[]; moved: boolean }
+  | { kind: 'curvedrag'; id: string; grab: { x: number; y: number }; startCtrl: number[]; chord?: number[]; moved: boolean }
   | { kind: 'labeldrag'; id: string; grab: { x: number; y: number }; startAt: { x: number; y: number }; moved: boolean }
   | { kind: 'pen'; points: number[] }
   | { kind: 'erase'; removed: Set<string> }
@@ -500,6 +500,21 @@ export class Interaction {
           d.moved = true;
           // Both handles contribute 3/8 at t=0.5. Keep the midpoint under the pointer.
           const ctrl = d.startCtrl.map((v, i) => v + (i % 2 ? delta.y : delta.x) * (d.startCtrl.length === 4 ? 4 / 3 : 1));
+          // Snap the apex to the perpendicular bisector, even on a diagonal.
+          // Larger lateral moves and drags away from the handle retain free shaping.
+          if (d.chord) {
+            const [x, y, , , , , bx, by] = d.chord;
+            const dx = bx - x, dy = by - y, len = Math.hypot(dx, dy);
+            const mx = (ctrl[0] + ctrl[2] - x - bx) / 2;
+            const my = (ctrl[1] + ctrl[3] - y - by) / 2;
+            const drift = (mx * dx + my * dy) / (len || 1);
+            const snap = clamp((16 - Math.abs(drift) * .75 * this.z) / 8, 0, 1);
+            if (len && snap) {
+              const ox = mx - drift * dx / len, oy = my - drift * dy / len;
+              const arc = [x + dx / 3 + ox, y + dy / 3 + oy, bx - dx / 3 + ox, by - dy / 3 + oy];
+              for (let i = 0; i < 4; i++) ctrl[i] += (arc[i] - ctrl[i]) * snap;
+            }
+          }
           this.schedule(() => app.board.update(d.id, { ctrl } as Partial<Line>));
           app.renderer.requestRender();
         }
@@ -1018,7 +1033,8 @@ export class Interaction {
     const pts = routedPoints(line, get);
     if (line.style === 'curve') {
       const startCtrl = pts.slice(2, -2);
-      if (near(curveMidpoint(pts))) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
+      if (near(curveMidpoint(pts))) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl,
+        chord: pts.length === 8 ? pts : undefined, moved: false };
       const seg = segmentAt(flattenCurve(pts), w.x, w.y);
       if (seg && seg.dist <= (6 + this.slop()) / this.z) return { kind: 'curvedrag', id: line.id, grab: w, startCtrl, moved: false };
       return null;

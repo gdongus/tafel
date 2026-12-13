@@ -265,3 +265,21 @@ test('Connectors_When_swapping_sides_then_the_detour_stays_visibly_curved', asyn
   }
   expect(bend).toBeGreaterThan(24);
 });
+
+test('Connectors_When_bending_with_minor_sideways_drift_then_the_arc_is_symmetric', async ({page}) => {
+  await open(page);
+  const {line} = await setupLine(page, 'curve');
+  await selectLine(page, line);
+  const p = await linePointsOf(page, line);
+  const mid = await toScreen(page, (p[0] + p[6]) / 2, p[1]);
+  await dragScreen(page, mid, {x: mid.x + 5, y: mid.y + 100});
+  await expect.poll(async () => (await getLine(page, line)).ctrl?.length).toBe(4);
+  const after = await linePointsOf(page, line);
+  expect(after[2] + after[4]).toBeCloseTo(p[0] + p[6]);
+  expect(after[3]).toBeCloseTo(after[5]);
+  expect(after[2]).toBeLessThan(after[4]);
+  expect(await page.evaluate(() => {
+    const canvas = window.tafel.renderer.app.canvas;
+    return canvas.width / canvas.clientWidth;
+  })).toBeGreaterThan(1);
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeAnchor, fitRect, labelPosOf, linePoints, objBounds, pinEnds, pointInPolygon, routePoints, screenToWorld, segmentAt, shapePolygon, sideAnchor, simplify, snapRect, worldToScreen, zoomAt } from '../../src/model/geom';
+import { flattenCurve, edgeAnchor, fitRect, labelPosOf, linePoints, objBounds, pinEnds, pointInPolygon, routePoints, screenToWorld, segmentAt, shapePolygon, sideAnchor, simplify, snapRect, worldToScreen, zoomAt } from '../../src/model/geom';
 import type { Obj } from '../../src/model/types';
 
 describe('Camera_When_zooming', () => {
@@ -185,4 +185,13 @@ describe('ManualRouting_When_a_line_has_waypoints_or_controls', () => {
     expect(edgeAnchor(objs.a, { x: 130, y: 130 }, 45)).toEqual({ ax: 1, ay: 1 });
     expect(edgeAnchor(objs.a, { x: 50, y: -30 }, 40)).toEqual({ ax: 0.5, ay: 0 });
   });
+});
+
+it('Curves_When_zoomed_then_long_bends_stay_within_a_quarter_pixel_of_the_cubic', () => {
+  const path = flattenCurve([0, 0, 400, 900, 800, 900, 1200, 0]);
+  for (let i = 2; i < path.length; i += 2) {
+    const t = (path[i - 2] + path[i]) / 2400;
+    expect(4 * Math.abs(2700 * t * (1 - t) - (path[i - 1] + path[i + 1]) / 2)).toBeLessThan(.25);
+  }
+  expect(path).toContain(600);
 });

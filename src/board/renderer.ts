@@ -56,6 +56,7 @@ export class Renderer {
   private readonly pendingText = new Set<Node>();
   private shadowTex!: Texture;
   private shadowLiftTex!: Texture;
+  private smoothLines = true;
   private raf = 0;
   private camDirty = true;
   private resTimer = 0;
@@ -103,6 +104,7 @@ export class Renderer {
     });
     app.ticker.stop();
     const r = new Renderer(host, board, theme, app);
+    r.smoothLines = antialias;
     r.setup();
     return r;
   }
@@ -229,6 +231,15 @@ export class Renderer {
   private frame(): void {
     const t0 = performance.now();
     const { cam } = this;
+    // Supersample thin diagonals only on boards with connectors. Cap the extra
+    // pixel count on large screens and keep native density on high-DPI displays.
+    const density = Math.min(window.devicePixelRatio || 1, 2);
+    const extra = this.smoothLines && this.lineEnds.size ? Math.sqrt(5_000_000 / (this.width * this.height)) : 0;
+    const resolution = Math.max(density, Math.min(2, extra));
+    if (resolution !== this.app.renderer.resolution) {
+      this.app.renderer.resize(this.width, this.height, resolution);
+      this.applyTextRes();
+    }
     if (this.camDirty) {
       this.camDirty = false;
       this.world.position.set(cam.x, cam.y);
@@ -313,7 +324,7 @@ export class Renderer {
 
   /** Texte in einer zum Zoom passenden Auflösung erzeugen: scharf, aber nicht verschwenderisch. */
   private applyTextRes(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.app.renderer.resolution;
     const want = this.cam.z * dpr;
     const steps = [0.25, 0.5, 1, 1.5, 2, 3, 4];
     this.textRes = steps.find(s => s >= want) ?? 4;
@@ -425,7 +436,7 @@ export class Renderer {
       s.add(o.id);
       ends.push(e.id);
     }
-    if (ends.length) this.lineEnds.set(o.id, ends);
+    this.lineEnds.set(o.id, ends);
   }
 
   /** Entfernt eine Linie aus dem Rückwärtsindex (nur bei ihren Endpunkten, nicht über alle Objekte). */
@@ -883,7 +894,7 @@ export class Renderer {
     const bg = new Graphics().rect(0, 0, area.w * scale, area.h * scale);
     if (background) bg.fill(this.theme.rgba(background));
     container.addChild(bg, this.world);
-    const canvas = this.app.renderer.extract.canvas({ target: container, frame: undefined, resolution: 1, clearColor: [0, 0, 0, 0] }) as HTMLCanvasElement;
+    const canvas = this.app.renderer.extract.canvas({ target: container, frame: undefined, antialias: true, resolution: 1, clearColor: [0, 0, 0, 0] }) as HTMLCanvasElement;
     container.removeChild(this.world);
     container.destroy({ children: true });
     this.app.stage.addChildAt(this.world, 1);

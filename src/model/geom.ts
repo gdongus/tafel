@@ -557,14 +557,18 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
 }
 
 /** Punkte einer kubischen Bézierkurve als Polylinie (für Treffer und Grenzen). */
-export function flattenCurve(p: number[], steps = 24): number[] {
+export function flattenCurve(p: number[], steps?: number): number[] {
   const out = p.slice(0, 2);
   if (p.length < 8) return p.slice();
   for (let j = 0; j + 7 < p.length; j += 6) {
     // Straight portions between rounded corners need only their endpoint.
     const straight = p[j] === p[j + 2] && p[j + 1] === p[j + 3] && p[j + 4] === p[j + 6] && p[j + 5] === p[j + 7];
-    if (!straight) for (let i = 1; i < steps; i++) {
-      const t = i / steps, u = 1 - t;
+    // Linear interpolation error <= max |B″| / (8 n²). Bound |B″| by
+    // six times the largest second difference. Even counts retain the exact midpoint.
+    const bend = (i: number) => Math.hypot(p[i] - 2 * p[i+2] + p[i+4], p[i+1] - 2 * p[i+3] + p[i+5]);
+    const n = steps ?? (straight ? 1 : clamp(2 * Math.ceil(2.5 * Math.sqrt(Math.max(bend(j), bend(j + 2)))), 24, 512));
+    if (!straight) for (let i = 1; i < n; i++) {
+      const t = i / n, u = 1 - t;
       const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
       out.push(a * p[j] + b * p[j + 2] + c * p[j + 4] + d * p[j + 6], a * p[j + 1] + b * p[j + 3] + c * p[j + 5] + d * p[j + 7]);
     }
