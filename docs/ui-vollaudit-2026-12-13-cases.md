@@ -7,12 +7,12 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 
 | Gruppe | Vorhandene Browserfälle | Zusatzfälle | Bestanden | Nicht bestanden / blockiert / offen |
 | --- | ---: | ---: | ---: | ---: |
-| A · Arbeitsfläche und Navigation | 45 | 6 | 46 | 5 |
+| A · Arbeitsfläche und Navigation | 45 | 6 | 48 | 3 |
 | B · Elemente und deren Bearbeitung | 60 | 14 | 74 | 0 |
 | C · Auswahl, Gruppen und Bearbeiten | 22 | 6 | 20 | 8 |
 | D · Dateien, Speicher und Datenschutz | 44 | 2 | 46 | 0 |
 | E · Zusammenarbeit | 7 | 1 | 7 | 1 |
-| F · Mobile, Tastatur und Bedienbarkeit | 49 | 4 | 33 | 20 |
+| F · Mobile, Tastatur und Bedienbarkeit | 49 | 7 | 53 | 3 |
 
 ## A · Arbeitsfläche und Navigation
 
@@ -43,7 +43,7 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [focus-mode.spec.ts:134](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/focus-mode.spec.ts#L134) / chromium | escape with an open menu closes it but keeps focus mode | Bestanden |  |
 | [focus-mode.spec.ts:146](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/focus-mode.spec.ts#L146) / chromium | escape with an open dialog closes it but keeps focus mode | Timeout | Test timeout of 45000ms exceeded. |
 | [focus-mode.spec.ts:166](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/focus-mode.spec.ts#L166) / chromium | they are never hidden past the idle time | Bestanden |  |
-| [minimap.spec.ts:24](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/minimap.spec.ts#L24) / chromium | camera movement does not walk all objects | Fehlgeschlagene Assertion | Error: expect(received).toBe(expected) // Object.is equality |
+| [minimap.spec.ts:24](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/minimap.spec.ts#L24) / chromium | camera movement does not walk all objects | Bestanden | Wiederholung bestanden; Erstlauf: Fehlgeschlagene Assertion |
 | [minimap.spec.ts:76](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/minimap.spec.ts#L76) / chromium | the minimap shows the objects and the view frame | Bestanden |  |
 | [miro.spec.ts:11](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/miro.spec.ts#L11) / chromium | B7 then right click opens a context menu for the object or the canvas | Bestanden |  |
 | [miro.spec.ts:34](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/miro.spec.ts#L34) / chromium | A2 then right drag pans with any tool | Bestanden |  |
@@ -59,7 +59,7 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [paper.spec.ts:16](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/paper.spec.ts#L16) / chromium | retro headers count only notes fully inside each frame | Bestanden |  |
 | [paper.spec.ts:37](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/paper.spec.ts#L37) / chromium | Retro When opening a column menu then only that frame is selected | Bestanden |  |
 | [paper.spec.ts:47](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/paper.spec.ts#L47) / chromium | the frame outline and note shadow are visible | Bestanden |  |
-| [schemes.spec.ts:4](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L4) / chromium | Schemes When switching then twenty paper colors follow the saved choice | Timeout | Test timeout of 45000ms exceeded. |
+| [schemes.spec.ts:4](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L4) / chromium | Schemes When switching then twenty paper colors follow the saved choice | Bestanden | Wiederholung bestanden; Erstlauf: Timeout |
 | [schemes.spec.ts:25](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L25) / chromium | Schemes When editing a deep shade then the editor uses light text | Bestanden |  |
 | [schemes.spec.ts:44](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L44) / chromium | Schemes When browsing then each name has four preview colors before selection | Bestanden |  |
 | [schemes.spec.ts:61](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/schemes.spec.ts#L61) / chromium | Schemes When custom select is unavailable then the menu still previews every scheme | Bestanden |  |
@@ -277,29 +277,32 @@ Ein fehlgeschlagener Test ist nicht automatisch ein Produktfehler. Timeouts, bes
 | [mobile.spec.ts:154](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L154) / android | a long press on a note opens its menu | Bestanden |  |
 | [mobile.spec.ts:154](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L154) / iphone | a long press on a note opens its menu | Bestanden |  |
 | [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / android | a double tap on the empty canvas creates a note | Fehlgeschlagene Assertion | Error: expect(received).toBe(expected) // Object.is equality |
-| [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / iphone | a double tap on the empty canvas creates a note | Fehlgeschlagene Assertion | Error: expect(received).toBe(expected) // Object.is equality |
+| [mobile.spec.ts:170](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L170) / iphone | a double tap on the empty canvas creates a note | Bestanden | Wiederholung bestanden; Erstlauf: Fehlgeschlagene Assertion |
 | [mobile.spec.ts:181](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L181) / android | the heading does not cover the frame titles | Bestanden |  |
 | [mobile.spec.ts:181](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L181) / iphone | the heading does not cover the frame titles | Bestanden |  |
-| [mobile.spec.ts:201](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L201) / android | FocusMode When using touch then the exit and menu stay reachable | Nicht ausgeführt |  |
+| [mobile.spec.ts:201](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L201) / android | FocusMode When using touch then the exit and menu stay reachable | Bestanden |  |
 | [mobile.spec.ts:201](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L201) / iphone | FocusMode When using touch then the exit and menu stay reachable | Bestanden |  |
-| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 320px | Nicht ausgeführt |  |
-| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 360px | Nicht ausgeführt |  |
-| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 412px | Nicht ausgeführt |  |
-| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / iphone | all template buttons fit at 320px | Nicht ausgeführt |  |
-| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / iphone | all template buttons fit at 360px | Nicht ausgeführt |  |
-| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / iphone | all template buttons fit at 412px | Nicht ausgeführt |  |
-| [mobile.spec.ts:239](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L239) / android | Mobile When placing a custom sticker then the emoji stays intact | Nicht ausgeführt |  |
-| [mobile.spec.ts:239](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L239) / iphone | Mobile When placing a custom sticker then the emoji stays intact | Nicht ausgeführt |  |
-| [mobile.spec.ts:250](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L250) / android | Mobile When tapping arrow ends then only the second tap creates a line | Nicht ausgeführt |  |
-| [mobile.spec.ts:250](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L250) / iphone | Mobile When tapping arrow ends then only the second tap creates a line | Nicht ausgeführt |  |
-| [mobile.spec.ts:261](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L261) / android | Mobile When choosing a custom color then tapping the square and sliders updates the note | Nicht ausgeführt |  |
-| [mobile.spec.ts:261](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L261) / iphone | Mobile When choosing a custom color then tapping the square and sliders updates the note | Nicht ausgeführt |  |
-| [mobile.spec.ts:276](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L276) / android | dragging the middle keeps both notes attached and double tap edits the label | Nicht ausgeführt |  |
-| [mobile.spec.ts:276](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L276) / iphone | dragging the middle keeps both notes attached and double tap edits the label | Nicht ausgeführt |  |
-| [mobile.spec.ts:304](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L304) / android | Mobile When reopening a bent arrow then it avoids both offset notes | Nicht ausgeführt |  |
-| [mobile.spec.ts:304](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L304) / iphone | Mobile When reopening a bent arrow then it avoids both offset notes | Nicht ausgeführt |  |
+| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 320px | Bestanden |  |
+| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 360px | Bestanden |  |
+| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / android | all template buttons fit at 412px | Bestanden |  |
+| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / iphone | all template buttons fit at 320px | Bestanden |  |
+| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / iphone | all template buttons fit at 360px | Bestanden |  |
+| [mobile.spec.ts:219](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L219) / iphone | all template buttons fit at 412px | Bestanden |  |
+| [mobile.spec.ts:239](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L239) / android | Mobile When placing a custom sticker then the emoji stays intact | Bestanden |  |
+| [mobile.spec.ts:239](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L239) / iphone | Mobile When placing a custom sticker then the emoji stays intact | Bestanden |  |
+| [mobile.spec.ts:250](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L250) / android | Mobile When tapping arrow ends then only the second tap creates a line | Bestanden |  |
+| [mobile.spec.ts:250](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L250) / iphone | Mobile When tapping arrow ends then only the second tap creates a line | Bestanden |  |
+| [mobile.spec.ts:261](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L261) / android | Mobile When choosing a custom color then tapping the square and sliders updates the note | Bestanden |  |
+| [mobile.spec.ts:261](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L261) / iphone | Mobile When choosing a custom color then tapping the square and sliders updates the note | Bestanden |  |
+| [mobile.spec.ts:276](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L276) / android | dragging the middle keeps both notes attached and double tap edits the label | Bestanden |  |
+| [mobile.spec.ts:276](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L276) / iphone | dragging the middle keeps both notes attached and double tap edits the label | Fehlgeschlagene Assertion | Error: expect(locator).toBeVisible() failed |
+| [mobile.spec.ts:304](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L304) / android | Mobile When reopening a bent arrow then it avoids both offset notes | Bestanden |  |
+| [mobile.spec.ts:304](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/mobile.spec.ts#L304) / iphone | Mobile When reopening a bent arrow then it avoids both offset notes | Bestanden |  |
 | F3-android / Zusatz | Doppeltipp auf leerer Boardfläche: android | Bestanden |  |
+| F3-iphone / Zusatz | Doppeltipp auf leerer Boardfläche: iphone | Bestanden |  |
 | F2 / Zusatz | Fokusmodus: Menü am Rand wieder öffnen, Dialog und dann Modus schließen | Bestanden |  |
+| F4-webkit / Zusatz | Linux-WebKit: Notiz, Lizenzen und HTML-Export/Reopen | Bestanden |  |
 | F1-android / Zusatz | Zwei-Finger-Zoom per Chromium-Touch: android | Bestanden |  |
 | F1-iphone / Zusatz | Zwei-Finger-Zoom per Chromium-Touch: iphone | Bestanden | Wiederholung bestanden; Erstlauf: Fehlgeschlagene Assertion |
+| F5-iphone / Zusatz | iPhone-Profil: Doppel-Tipp auf manuell umgeformten Pfeil | Bestanden |  |
 | [webkit.spec.ts:14](https://github.com/gdongus/tafel/blob/adacfe881088b847dd1eee59cf5f30c5905f43cc/tests/e2e/webkit.spec.ts#L14) / webkit | start note html export and licenses work without console errors | Timeout | Test timeout of 40000ms exceeded. |

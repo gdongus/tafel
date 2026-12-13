@@ -52,18 +52,27 @@ function crosses(path:number[],m:Model){
 }
 test('M2 path audit on current runtime for moved, resized and text-grown objects',()=>{
  const rows:any={};let runs=0;const examples:any={};let endpointChanges=0;
- const journal='/tmp/tafel-audit-M2.ndjson';writeFileSync(journal,'');
+ const selection=process.env.TAFEL_AUDIT_CASE?.split(',').map(s=>s.trim());
+ if(selection&&selection.length!==6)throw new Error('TAFEL_AUDIT_CASE=source,sourceAnchor,target,targetAnchor,style,layout');
+ const one=selection?.join(',');
+ let chosen:unknown;
+ const out=one?'/tmp/tafel-audit-M2-case':'/tmp/tafel-audit-M2';
+ const journal=out+'.ndjson';writeFileSync(journal,'');
  for(const [pose,dx,dy] of P){
+  if(selection&&pose!==selection[5])continue;
   for(const ak of TYPES)for(const bk of TYPES){
+   if(selection&&(ak!==selection[0]||bk!==selection[2]))continue;
    const texty=(k:string)=>k==='text'||k==='heading';
    const a=rect(ak,300,310,pose==='Resize-beide'?190:140,pose==='Resize-beide'?78:pose==='Textwachstum'&&texty(ak)?205:120,'a');
    const b=rect(bk,300+dx,310+dy,pose==='Resize-beide'?98:140,pose==='Resize-beide'?170:pose==='Textwachstum'&&texty(bk)?218:120,'b');
    const ao=model(a),bo=model(b);
    const get=(id:string)=>id==='a'?a:b;
    for(const [an,ax,ay] of DIR)for(const [bn,bx,by] of DIR){
+    if(selection&&(an!==selection[1]||bn!==selection[3]))continue;
     const from={id:'a',ax,ay,x:300+ax*a.w,y:310+ay*a.h},to={id:'b',ax:bx,ay:by,x:b.x+bx*b.w,y:b.y+by*b.h};
     const ends=resolveEnds({from,to},get);
     for(const style of ST){
+     if(selection&&style!==selection[4])continue;
      runs++;const key=pose+' '+style;
      const m=rows[key]??={total:0,nonFinite:0,crossA:0,crossB:0,crossEither:0,insideEnd:0,collapse:0,changedEnds:0};
      m.total++;
@@ -76,11 +85,12 @@ test('M2 path audit on current runtime for moved, resized and text-grown objects
      if(ca||cb){m.crossEither++;ev('crossEither');}
      if(inside(ao,ends.a.x,ends.a.y)||inside(bo,ends.b.x,ends.b.y)){m.insideEnd++;ev('insideEnd');}
      if(pts.length<4||pts.every((v,i)=>close(v,pts[i%2]))){m.collapse++;ev('collapse');}
+     if(one)chosen={case:one,sourceBox:[a.x,a.y,a.w,a.h],targetBox:[b.x,b.y,b.w,b.h],sourceEnd:[ends.a.x,ends.a.y],targetEnd:[ends.b.x,ends.b.y],checks:{...m},points:pts};
     }
    }
   }
   appendFileSync(journal,JSON.stringify({pose,runs,results:Object.fromEntries(Object.entries(rows).filter(([k])=>k.startsWith(pose+' ')))})+'\n');
  }
- writeFileSync('/tmp/tafel-audit-M2.json',JSON.stringify({runs,endpointChanges,rows,examples},null,2));
- expect(runs).toBe(1758276);
+ writeFileSync(out+'.json',JSON.stringify({runs,endpointChanges,rows,examples,chosen},null,2));
+ expect(runs).toBe(one?1:1758276);
 },120000);
