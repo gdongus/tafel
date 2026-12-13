@@ -6,7 +6,7 @@ import type { Session } from '../collab/session';
 import { objBounds, union } from '../model/geom';
 import { newId, type Board } from '../model/board';
 import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
-import { buildPdf, type PdfPage } from './pdf';
+import { buildPdf } from './pdf';
 import { validateObjects, validateUpdate } from './validate';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
@@ -232,17 +232,9 @@ export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames')
   }
   if (!areas.length) return 0;
   const onlyIds = scope === 'frames' ? null : selectionFor(app, scope === 'selection' ? 'selection' : 'all');
-  const pages: PdfPage[] = [];
-  for (const area of areas) {
-    const canvas = renderArea(app, area, 2, true, onlyIds);
-    const jpeg = new Uint8Array(await (await toBlob(canvas, 'image/jpeg', 0.9)).arrayBuffer());
-    // Querformat A4 (842 × 595 pt) oder Hochformat je nach Ausschnitt
-    const landscape = canvas.width >= canvas.height;
-    pages.push({ jpeg, width: canvas.width, height: canvas.height, pageW: landscape ? 842 : 595, pageH: landscape ? 595 : 842 });
-  }
-  const pdf = buildPdf(pages, boardName(app));
-  download(new Blob([pdf as BlobPart], { type: 'application/pdf' }), `${safeName(boardName(app))}.pdf`);
-  return pages.length;
+  const pdf = await buildPdf(app, areas, onlyIds, boardName(app));
+  download(pdf, `${safeName(boardName(app))}.pdf`);
+  return areas.length;
 }
 
 // ---------- Bilder einfügen ----------

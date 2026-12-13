@@ -903,7 +903,7 @@ export class Renderer {
 
 // ---------- Hilfen für Linien ----------
 
-function trimEnds(p: number[], start: number, end: number): number[] {
+export function trimEnds(p: number[], start: number, end: number): number[] {
   const out = p.slice();
   const cut = (remaining: number, atEnd: boolean) => {
     while (remaining > 0 && out.length >= 4) {

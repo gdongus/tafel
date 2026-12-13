@@ -96,7 +96,7 @@ export function openLicenses(ctx: Ctx): void {
   for (const n of [...document.childNodes, ...document.head.childNodes]) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
   const el = html(`<div class="dialog licenses" lang="en" role="dialog" aria-label="Licenses"><header><h2>Licenses</h2>
     <button type="button" class="btn-icon" aria-label="Close">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
-  el.querySelector('pre')!.textContent = text + '\n\nRoboto 350\n' + robotoLicense;
+  el.querySelector('pre')!.textContent = text + '\n\nRoboto 350 and 700\n' + robotoLicense;
   const close = openDialog(ctx.root, el);
   el.querySelector<HTMLButtonElement>('header button')!.onclick = close;
 }
@@ -138,7 +138,7 @@ export function openExport(ctx: Ctx): void {
     el.querySelector<HTMLElement>('[data-live-row]')!.hidden = format !== 'html';
     note.textContent = format === 'html'
       ? 'Eine einzelne HTML-Datei: tafel samt Board. Öffnen genügt – auch ohne Internet.'
-      : format === 'pdf' ? 'PDF in A4, Hoch- oder Querformat passend zum Inhalt.' : '';
+      : format === 'pdf' ? 'Vektor-PDF in A4 mit durchsuchbarem Text. Ausrichtung passend zum Inhalt.' : '';
   };
   el.querySelector('[data-format]')!.append(seg([['png', 'PNG'], ['jpeg', 'JPG'], ['pdf', 'PDF'], ['html', 'HTML'], ['json', 'JSON']], format, v => {
     format = v;

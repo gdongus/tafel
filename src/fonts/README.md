@@ -1,22 +1,17 @@
-# Roboto 350
+# Roboto 350 and 700
 
-The WOFF2 file is a static subset of `@fontsource-variable/roboto@5.3.1`
-(`files/roboto-latin-wght-normal.woff2`). The original and the subset use the
-[SIL Open Font License 1.1](OFL.txt). Every HTML copy includes the license
-text in the **Licenses** dialog.
+The two static TrueType subsets are generated from the Latin and Latin Extended
+files in `@fontsource-variable/roboto@5.3.1`. Both are distributed under the
+[SIL Open Font License 1.1](OFL.txt). Each HTML copy includes the license in the
+**Licenses** dialog. Exported PDFs include the license with the font data.
 
-The regular build uses the checked-in file. To regenerate it, run the following
-with FontTools 4.61.1 and Brotli from the extracted Fontsource package directory.
+The build uses the checked-in gzip files and PDF glyph metrics. To regenerate
+them with FontTools 4.61.1 and Brotli, extract the Fontsource package and run
+the following from the repository root.
 
-```python
-from fontTools import subset
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
-
-font = TTFont('files/roboto-latin-wght-normal.woff2')
-instantiateVariableFont(font, {'wght': 350}, inplace=True)
-glyphs = subset.Subsetter(options=subset.Options(hinting=False, layout_features=['kern']))
-glyphs.populate(unicodes=[*range(32, 127), *map(ord, 'ÄÖÜäöüß€„“”’–—…')])
-glyphs.subset(font)
-font.save('roboto-350.woff2')
+```sh
+python3 src/fonts/prepare.py /path/to/package/files
 ```
+
+Commit both generated fonts and `metrics.ts` together. The board and PDF writer
+share the light font. The PDF writer loads the bold font only when needed.

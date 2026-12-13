@@ -87,7 +87,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_the_app_code_is_compressed_and_the_page_still_starts', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(317440);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(360 * 1024);
     expect(text).toContain('id="tafel-app"');
     expect(text).not.toContain('<script type="module"');
     await open(page);
@@ -99,7 +99,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_styles_and_code_travel_compressed_and_the_charset_comes_first', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(317440);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(360 * 1024);
     expect(text).not.toContain('<style');
     expect(text.indexOf('charset')).toBeLessThan(200);
     await open(page);
@@ -129,7 +129,7 @@ test.describe('Export_When_saving_a_small_board', () => {
     expect(html).not.toContain('data-boot');
     expect(html).not.toContain('id="tafel-run"');
     expect(html.split('<!--LICENSES').length - 1).toBe(1);
-    expect(bytes.length).toBeLessThan(327680);
+    expect(bytes.length).toBeLessThan(360 * 1024);
   });
 });
 
@@ -208,4 +208,48 @@ test.describe('Export_When_saving_the_selection', () => {
     ]);
     expect(center.some(isPink), `Mitte=${JSON.stringify(center)}`).toBe(true);
   });
+});
+
+test('PDF_When_saving_a_board_then_paths_and_embedded_searchable_text_replace_the_page_bitmap', async ({ page }) => {
+  await open(page);
+  await page.locator('.empty-hint .templates button').first().click();
+  await page.evaluate(() => {
+    window.tafel.board.create({ type: 'line', from: { x: 100, y: 120 }, to: { x: 350, y: 230 },
+      x: 0, y: 0, w: 0, h: 0, style: 'curve', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2, label: 'Grüße Łódź Café' });
+  });
+  const dl = await exportAs(page, 'PDF');
+  const pdf = readFileSync((await dl.path())!).toString('latin1');
+  expect(pdf).not.toContain('/Subtype /Image');
+  expect(pdf).toContain('/FontFile2');
+  expect(pdf).toContain('/Roboto-Regular');
+  expect(pdf).toContain('/Roboto-Bold');
+  expect(pdf).toContain('/ToUnicode');
+  expect(pdf).toMatch(/\bBT\b[^]*?\bTj\b[^]*?\bET\b/);
+  expect(pdf).toMatch(/[-\d.]+ [-\d.]+ c\b/);
+  const xref = Number(pdf.match(/startxref\s+(\d+)/)?.[1]);
+  expect(pdf.slice(xref, xref + 4)).toBe('xref');
+  const offsets = Array.from(pdf.slice(xref).matchAll(/(\d{10}) 00000 n/g));
+  expect(offsets.length).toBeGreaterThan(5);
+  offsets.forEach(([_, offset], i) => expect(pdf.slice(+offset)).toMatch(new RegExp('^' + (i + 1) + ' 0 obj')));
+});
+
+test('PDF_When_exporting_a_selection_then_only_selected_photos_are_rasterized', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { app, board } = window.tafel;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 16;
+    c.getContext('2d')!.fillRect(0, 0, 16, 16);
+    const photo = board.create({ type: 'image', x: 90, y: 120, w: 200, h: 100, src: c.toDataURL() });
+    const text = board.create({ type: 'text', x: 90, y: 250, w: 240, h: 42, fontSize: 24, text: 'Grüße', align: 'left', color: 'dark', bold: false });
+    board.create({ type: 'text', x: 120, y: 220, w: 100, h: 42, fontSize: 24, text: 'Private', align: 'left', color: 'dark', bold: false });
+    app.state.select([photo, text]);
+  });
+  const dl = await exportAs(page, 'PDF', 'Auswahl');
+  const pdf = readFileSync((await dl.path())!).toString('latin1');
+  expect(pdf.match(/\/Subtype \/Image/g)).toHaveLength(2); // RGB plus transparency mask
+  expect(pdf).toContain('/Width 32 /Height 16');
+  expect(pdf).toContain('/SMask');
+  expect(pdf.match(/\bTj\b/g)).toHaveLength(1);
 });

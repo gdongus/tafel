@@ -1,5 +1,5 @@
 import './styles/ui.css';
-import roboto from './fonts/roboto-350.woff2?inline';
+import { roboto } from './fonts/roboto';
 import * as Y from 'yjs';
 import { captureOriginalHtml } from './io/files';
 
@@ -13,7 +13,7 @@ import { Interaction } from './board/interaction';
 import { Renderer } from './board/renderer';
 import { Theme } from './board/theme';
 import { Collab, isLive, loadSignaling } from './collab/collab';
-import { applyEmbedded, deleteBoardDatabase, fromBase64, persist, readEmbedded } from './collab/persist';
+import { applyEmbedded, deleteBoardDatabase, persist, readEmbedded } from './collab/persist';
 import { DELETED_KEY, formatHash, FROM_FILE_KEY, loadUser, newSession, parseHash, recentBoards, rememberBoard, resolveKey, validBoardId, type Session } from './collab/session';
 import { Board } from './model/board';
 import { routedPoints, viewRect } from './model/geom';
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   initThemeMode();
   // Vor der ersten Textmessung laden, auch offline und ohne zusätzliche CSP-Freigaben.
   try {
-    const face = new FontFace('Tafel Roboto', fromBase64(roboto.split(',')[1]), { weight: '350' });
+    const face = new FontFace('Tafel Roboto', await roboto(), { weight: '350' });
     document.fonts.add(await face.load());
   } catch {
     // Ohne Unterstützung bleibt die Systemschrift verfügbar.
