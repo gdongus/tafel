@@ -111,8 +111,8 @@ export class App {
     else this.setCam(target);
   }
 
-  zoomToRect(r: Rect, animate = true, maxZ = 2): void {
-    const target = fitRect(r, this.viewW, this.viewH, 60, maxZ);
+  zoomToRect(r: Rect, animate = true, maxZ = 2, pad = 60): void {
+    const target = fitRect(r, this.viewW, this.viewH, pad, maxZ);
     if (animate) this.animateCam(target);
     else this.setCam(target);
   }

@@ -15,8 +15,7 @@ const COL_W = 3 * N + 4 * G, COL_H = 5 * N + 6 * G, GAP = 40;
 
 const note = (x: number, y: number, text: string, color: NoteColor = 'yellow'): NewObj => ({ type: 'note', x, y, w: N, h: N, color, text, fontSize: 0, align: 'left' });
 const frame = (x: number, y: number, w: number, h: number, title: string, marker?: Frame['marker']): NewObj => ({ type: 'frame', x, y, w, h, title, fill: 'white', marker });
-// Überschrift mit Abstand über den Rahmen: Rahmentitel stehen in fester Bildschirmgröße darüber.
-const heading = (x: number, y: number, text: string, size = 40, w = 520): NewObj => ({ type: 'text', x, y: y - 200, w, h: Math.round(size * 1.3), text, fontSize: size, heading: true, bold: false, color: 'dark', align: 'left' });
+const heading = (x: number, y: number, text: string, size = 56, w = 660): NewObj => ({ type: 'text', x, y: y - 224, w, h: Math.round(size * 1.3), text, fontSize: size, heading: true, bold: false, color: 'dark', align: 'left' });
 
 function columns(x: number, y: number, titles: Array<[string, NoteColor, string[], Frame['marker']?]>): NewObj[] {
   const out: NewObj[] = [];
@@ -82,12 +81,12 @@ export const TEMPLATES: Template[] = [
       heading(x, y, 'SWOT-Analyse'),
       frame(x, y, SQ, SQ, 'Stärken'),
       frame(x + SQ + GAP, y, SQ, SQ, 'Schwächen'),
-      frame(x, y + SQ + GAP, SQ, SQ, 'Chancen'),
-      frame(x + SQ + GAP, y + SQ + GAP, SQ, SQ, 'Risiken'),
+      frame(x, y + SQ + 2 * GAP, SQ, SQ, 'Chancen'),
+      frame(x + SQ + GAP, y + SQ + 2 * GAP, SQ, SQ, 'Risiken'),
       note(x + G, y + G, '', 'green'),
       note(x + SQ + GAP + G, y + G, '', 'pink'),
-      note(x + G, y + SQ + GAP + G, '', 'blue'),
-      note(x + SQ + GAP + G, y + SQ + GAP + G, '', 'orange'),
+      note(x + G, y + SQ + 2 * GAP + G, '', 'blue'),
+      note(x + SQ + GAP + G, y + SQ + 2 * GAP + G, '', 'orange'),
     ],
   },
   {
@@ -127,6 +126,6 @@ export function insertTemplate(app: App, t: Template): string[] {
       }
     });
   });
-  app.zoomToRect({ x: x0 + dx - 40, y: y0 + dy - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true, 1);
+  app.zoomToRect({ x: x0 + dx - 40, y: y0 + dy - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true, 1, app.viewW < 600 && app.viewW < app.viewH ? 12 : 60);
   return ids;
 }

@@ -178,6 +178,30 @@ test.describe('Mobile_When_using_touch_gestures_like_Miro', () => {
 });
 
 test.describe('Mobile_When_inserting_a_template', () => {
+  test('then_rendered_kanban_titles_align_below_the_heading', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 740 });
+    await open(page);
+    await page.locator('.empty-hint .templates button').nth(1).click();
+    await page.waitForTimeout(500); // Let the 320 ms fit animation finish.
+    const [title] = await byType(page, 'text');
+    const frames = await byType(page, 'frame');
+    const { gap, sizes, tops, headingHeight } = await page.evaluate(({ title, frames }) => {
+      type Label = { getBounds(): { y: number; height: number } };
+      type Nodes = Map<string, { text: Label; counterScale: Label }>;
+      const { nodes } = (window as unknown as { tafel: { renderer: { nodes: Nodes } } }).tafel.renderer;
+      const heading = nodes.get(title.id)!.text.getBounds();
+      const titles = frames.map(f => nodes.get(f.id)!.counterScale.getBounds());
+      const tops = titles.map(b => b.y);
+      return { gap: Math.min(...tops) - heading.y - heading.height, tops,
+        sizes: titles.map(b => b.height), headingHeight: heading.height };
+    }, { title, frames });
+    expect(gap).toBeGreaterThan(3);
+    expect(sizes).toHaveLength(3);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(1);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    expect(headingHeight).toBeGreaterThan(Math.max(...sizes));
+  });
+
   test('then_the_heading_does_not_cover_the_frame_titles', async ({ page }) => {
     await open(page);
     // Retrospektive, Kanban und SWOT haben eine Überschrift über den Rahmen
@@ -192,7 +216,7 @@ test.describe('Mobile_When_inserting_a_template', () => {
       const z = await page.evaluate(() => (window as unknown as { tafel: { app: { cam: { z: number } } } }).tafel.app.cam.z);
       const heading = objs[0];
       const frameTop = Math.min(...frames.map(f => f.y));
-      // Rahmentitel stehen 22 px (Bildschirm) über dem Rahmen; die Überschrift muss darüber enden.
+      // Keep space above the first row for the frame titles.
       expect((frameTop - (heading.y + heading.h)) * z).toBeGreaterThanOrEqual(24);
     }
   });

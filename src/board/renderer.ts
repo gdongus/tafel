@@ -404,7 +404,7 @@ export class Renderer {
     for (const id of this.counters.keys()) {
       const n = this.nodes.get(id)!;
       const f = this.board.get(id);
-      if (f?.type === 'frame' && n.c.visible && f.w * this.cam.z > f.w / n.titleMetrics!.limit + 32) yield f;
+      if (f?.type === 'frame' && n.c.visible && f.w * this.cam.z > n.titleMetrics!.width + 44) yield f;
     }
   }
 
@@ -765,7 +765,8 @@ export class Renderer {
       cs.addChild(icon, badge, label);
       this.counters.set(o.id, { label, notes });
     }
-    n.titleMetrics = { width: cs.width, height: t.height + 7, limit: o.w / (cs.width + 12) };
+    // Bound counter-scaling so short titles cannot grow into the board heading.
+    n.titleMetrics = { width: cs.width, height: t.height + 7, limit: Math.min(2, o.w / (cs.width + 12)) };
     frameTitles.set(o, n.titleMetrics);
     cs.visible = !this.hidden.has(o.id + ':text');
     cs.scale.set(Math.min(1 / this.cam.z, n.titleMetrics.limit));
