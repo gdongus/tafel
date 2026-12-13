@@ -5,7 +5,7 @@ import { toggleVote } from '../commands';
 import { hasManualRouting, worldToScreen } from '../model/geom';
 import {
   INK_COLORS, SHAPE_KINDS,
-  type Cap, type Fill, type InkColor, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
+  type Cap, type Fill, type InkColor, type Line, type LineStyle, type NoteColor, type Obj, type ShapeKind, type TextAlign,
 } from '../model/types';
 import { closePopover, esc, html, keys, openPopover } from './dom';
 import type { ActionId, Ctx } from './ctx';
@@ -26,7 +26,6 @@ const fillVar = (f: Fill) => (f === 'white' ? 'var(--shape-fill)' : f === 'none'
 const fillName = (f: Fill) => (f === 'none' ? 'Keine Füllung' : f === 'white' ? 'Weiß' : paperName(f));
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
 const capIcon = (c: Cap, start: boolean) => (c === 'arrow' ? (start ? 'arrowStart' : 'arrowEnd') : c === 'dot' ? (start ? 'dotStart' : 'dotEnd') : 'noArrow');
-const nextCap = (c: Cap): Cap => (c === 'none' ? 'arrow' : c === 'arrow' ? 'dot' : 'none');
 const nextAlign = (a: TextAlign): TextAlign => (a === 'left' ? 'center' : a === 'center' ? 'right' : 'left');
 const alignIcon = (a: TextAlign) => (a === 'left' ? 'textLeft' : a === 'center' ? 'textCenter' : 'textRight');
 
@@ -322,9 +321,24 @@ export class ContextBar {
           }
           openPopover(this.ctx.root, this.panel(row), b, { side: this.side(), align: 'center' });
         }));
-        const sc = first.startCap as Cap, ec = first.endCap as Cap;
-        out.push(this.button(capIcon(sc, true), 'Anfang', () => this.patch(objs, () => ({ startCap: nextCap(sc) }))));
-        out.push(this.button(capIcon(ec, false), 'Ende', () => this.patch(objs, () => ({ endCap: nextCap(ec) }))));
+        const dir = html('<span class="dir-seg" role="group" aria-label="Pfeilrichtung"></span>');
+        const presets: Array<[string, string, Cap, Cap]> = [
+          ['Keine Pfeile', 'noArrow', 'none', 'none'],
+          ['Pfeil vorwärts', 'arrowEnd', 'none', 'arrow'],
+          ['Pfeil rückwärts', 'arrowStart', 'arrow', 'none'],
+          ['Pfeile an beiden Enden', 'arrowBoth', 'arrow', 'arrow'],
+        ];
+        for (const [name, ic, scv, ecv] of presets) {
+          dir.append(this.button(ic, name, () => this.patch(objs, () => ({ startCap: scv, endCap: ecv })), {
+            pressed: objs.every(o => (o as Line).startCap === scv && (o as Line).endCap === ecv),
+          }));
+        }
+        out.push(dir);
+        out.push(this.button('swapEnds', 'Enden tauschen', () => this.patch(objs, o => {
+          const l = o as Line;
+          return { startCap: l.endCap, endCap: l.startCap };
+        })));
+        out.push(this.button('', 'Anfang und Ende festlegen', b => this.capMenu(b, objs), { label: 'Enden' }));
         out.push(this.strokeButton(objs, first.color as InkColor, first.width as number, [1, 2, 3, 5, 8], 'color', 'width'));
         out.push(this.button('dash', 'Gestrichelt', () => this.patch(objs, o => ({ dashed: !(o as { dashed?: boolean }).dashed || undefined })), { pressed: !!first.dashed }));
         if (objs.length === 1) out.push(this.button('text', first.label ? 'Beschriftung bearbeiten' : 'Beschriftung hinzufügen', () => app.startEdit(first.id, false)));
@@ -362,6 +376,26 @@ export class ContextBar {
 
   private alignToggle(objs: Obj[], a: TextAlign): HTMLButtonElement {
     return this.button(alignIcon(a ?? 'left'), 'Ausrichtung', () => this.patch(objs, () => ({ align: nextAlign(a ?? 'left') })));
+  }
+
+  /** Anfang und Ende getrennt wählen – auch Punkte, nicht nur Pfeile. */
+  private capMenu(anchor: HTMLButtonElement, objs: Obj[]): void {
+    const row = (key: 'startCap' | 'endCap', label: string, start: boolean) => {
+      const r = html(`<div class="width-row" role="group" aria-label="${label}"></div>`);
+      for (const v of ['none', 'arrow', 'dot'] as Cap[]) {
+        const name = v === 'none' ? 'kein Symbol' : v === 'arrow' ? 'Pfeil' : 'Punkt';
+        const b = this.button(capIcon(v, start), `${label}: ${name}`, () => {
+          this.patch(objs, () => ({ [key]: v }) as Partial<Obj>);
+          r.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        }, { pressed: objs.every(o => (o as Line)[key] === v) });
+        r.append(b);
+      }
+      return r;
+    };
+    openPopover(this.ctx.root, this.panel(
+      this.label('Anfang'), row('startCap', 'Anfang', true),
+      this.label('Ende'), row('endCap', 'Ende', false),
+    ), anchor, { side: this.side(), align: 'center' });
   }
 
   private strokeButton(objs: Obj[], color: InkColor, width: number, widths: number[], colorKey: string, widthKey: string): HTMLButtonElement {

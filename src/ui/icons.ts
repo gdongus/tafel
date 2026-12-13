@@ -78,6 +78,8 @@ const P: Record<string, string> = {
   noArrow: '<path d="M4 12h16"/>',
   dotEnd: '<path d="M4 12h11"/><circle cx="17.5" cy="12" r="2.5"/>',
   dotStart: '<path d="M20 12H9"/><circle cx="6.5" cy="12" r="2.5"/>',
+  arrowBoth: '<path d="M5 12h14M9.5 7.5 5 12l4.5 4.5M14.5 7.5 19 12l-4.5 4.5"/>',
+  swapEnds: '<path d="M4 7h13M13.5 3.5 17 7l-3.5 3.5M20 17H7M10.5 13.5 7 17l3.5 3.5"/>',
   stroke: '<rect x="4.5" y="4.5" width="15" height="15" rx="2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" stroke-dasharray="2 2"/>',
   textSize: '<path d="M3.5 18 8 6l4.5 12M5 14h6M14 18l3-8 3 8M15 15.5h4"/>',
   dash: '<path d="M4 12h3M10.5 12h3M17 12h3"/>',
