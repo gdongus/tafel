@@ -248,3 +248,20 @@ test.describe('Connectors_When_a_bound_note_moves_after_manual_routing', () => {
     expect(reloaded.to.id).toBe(b);
   });
 });
+
+test('Connectors_When_swapping_sides_then_the_detour_stays_visibly_curved', async ({ page }) => {
+  await open(page);
+  const { b, line } = await setupLine(page, 'curve');
+  const start = await toScreen(page, 500, 160);
+  const end = await toScreen(page, 20, 400);
+  await dragScreen(page, start, end);
+  await expect.poll(async () => (await getLine(page, line)).to.id).toBe(b);
+  expect((await getLine(page, line)).style).toBe('curve');
+  const path = await linePointsOf(page, line);
+  // A broad turn spans both axes. Tiny fillets on a rectangular path fail this check.
+  let bend = 0;
+  for (let i = 0; i + 7 < path.length; i += 6) {
+    bend = Math.max(bend, Math.min(Math.abs(path[i + 6] - path[i]), Math.abs(path[i + 7] - path[i + 1])));
+  }
+  expect(bend).toBeGreaterThan(24);
+});

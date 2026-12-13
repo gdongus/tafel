@@ -165,3 +165,12 @@ it('routes a straight connector around the original anchors after swapping sides
   const path = polyOf({ from, to: { ...to, ax: 0, ay: .5 }, style: 'straight' }, id => boxes[id === 'a' ? 0 : 1]);
   expect(crossesInterior(path, boxes)).toBe(false);
 });
+
+it('keeps broad bends when a saved curve must go around the two notes', () => {
+  const boxes = [shape(260, 100), shape(0, 0)];
+  const line = { style: 'curve' as const, from: { ...from, ax: .5, ay: 0 }, to, ctrl: [50, 350, -30, 350] };
+  const path = polyOf(line, id => boxes[id === 'a' ? 0 : 1]);
+  expect(crossesInterior(path, boxes)).toBe(false);
+  expect(Math.min(...path.filter((_, i) => i % 2))).toBeLessThan(65);
+  expect(Math.max(...path.filter((_, i) => i % 2))).toBeGreaterThan(155);
+});

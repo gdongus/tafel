@@ -356,8 +356,8 @@ const offset = (p: Point, n: Point, k: number) => ({ x: p.x + n.x * k, y: p.y + 
 const LANE = 16;
 
 /** Leave the endpoint's box before turning. Share a narrow gap with the other endpoint. */
-function leadPoint(end: RouteEnd, n: Point, facing: number, other?: Rect): Point {
-  let length = facing > 0 ? Math.min(LANE, facing / 3) : LANE;
+function leadPoint(end: RouteEnd, n: Point, facing: number, lane: number, other?: Rect): Point {
+  let length = facing > 0 ? Math.min(lane, facing / 3) : lane;
   const r = end.box;
   if (r) {
     const edge = n.x ? (n.x > 0 ? r.x + r.w : r.x) : (n.y > 0 ? r.y + r.h : r.y);
@@ -373,20 +373,32 @@ function leadPoint(end: RouteEnd, n: Point, facing: number, other?: Rect): Point
   return offset(end, n, length);
 }
 
-function roundedRoute(path: Point[], boxes: Rect[]): number[] {
+/** Join broad quadratic arcs at the midpoints of the clear routing corridor.
+ * Shorten only turns that would cut into a bound object. */
+function curvedRoute(path: Point[], boxes: Rect[]): number[] {
   const curve = [path[0]];
+  const connect = (p: Point) => {
+    const last = curve.at(-1)!;
+    if (distance(last, p) > 1e-8) curve.push(last, p, p);
+  };
   for (let i = 1; i < path.length - 1; i++) {
-    const prev = path[i - 1], p = path[i], next = path[i + 1];
-    const before = distance(p, prev), after = distance(p, next);
-    const clearance = boxes.map(r => Math.hypot(p.x - clamp(p.x, r.x, r.x + r.w), p.y - clamp(p.y, r.y, r.y + r.h)));
-    const radius = Math.min(GAP, before / 3, after / 3, ...clearance);
-    const enter = offset(p, { x: prev.x - p.x, y: prev.y - p.y }, radius / before);
-    const leave = offset(p, { x: next.x - p.x, y: next.y - p.y }, radius / after);
-    // A straight cubic up to the corner, then a short arc around it.
-    curve.push(curve.at(-1)!, enter, enter, p, p, leave);
+    const prev = path[i - 1], corner = path[i], next = path[i + 1];
+    const toward = (p: Point, t: number) => offset(corner, { x: p.x - corner.x, y: p.y - corner.y }, t);
+    for (let scale = 1; ; scale /= 2) {
+      const enter = toward(prev, scale * (i === 1 ? 1 : .5));
+      const leave = toward(next, scale * (i === path.length - 2 ? 1 : .5));
+      // Express a quadratic with control point at the corner as a cubic.
+      const c1 = toward(enter, 1 / 3), c2 = toward(leave, 1 / 3);
+      if (scale > 1 / 64) {
+        const arc = flattenCurve([enter, c1, c2, leave].flatMap(coordinates));
+        if (boxes.some(box => crossesBox(arc, box))) continue;
+      }
+      connect(enter);
+      curve.push(c1, c2, leave);
+      break;
+    }
   }
-  const end = path.at(-1)!;
-  curve.push(curve.at(-1)!, end, end);
+  connect(path.at(-1)!);
   return curve.flatMap(coordinates);
 }
 
@@ -404,7 +416,8 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
   if (style === 'curve' && facingA > 0 && facingB > 0) {
     return [a, offset(a, u, facingA / 2), offset(b, v, facingB / 2), b].flatMap(coordinates);
   }
-  const start = leadPoint(a, u, facingA, b.box), end = leadPoint(b, v, facingB, a.box);
+  const lane = style === 'curve' ? clamp(distance(a, b) * .32, LANE, 96) : LANE;
+  const start = leadPoint(a, u, facingA, lane, b.box), end = leadPoint(b, v, facingB, lane, a.box);
   const boxes = [a.box, b.box].filter((r): r is Rect => !!r);
   let best: Point[] = [], bestFaults = Infinity, bestLength = Infinity;
   const consider = (...corners: Point[]) => {
@@ -437,13 +450,13 @@ export function routePoints(a: RouteEnd, b: RouteEnd, style: LineStyle): number[
   // Try both direct corners, a middle lane, and lanes outside the two boxes.
   consider({ x: start.x, y: end.y });
   consider({ x: end.x, y: start.y });
-  const left = Math.min(start.x, end.x, ...boxes.map(r => r.x)) - LANE;
-  const right = Math.max(start.x, end.x, ...boxes.map(r => r.x + r.w)) + LANE;
+  const left = Math.min(start.x, end.x, ...boxes.map(r => r.x)) - lane;
+  const right = Math.max(start.x, end.x, ...boxes.map(r => r.x + r.w)) + lane;
   for (const x of [(start.x + end.x) / 2, left, right]) consider({ x, y: start.y }, { x, y: end.y });
-  const top = Math.min(start.y, end.y, ...boxes.map(r => r.y)) - LANE;
-  const bottom = Math.max(start.y, end.y, ...boxes.map(r => r.y + r.h)) + LANE;
+  const top = Math.min(start.y, end.y, ...boxes.map(r => r.y)) - lane;
+  const bottom = Math.max(start.y, end.y, ...boxes.map(r => r.y + r.h)) + lane;
   for (const y of [(start.y + end.y) / 2, top, bottom]) consider({ x: start.x, y }, { x: end.x, y });
-  return style === 'elbow' ? best.flatMap(coordinates) : roundedRoute(best, boxes);
+  return style === 'elbow' ? best.flatMap(coordinates) : curvedRoute(best, boxes);
 }
 
 /** Punkte einer kubischen Bézierkurve als Polylinie (für Treffer und Grenzen). */
