@@ -55,6 +55,8 @@ export function fitFontSize(text: string, boxW: number, boxH: number, measure: M
   const fits = (size: number, wholeWords: boolean) => {
     if (wholeWords && !words.every(w => measure(w, size) <= boxW)) return false;
     const lines = wrap(text, size, boxW, measure);
+    // A soft break must not strand closing punctuation on a line of its own.
+    if (lines.some(l => /^[?!.,:;…]+$/.test(l) && !text.split('\n').includes(l))) return false;
     return lines.length * Math.round(size * LINE_HEIGHT) <= boxH && lines.every(l => measure(l, size) <= boxW + 0.5);
   };
   const search = (from: number, wholeWords: boolean) => {

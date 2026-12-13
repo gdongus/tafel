@@ -593,15 +593,27 @@ function crossesBox(path: number[], box: Rect): boolean {
   return false;
 }
 
+// Moving a bound object changes only the first or last leg of a manual polyline.
+// Check those legs against non-adjacent segments, ignoring shared endpoints.
+function crossedLeg(p: number[], start: number): boolean {
+  const side = (i: number, j: number) =>
+    (p[i + 2] - p[i]) * (p[j + 1] - p[i + 1]) - (p[i + 3] - p[i + 1]) * (p[j] - p[i]);
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    if (Math.abs(i - start) > 2 && side(start, i) * side(start, i + 2) < 0 &&
+        side(i, start) * side(i, start + 2) < 0) return true;
+  }
+  return false;
+}
+
 /** Preserve the saved pins and bends. Use the same clear path for grips, hits and rendering. */
 export function routedPoints(line: Route, get: Lookup, flatten = false): number[] {
   const raw = linePoints(line, get);
   const curve = line.style === 'curve';
   const check = line.style === 'straight' || hasManualRouting(line);
   const path = curve && (flatten || check) ? flattenCurve(raw) : raw;
-  if (check && [line.from, line.to].some(e => {
+  if (check && [line.from, line.to].some((e, i) => {
     const box = e.id && get(e.id);
-    return box && crossesBox(path, box);
+    return box && (crossesBox(path, box) || (!curve && crossedLeg(path, i ? path.length - 4 : 0)));
   })) {
     const { a, b } = resolveEnds(dockedEnds(line, get) ?? line, get);
     const detour = routePoints(a, b, curve ? 'curve' : 'elbow');

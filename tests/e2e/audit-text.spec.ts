@@ -94,3 +94,10 @@ test('Text_When_exporting_then_graphemes_survive_canvas_wrap_and_reopening', asy
   await check(offline);
   await offline.close();
 });
+
+test('Retro_When_opening_then_the_question_mark_stays_with_its_word', async ({ page }) => {
+  await page.locator('.empty-hint .templates button').first().click();
+  const note = (await byType(page, 'note')).find(o => o.text === 'Was hat gebremst?')!;
+  const rendered = await page.evaluate(id => (window as any).tafel.renderer.nodes.get(id).text.text, note.id);
+  expect(rendered).toContain('gebremst?');
+});

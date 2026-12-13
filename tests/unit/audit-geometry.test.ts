@@ -196,3 +196,21 @@ it('Routing_When_the_opening_is_narrow_then_the_path_steps_out_along_the_contour
     expect(samples(path).some(([x, y]) => pointInPolygon(x - o.x, y - o.y, poly))).toBe(false);
   }
 });
+
+it('Retro_When_moving_past_manual_bends_then_the_connector_does_not_cross_itself', () => {
+  const a = { ...note('a', 1018, 160), w: 154, h: 156 };
+  const b = { ...note('b', 838, 545), w: 156, h: 156 };
+  const get = (id: string) => id === 'a' ? a : b;
+  const from = { id: 'a', x: 1095, y: 316, ax: .5, ay: 1 };
+  const to = { id: 'b', x: 838, y: 623, ax: 0, ay: .5 };
+  const bends = [167, 610, 460, 610, 460, 468];
+  for (const style of ['straight', 'elbow'] as const) {
+    for (const reversed of [false, true]) {
+      const line = reversed ? { from: to, to: from, style, waypoints: [460, 468, 460, 610, 167, 610] }
+        : { from, to, style, waypoints: [...bends] };
+      const path = polyOf(line, get);
+      expect(Math.min(...path.filter((_, i) => i % 2 === 0))).toBeGreaterThan(700);
+      expect(line.waypoints).toHaveLength(6);
+    }
+  }
+});
