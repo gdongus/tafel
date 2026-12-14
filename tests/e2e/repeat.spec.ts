@@ -238,3 +238,22 @@ test('Lines_When_clicking_inside_a_retro_edge_then_the_start_ring_stays_outside'
     expect(rings[0][1]).toBeCloseTo(q.y - 14, 0);
   }
 });
+
+test('Lines_When_zoomed_out_then_quarter_edge_clicks_keep_both_anchors', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page);
+  await page.getByRole('button', { name: 'Retrospektive' }).click();
+  await page.locator('[data-tool=line]').first().click();
+  await page.locator('[aria-label=Linien] button').first().click();
+  const [a, b] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+  const from = await toScreen(page, a.x + a.w / 4, a.y);
+  const to = await toScreen(page, b.x + b.w * .75, b.y);
+  await page.mouse.click(from.x, from.y - 14);
+  await page.mouse.click(to.x, to.y - 14);
+  const [line] = await byType(page, 'line');
+  expect(line).toMatchObject({
+    from: { id: a.id, ax: expect.closeTo(.25, 1), ay: 0 },
+    to: { id: b.id, ax: expect.closeTo(.75, 1), ay: 0 },
+  });
+});

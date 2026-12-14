@@ -1173,6 +1173,11 @@ export class Interaction {
     return s.x >= p0.x - m && s.x <= p1.x + m && s.y >= p0.y - m && s.y <= p1.y + m;
   }
 
+  // Leave room for free edge anchors on small objects without shrinking touch targets.
+  private dotRadius(o: Obj): number {
+    return this.touch ? 5 + this.slop() : Math.min(8, Math.min(o.w, o.h) * this.z / 5);
+  }
+
   private dotAt(s: { x: number; y: number }, exclude?: string): { id: string; side: number } | null {
     // Preserve the edge shortcut on an unselected object without drawing
     // permanent handles or taking clicks away from a selected object's grips.
@@ -1182,7 +1187,7 @@ export class Interaction {
       for (let i = objects.length - 1; i >= 0; i--) {
         const o = objects[i];
         if (o.id === exclude || !this.nearDots(o, s)) continue;
-        const dot = this.pointsFor(o).find(d => Math.hypot(s.x - d.x, s.y - d.y) <= 5 + this.slop());
+        const dot = this.pointsFor(o).find(d => Math.hypot(s.x - d.x, s.y - d.y) <= this.dotRadius(o));
         if (dot) return dot;
       }
       return null;
@@ -1209,7 +1214,7 @@ export class Interaction {
   /** Gebundener Endpunkt: fester Anker am Rand oder am Seitenpunkt, sonst automatisch die Mitte. */
   private bind(o: Obj, p: { x: number; y: number }): Endpoint {
     const q = worldToScreen(this.app.cam, p.x, p.y);
-    const dot = this.pointsFor(o).find(d => Math.hypot(d.x - q.x, d.y - q.y) <= 5 + this.slop());
+    const dot = this.pointsFor(o).find(d => Math.hypot(d.x - q.x, d.y - q.y) <= this.dotRadius(o));
     return { id: o.id, x: p.x, y: p.y, ...(dot ? DOT_ANCHORS[dot.side] : anchorFor(o, p, EDGE_TOL / this.z)) };
   }
 
