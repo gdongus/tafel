@@ -162,8 +162,9 @@ svg.i.xs { width: 14px; height: 14px; }
 .status.on .live { background: var(--online); box-shadow: 0 0 0 3px oklch(66% 0.17 150 / 0.18); }
 
 /* ---------- Kontextleiste ---------- */
+.ctx .actions { display: flex; gap: 2px; }
 .ctx {
-  max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none;
+  width: max-content; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center;
   position: absolute; left: 0; top: 0; z-index: 40; min-height: 44px; padding: 7px; border-radius: var(--radius-lg);
   display: flex; align-items: center; gap: 2px; background: var(--surface); box-shadow: var(--shadow-float); white-space: nowrap;
 }
@@ -378,7 +379,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0ms !important; }
 }
 
 /* ---------- Ergänzungen: Formulare, Segmente, Popover-Inhalte ---------- */
@@ -565,4 +566,18 @@ button.scheme-picker::after { content: '▾'; }
 @media (max-width: 400px) {
   .ctx .frame-action { padding: 0 6px; }
   .ctx .frame-action svg { display: none; }
+}
+
+@media (max-height: 500px) and (max-width: 1159px) {
+  .empty-hint { margin-top: 36px; }
+  .empty-hint > div:not(.templates) { display: none; }
+}
+@media (max-height: 400px) and (max-width: 1159px) {
+  .empty-hint b { display: none; }
+}
+@media (max-width: 640px) and (max-height: 500px) {
+  .empty-hint { margin-top: -20px; width: calc(100% - 24px); }
+}
+@media (min-width: 520px) and (max-width: 640px) and (max-height: 500px) {
+  .empty-hint .templates { grid-template-columns: repeat(4, 1fr); }
 }

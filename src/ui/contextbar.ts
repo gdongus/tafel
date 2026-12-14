@@ -241,13 +241,15 @@ export class ContextBar {
       const grouped = objs.some(o => o.group);
       out.push(this.button(grouped ? 'ungroup' : 'group', grouped ? 'Gruppierung aufheben' : 'Gruppieren', () => this.ctx.run(grouped ? 'arrange.ungroup' : 'arrange.group'), { kbd: grouped ? 'Shift+Mod+G' : 'Mod+G' }));
     }
+    const actions = html('<div class="actions"></div>');
     if (out.length) sep();
     if (!allLocked) {
-      out.push(this.button('copy', 'Kopieren', () => this.ctx.run('edit.copy'), { kbd: 'Mod+C' }));
-      out.push(this.button('trash', 'Löschen', () => this.ctx.run('edit.delete'), { kbd: 'Delete', cls: 'danger' }));
+      actions.append(this.button('copy', 'Kopieren', () => this.ctx.run('edit.copy'), { kbd: 'Mod+C' }));
+      actions.append(this.button('trash', 'Löschen', () => this.ctx.run('edit.delete'), { kbd: 'Delete', cls: 'danger' }));
     }
-    out.push(this.button(allLocked ? 'lock' : 'unlock', allLocked ? 'Entsperren' : 'Sperren', () => this.ctx.run('arrange.lock'), { pressed: allLocked, kbd: 'Shift+Mod+L' }));
-    out.push(this.button('more', 'Mehr', b => this.moreMenu(b)));
+    actions.append(this.button(allLocked ? 'lock' : 'unlock', allLocked ? 'Entsperren' : 'Sperren', () => this.ctx.run('arrange.lock'), { pressed: allLocked, kbd: 'Shift+Mod+L' }));
+    actions.append(this.button('more', 'Mehr', b => this.moreMenu(b)));
+    out.push(actions);
     return out;
   }
 

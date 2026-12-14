@@ -90,7 +90,8 @@ export function initTooltips(root: HTMLElement): void {
 
 // ---------- Popover ----------
 
-let current: { el: HTMLElement; anchor?: HTMLElement; onClose?: () => void } | null = null;
+addEventListener('resize', () => current?.position());
+let current: { position(): void; el: HTMLElement; anchor?: HTMLElement; onClose?: () => void } | null = null;
 
 export function closePopover(): void {
   if (!current) return;
@@ -122,21 +123,26 @@ export function openPopover(
   }
   closePopover();
   root.appendChild(el);
-  const r = isEl ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
-  const pr = el.getBoundingClientRect();
-  const side = opts.side ?? 'bottom';
-  let x = 0, y = 0;
-  if (side === 'right') { x = r.right + 10; y = r.top + r.height / 2 - pr.height / 2; }
-  if (side === 'left') { x = r.left - pr.width - 10; y = r.top + r.height / 2 - pr.height / 2; }
-  if (side === 'bottom') { y = r.bottom + 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
-  if (side === 'top') { y = r.top - pr.height - 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
-  x = Math.max(8, Math.min(innerWidth - pr.width - 8, x));
-  y = Math.max(8, Math.min(innerHeight - pr.height - 8, y));
-  el.style.left = `${x}px`;
-  el.style.top = `${y}px`;
-  // Wächst der Inhalt nach dem Öffnen (etwa „Erweitert“), bleibt er im Fenster und wird scrollbar.
-  el.style.maxHeight = `${innerHeight - y - 8}px`;
-  current = { el, anchor: isEl ? anchor : undefined, onClose: opts.onClose };
+  const position = () => {
+    el.style.left = el.style.top = '0px';
+    el.style.maxHeight = '';
+    const r = isEl ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
+    const pr = { width: el.offsetWidth, height: el.offsetHeight };
+    const side = opts.side ?? 'bottom';
+    let x = 0, y = 0;
+    if (side === 'right') { x = r.right + 10; y = r.top + r.height / 2 - pr.height / 2; }
+    if (side === 'left') { x = r.left - pr.width - 10; y = r.top + r.height / 2 - pr.height / 2; }
+    if (side === 'bottom') { y = r.bottom + 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
+    if (side === 'top') { y = r.top - pr.height - 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
+    x = Math.max(8, Math.min(innerWidth - pr.width - 8, x));
+    y = Math.max(8, Math.min(innerHeight - pr.height - 8, y));
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    // Wächst der Inhalt nach dem Öffnen (etwa „Erweitert“), bleibt er im Fenster und wird scrollbar.
+    el.style.maxHeight = `${innerHeight - y - 8}px`;
+  };
+  position();
+  current = { position, el, anchor: isEl ? anchor : undefined, onClose: opts.onClose };
   if (isEl) anchor.setAttribute('aria-expanded', 'true');
   const first = el.querySelector<HTMLElement>('input, textarea, [autofocus]');
   first?.focus();
