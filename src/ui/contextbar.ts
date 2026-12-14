@@ -343,8 +343,8 @@ export class ContextBar {
       case 'frame': {
         const fill = first.fill as Fill;
         out.push(this.colorButton(fillVar(fill), 'Hintergrund', () => this.panel(this.swatches(fills(), fill, fillVar, fillName, f => this.patch(objs, () => ({ fill: f })), 6, 'fill'))));
-        if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel' }));
-        if (objs.length === 1) out.push(this.button('frame', 'Format', b => this.frameFormats(first, b), { label: 'Format' }));
+        if (objs.length === 1) out.push(this.button('text', 'Titel ändern', () => app.startEdit(first.id, true), { label: 'Titel', cls: 'frame-action' }));
+        if (objs.length === 1) out.push(this.button('frame', 'Format', b => this.frameFormats(first, b), { label: 'Format', cls: 'frame-action' }));
         break;
       }
       case 'stamp': {

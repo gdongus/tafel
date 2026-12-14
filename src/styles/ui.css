@@ -174,6 +174,7 @@ svg.i.xs { width: 14px; height: 14px; }
 .ctx .danger:hover { color: var(--ink-red); }
 .swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; flex: none; }
 .swatch i { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px oklch(20% 0.02 260 / 0.16); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.ctx .swatch i { box-shadow: inset 0 0 0 1px var(--text-muted); }
 .swatch i.none { background: linear-gradient(135deg, transparent 45%, var(--ink-red) 45%, var(--ink-red) 55%, transparent 55%), var(--surface); }
 .swatch:hover i { transform: scale(1.08); }
 .swatch:active i { transform: scale(0.94); }
@@ -560,3 +561,8 @@ button.scheme-picker::after { content: '▾'; }
 .color-picker .field { font: 14px var(--font-mono); flex: 1; min-width: 0; text-align: center; padding: 0; }
 .color-picker [aria-invalid] { outline: 2px solid var(--ink-red); }
 .sampling .board { cursor: crosshair !important; }
+
+@media (max-width: 400px) {
+  .ctx .frame-action { padding: 0 6px; }
+  .ctx .frame-action svg { display: none; }
+}

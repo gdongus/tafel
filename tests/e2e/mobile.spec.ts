@@ -344,3 +344,25 @@ test('Mobile_When_reopening_a_bent_arrow_then_it_avoids_both_offset_notes', asyn
   expect(pts[3]).toBeLessThanOrEqual(294);
   expect(pts.at(-3)).toBeGreaterThanOrEqual(326);
 });
+
+test('Frame_When_selected_on_a_phone_then_all_actions_fit_and_more_opens', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page);
+  await page.evaluate(() => {
+    const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void } } }).tafel;
+    t.app.setCam({ x: 0, y: 0, z: 1 });
+    t.board.create({ type: 'frame', x: 40, y: 160, w: 240, h: 300, title: 'Frame 4', fill: 'white' });
+  });
+  await page.touchscreen.tap(70, 142);
+  const bar = page.locator('.ctx');
+  const more = bar.getByRole('button', { name: 'Mehr' });
+  await expect(more).toBeVisible();
+  for (const width of [360, 393, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect.poll(() => bar.evaluate(b => b.scrollWidth - b.clientWidth)).toBe(0);
+    await expect(more).toBeInViewport({ ratio: 1 });
+  }
+  await more.tap();
+  await expect(page.locator('.popover.menu')).toBeVisible();
+});
