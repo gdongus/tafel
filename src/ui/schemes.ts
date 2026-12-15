@@ -20,7 +20,8 @@ const slots: NoteColor[] = [
   'p6', 'yellow', 'p7', 'p8', 'p9',
 ];
 const key = 'tafel.scheme';
-let current = 'Klassisch';
+const defaultScheme = 'Porzellan';
+let current = defaultScheme;
 
 export function papers(): NoteColor[] {
   return schemes[current] ? slots : NOTE_COLORS;
@@ -43,11 +44,12 @@ function apply(name: string) {
 }
 
 export function initScheme() {
+  let name = defaultScheme;
   try {
     const saved = localStorage.getItem(key);
-    if (saved && Object.hasOwn(schemes, saved)) current = saved;
+    if (saved === 'Klassisch' || (saved && Object.hasOwn(schemes, saved))) name = saved;
   } catch { /* private browsing */ }
-  apply(current);
+  apply(name);
 }
 
 // Original swatches from each row, independent of the currently applied theme.

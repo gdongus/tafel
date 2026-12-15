@@ -56,6 +56,7 @@ export class Interaction {
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private space = false;
   private momentum = 0;
+  private trackpadUntil = 0;
   private longPress = 0;
   /** Letzte Eingabe kam per Finger: größere Trefferflächen. */
   private touch = false;
@@ -901,15 +902,15 @@ export class Interaction {
     const lineMode = e.deltaMode === 1;
     const dx = lineMode ? e.deltaX * 16 : e.deltaX;
     const dy = lineMode ? e.deltaY * 16 : e.deltaY;
-    // Mausrad (ganze, große Schritte ohne Seitwärtsanteil) zoomt; Trackpad verschiebt.
-    const mouseWheel = lineMode || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY) && !e.shiftKey);
-    if (e.ctrlKey || e.metaKey || mouseWheel) {
+    const now = performance.now();
+    // WheelEvent nennt kein Gerät. Eine erkannte Trackpad-Geste bleibt bis zur nächsten Pause im Pan-Modus.
+    const mouseWheel = lineMode || (now >= this.trackpadUntil && dx === 0 && Math.abs(dy) >= 24 && Number.isInteger(dy));
+    if (e.ctrlKey || e.metaKey || (!e.shiftKey && mouseWheel)) {
       const k = e.ctrlKey && !mouseWheel ? 0.0105 : 0.0024;
       app.zoomAt(s.x, s.y, Math.exp(-dy * k));
-    } else if (e.shiftKey && dx === 0) {
-      app.setCam({ ...app.cam, x: app.cam.x - dy });
     } else {
-      app.setCam({ ...app.cam, x: app.cam.x - dx, y: app.cam.y - dy });
+      if (!e.shiftKey && (dx || dy)) this.trackpadUntil = now + 120;
+      app.setCam({ ...app.cam, x: app.cam.x - (e.shiftKey && !dx ? dy : dx), y: app.cam.y - (e.shiftKey && !dx ? 0 : dy) });
     }
   }
 

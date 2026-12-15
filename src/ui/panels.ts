@@ -328,7 +328,8 @@ export function openShortcuts(ctx: Ctx): void {
   }
   groups.set('Canvas', [
     ['Pan the canvas', 'Space + drag'],
-    ['Zoom', `${key('Mod')} + scroll`],
+    ['Zoom', 'Mouse wheel or pinch'],
+    ['Pan horizontally', 'Shift + mouse wheel'],
     ['Move objects', 'Arrows (⇧ = 10×)'],
     ['Resize selection', `${key('Alt')} + arrows (⇧ = 10×)`],
     ['Drag a copy', `${key('Alt')} + drag`],

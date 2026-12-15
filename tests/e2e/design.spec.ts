@@ -45,6 +45,7 @@ test.describe('Design_When_on_a_wide_desktop', () => {
   });
 
   test('then_logo_wordmark_and_share_button_match_the_design', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tafel.scheme', 'Klassisch'));
     await open(page);
     const logo = await box(page, '.topleft .logo');
     expect(Math.abs(logo.width - 33)).toBeLessThanOrEqual(1);
@@ -138,6 +139,7 @@ test.describe('Design_When_on_a_wide_desktop', () => {
   });
 
   test('then_all_tools_are_reachable_and_the_active_tool_has_a_soft_tint', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tafel.scheme', 'Klassisch'));
     await open(page);
     for (const tool of ['select', 'note', 'text', 'shape', 'line', 'pen', 'frame']) {
       await expect(page.locator(`.toolbar [data-tool="${tool}"]`)).toBeVisible();
@@ -189,7 +191,8 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     }
   });
 
-  test('then_the_theme_tokens_match_the_design', async ({ page }) => {
+  test('then_the_classic_theme_tokens_match_the_design', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tafel.scheme', 'Klassisch'));
     await open(page);
     const tokens = await page.evaluate(() => {
       const cs = getComputedStyle(document.documentElement);

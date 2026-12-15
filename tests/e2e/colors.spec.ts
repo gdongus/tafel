@@ -55,7 +55,7 @@ test('Colors_When_sampling_then_the_dropper_reads_the_board_and_the_live_preview
   await expect(hex).toHaveValue('#993366');
   await page.keyboard.press('Escape');
   await picker(page);
-  await expect(hex).toHaveValue('#F6EE8C');
+  await expect(hex).toHaveValue('#C5CFE0');
 });
 
 test('Colors_When_drawing_then_pen_and_outline_accept_custom_values', async ({ page }) => {
@@ -115,7 +115,7 @@ test('Colors_When_opening_picker_then_crosshair_is_centered_and_full_hex_fits', 
   expect(offset).toBeLessThan(1);
   expect(await hex.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await dialog.getByRole('button', { name: 'Ausgangsfarbe' }).click();
-  await expect(hex).toHaveValue('#F6EE8C');
+  await expect(hex).toHaveValue('#C5CFE0');
 });
 
 test('Colors_When_opening_fill_then_named_custom_action_and_large_tiles_are_visible', async ({ page }) => {

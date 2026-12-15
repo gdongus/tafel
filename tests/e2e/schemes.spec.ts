@@ -1,6 +1,30 @@
 import { expect, test } from '@playwright/test';
 import { open } from './helpers';
 
+test('Schemes_When_opening_for_the_first_time_then_Porzellan_is_selected', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-menu]').click();
+  await expect(page.getByLabel('Farbschema', { exact: true })).toHaveValue('Porzellan');
+  await page.keyboard.press('Escape');
+  await page.locator('.toolbar [data-tool="note"]').click();
+  const colors = page.locator('[aria-label="Notizfarbe"] .swatch i');
+  await expect(colors).toHaveCount(20);
+  await expect(colors.first()).toHaveCSS('background-color', 'rgb(231, 235, 242)');
+});
+
+test('Schemes_When_choosing_Klassisch_then_it_survives_reload', async ({ page }) => {
+  await open(page);
+  const menu = page.locator('[data-menu]');
+  const choice = page.getByLabel('Farbschema', { exact: true });
+  await menu.click();
+  await choice.selectOption('Herbst');
+  await choice.selectOption('Klassisch');
+  await page.reload();
+  await menu.click();
+  await expect(choice).toHaveValue('Klassisch');
+  await expect(page.locator('html')).not.toHaveAttribute('data-scheme');
+});
+
 test('Schemes_When_switching_then_twenty_paper_colors_follow_the_saved_choice', async ({ page }) => {
   await open(page);
   const menu = page.locator('[data-menu]');
