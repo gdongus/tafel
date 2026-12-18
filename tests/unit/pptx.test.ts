@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildPptx, collectPrims, crc32, decodeDataUrl, escXml, fitXf, slideSizeEmu, zipStore,
+  buildPptx, collectPrims, crc32, decodeDataUrl, escXml, fitXf, primsToPptxShapes, slideSizeEmu, zipStore,
   type PptxText, type PptxTheme, type Prim,
 } from '../../src/io/pptx';
 import type { Obj } from '../../src/model/types';
@@ -100,6 +100,29 @@ describe('Pptx_When_choosing_the_slide_size', () => {
     expect(xf.ox + 100 * xf.s).toBe(0);
     expect(xf.oy + 100 * xf.s).toBe(250);
     expect(xf.oy + 200 * xf.s).toBe(750);
+  });
+});
+
+describe('Pptx_When_scaling_slide_primitives', () => {
+  it('then_every_element_uses_the_same_uniform_transform', () => {
+    const group = { x: 1, y: 2, w: 3, h: 4 };
+    const ink = { c: 0x112233, a: 1 };
+    const prims: Prim[] = [
+      { k: 'path', box: group, prst: 'rect', close: true, fill: ink, stroke: ink, sw: 2, group },
+      { k: 'text', box: group, lines: ['Skaliert'], size: 16, lh: 21, align: 'left', color: ink, bold: false, font: 'ui', group },
+      { k: 'conn', a: { x: 1, y: 2 }, b: { x: 4, y: 6 }, stroke: ink, sw: 2 },
+      { k: 'img', box: { x: 5, y: 6, w: 7, h: 8 }, src: PNG_B64 },
+      { k: 'path', box: group, pts: [1, 2, 4, 6], close: false, stroke: ink, sw: 2 },
+      { k: 'path', box: group, curve: [1, 2, 2, 3, 3, 4, 4, 6], close: false, stroke: ink, sw: 2 },
+    ];
+    const xml = primsToPptxShapes(prims, { ox: 1000, oy: 2000, s: 10000 }, () => 'rId4');
+    expect(xml).toContain('<a:off x="11000" y="22000"/><a:ext cx="30000" cy="40000"/>');
+    expect(xml).toContain('<a:chOff x="11000" y="22000"/><a:chExt cx="30000" cy="40000"/>');
+    expect(xml).toContain('sz="1260"');
+    expect(xml).toContain('<a:ln w="20000">');
+    expect(xml).toContain('<a:off x="51000" y="62000"/><a:ext cx="70000" cy="80000"/>');
+    expect(xml).toContain('<a:path w="30000" h="40000"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="30000" y="40000"/></a:lnTo>');
+    expect(xml).toContain('<a:cubicBezTo><a:pt x="10000" y="10000"/><a:pt x="20000" y="20000"/><a:pt x="30000" y="40000"/></a:cubicBezTo>');
   });
 });
 

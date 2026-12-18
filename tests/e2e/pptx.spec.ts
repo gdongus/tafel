@@ -36,6 +36,10 @@ async function exportPptx(page: import('@playwright/test').Page, opts: { scope?:
 
 const slideNames = (entries: Map<string, Buffer>) => [...entries.keys()].filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort();
 const slideText = (entries: Map<string, Buffer>, n: number) => entries.get(`ppt/slides/slide${n}.xml`)!.toString('utf8');
+const pngSize = (bytes: Buffer) => ({ w: bytes.readUInt32BE(16), h: bytes.readUInt32BE(20) });
+const expectRelativeClose = (actual: number, expected: number, tolerance = 1e-6) => {
+  expect(Math.abs(actual - expected) / Math.max(1, Math.abs(expected))).toBeLessThan(tolerance);
+};
 
 test.describe('Pptx_When_exporting_a_template', () => {
   test('then_each_frame_becomes_a_slide_with_svg_and_png_fallback', async ({ page }) => {
@@ -78,6 +82,37 @@ test.describe('Pptx_When_exporting_frames', () => {
     expect(slideText(entries, 1)).not.toContain('AlphaInhalt');
     expect(slideText(entries, 2)).toContain('AlphaInhalt');
     expect(slideText(entries, 2)).not.toContain('BetaInhalt');
+  });
+
+  test('then_editable_and_vector_exports_use_the_same_proportional_fit', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      t.board.create({ type: 'frame', x: 100, y: 200, w: 400, h: 300, title: 'RatioFrame', fill: 'white' });
+      t.board.create({ type: 'note', x: 140, y: 250, w: 180, h: 130, color: 'yellow', text: 'ScaledNote', fontSize: 16, align: 'center' });
+      t.board.create({ type: 'shape', kind: 'ellipse', x: 350, y: 260, w: 100, h: 80, fill: 'white', stroke: 'dark', strokeWidth: 2, text: 'Shape', fontSize: 16 });
+      t.board.create({ type: 'line', from: { x: 130, y: 450 }, to: { x: 460, y: 450 }, x: 0, y: 0, w: 0, h: 0, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 });
+      t.board.create({ type: 'pen', x: 140, y: 410, w: 100, h: 50, points: [0, 25, 50, 0, 100, 25], color: 'blue', width: 3, highlighter: false });
+      t.board.create({ type: 'text', x: 350, y: 380, w: 120, h: 30, text: 'Text', fontSize: 18, bold: false, color: 'dark', align: 'left' });
+      t.board.create({ type: 'stamp', x: 450, y: 400, w: 32, h: 32, emoji: 'A' });
+    });
+    const editable = await exportPptx(page, { scope: 'Frames als Folien' });
+    const vector = await exportPptx(page, { scope: 'Frames als Folien', vector: true });
+    const editableXml = slideText(editable.entries, 1);
+    const vectorXml = slideText(vector.entries, 1);
+    const frame = editableXml.match(/<a:xfrm><a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/><\/a:xfrm><a:prstGeom prst="roundRect"/)!;
+    const pic = vectorXml.match(/<p:pic>[\s\S]*?<a:xfrm><a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/)!;
+    const viewBox = vector.entries.get('ppt/media/slide1.svg')!.toString('utf8').match(/viewBox="([^"]+)"/)![1].split(' ').map(Number);
+    const png = pngSize(vector.entries.get('ppt/media/slide1.png')!);
+    const scaleX = Number(frame[3]) / 400;
+    const scaleY = Number(frame[4]) / 300;
+    expectRelativeClose(scaleX, scaleY);
+    expectRelativeClose(Number(pic[1]), Number(frame[1]));
+    expectRelativeClose(Number(pic[3]), Number(frame[3]));
+    expectRelativeClose(Number(pic[3]) / viewBox[2], scaleY);
+    expectRelativeClose(Number(pic[4]) / viewBox[3], scaleY);
+    expectRelativeClose(viewBox[2] / viewBox[3], Number(pic[3]) / Number(pic[4]));
+    expectRelativeClose(png.w / png.h, Number(pic[3]) / Number(pic[4]), 1e-3);
   });
 });
 

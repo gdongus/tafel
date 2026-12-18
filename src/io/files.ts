@@ -199,9 +199,9 @@ export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
   return { x: b.x - pad, y: b.y - pad - top, w: b.w + pad * 2, h: b.h + pad * 2 + top };
 }
 
-function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null): HTMLCanvasElement {
+function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null, cropToArea = false): HTMLCanvasElement {
   const s = Math.min(scale, MAX_PX / area.w, MAX_PX / area.h);
-  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null, onlyIds);
+  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null, onlyIds, cropToArea);
 }
 
 function selectionFor(app: App, scope: 'all' | 'selection'): Set<string> | null {
@@ -301,7 +301,7 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
     const prims = collectPrims(resolved, spec.area, spec.only, id => app.board.get(id), app.theme);
     let png: Uint8Array | undefined;
     if (vector) {
-      const canvas = renderArea(app, spec.area, Math.min(2, 1920 / Math.max(spec.area.w, spec.area.h)), true, spec.only);
+      const canvas = renderArea(app, spec.area, Math.min(2, 1920 / Math.max(spec.area.w, spec.area.h)), true, spec.only, true);
       png = new Uint8Array(await (await toBlob(canvas, 'image/png')).arrayBuffer());
     }
     slides.push({ area: spec.area, prims, png, bg: { c: bg.color, a: bg.alpha } });

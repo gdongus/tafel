@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
+import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Rectangle, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
 import { clamp, contains, flattenCurve, routedPoints, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
@@ -877,8 +877,8 @@ export class Renderer {
     return this.nodes.size;
   }
 
-  /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). `onlyIds` begrenzt auf diese Objekte (Auswahl-Export). */
-  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null): HTMLCanvasElement {
+  /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). `onlyIds` begrenzt auf diese Objekte (Auswahl-Export); `cropToArea` erzwingt die Bereichsgrenzen. */
+  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null, cropToArea = false): HTMLCanvasElement {
     const prev = { ...this.cam };
     const prevGrid = this.grid.visible;
     this.grid.visible = false;
@@ -900,7 +900,8 @@ export class Renderer {
     const bg = new Graphics().rect(0, 0, area.w * scale, area.h * scale);
     if (background) bg.fill(this.theme.rgba(background));
     container.addChild(bg, this.world);
-    const canvas = this.app.renderer.extract.canvas({ target: container, frame: undefined, antialias: true, resolution: 1, clearColor: [0, 0, 0, 0] }) as HTMLCanvasElement;
+    const frame = cropToArea ? new Rectangle(0, 0, area.w * scale, area.h * scale) : undefined;
+    const canvas = this.app.renderer.extract.canvas({ target: container, frame, antialias: true, resolution: 1, clearColor: [0, 0, 0, 0] }) as HTMLCanvasElement;
     container.removeChild(this.world);
     container.destroy({ children: true });
     this.app.stage.addChildAt(this.world, 1);
