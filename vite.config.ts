@@ -145,7 +145,10 @@ function licenseNotice(): Plugin {
           const text = start < 0 ? `License: ${pkg.license ?? '?'}` : raw.slice(start).trim();
           const notice = (start < 0 ? raw : raw.slice(0, start)).split('\n').map(l => l.trim())
             .filter(l => l && !/^\(?(the )?(mit|isc|bsd)\b[^a-z]*licen[cs]e\)?(\s*\(\w+\))?$/i.test(l)).join(' ');
-          const key = (pkg.license ?? '?') + '|' + text.replace(/\s+/g, ' ');
+          // MIT copies use different quotation marks around the same two terms.
+          // Compare only the grant, keeping every package and copyright notice.
+          const grant = pkg.license === 'MIT' ? text.replace(/'(Software|AS IS)'/g, '"$1"') : text;
+          const key = (pkg.license ?? '?') + '|' + grant.replace(/\s+/g, ' ');
           const g = groups.get(key) ?? { names: [], copyrights: new Set<string>(), text };
           g.names.push(`${pkg.name} ${pkg.version}`);
           if (notice) g.copyrights.add(notice);
