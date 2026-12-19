@@ -167,3 +167,53 @@ test.describe('Miro_When_using_the_mouse', () => {
   });
 });
 
+
+test('Paste_When_repeating_without_deselecting_then_each_copy_is_visible_and_undoable', async ({ page }) => {
+  await open(page);
+  await createNote(page, 400, 400, 'Serie');
+  await page.keyboard.press('Escape');
+  const [original] = await byType(page, 'note');
+  const p = await center(page, original);
+  await page.mouse.click(p.x, p.y);
+  await page.keyboard.press(`${mod}+c`);
+  await page.mouse.move(800, 400);
+  const copies = [];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press(`${mod}+v`);
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(i + 2);
+    const [copy] = await page.evaluate(() => window.tafel.app.selected());
+    expect(copy.text).toBe('Serie');
+    copies.push(copy);
+  }
+  expect(new Set(copies.map(o => o.id)).size).toBe(3);
+  expect(new Set(copies.map(o => o.x)).size).toBe(3);
+  expect(new Set(copies.map(o => o.y)).size).toBe(3);
+  await page.keyboard.press(`${mod}+z`);
+  await expect.poll(async () => (await byType(page, 'note')).length).toBe(3);
+  await page.mouse.move(560, 250);
+  await page.keyboard.press(`${mod}+v`);
+  const [moved] = await page.evaluate(() => window.tafel.app.selected());
+  expect(await center(page, moved)).toMatchObject({ x: 560, y: 250 });
+});
+
+test('Paste_When_copying_multiple_notes_then_offset_the_set_together_and_reuse_undone_positions', async ({ page }) => {
+  await open(page);
+  await createNote(page, 300, 300, 'A');
+  await createNote(page, 600, 300, 'B');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press(`${mod}+a`);
+  await page.keyboard.press(`${mod}+c`);
+  await page.mouse.move(900, 400);
+  const paste = async () => {
+    await page.keyboard.press(`${mod}+v`);
+    const ids = await selection(page);
+    const notes = (await byType(page, 'note')).filter(o => ids.includes(o.id)).sort((a, b) => a.x - b.x);
+    expect(notes.map(o => o.text)).toEqual(['A', 'B']);
+    return notes.map(o => ({ x: o.x, y: o.y }));
+  };
+  const first = await paste();
+  const second = await paste();
+  expect(second).toEqual(first.map(o => ({ x: o.x + 24, y: o.y + 24 })));
+  await page.keyboard.press(`${mod}+z`);
+  expect(await paste()).toEqual(second);
+});

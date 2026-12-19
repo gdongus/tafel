@@ -147,7 +147,21 @@ export function pasteText(app: App, text: string | null, at: { x: number; y: num
   if (!data) return false;
   try {
     const parsed = JSON.parse(data.slice(CLIP_PREFIX.length)) as { origin: { x: number; y: number }; objects: Obj[] };
-    const ids = cloneObjects(app, parsed.objects, at.x - parsed.origin.x, at.y - parsed.origin.y);
+    // Find a free position along the diagonal. Moving or undoing a copy frees its slot.
+    const dx = at.x - parsed.origin.x, dy = at.y - parsed.origin.y;
+    const first = parsed.objects[0];
+    const center = app.viewCenter(), step = 24 / app.cam.z;
+    const sx = at.x > center.x + app.viewW / (4 * app.cam.z) ? -step : step;
+    const sy = at.y > center.y + app.viewH / (4 * app.cam.z) ? -step : step;
+    const occupied = new Set<number>();
+    for (const o of app.board.all()) {
+      if (o.type !== first.type || o.w !== first.w || o.h !== first.h) continue;
+      const i = Math.round((o.x - first.x - dx) / sx);
+      if (Math.hypot(o.x - first.x - dx - i * sx, o.y - first.y - dy - i * sy) < step / 6) occupied.add(i);
+    }
+    let i = 0;
+    while (occupied.has(i)) i++;
+    const ids = cloneObjects(app, parsed.objects, dx + i * sx, dy + i * sy);
     app.state.select(ids);
     return true;
   } catch {
