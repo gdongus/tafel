@@ -275,7 +275,6 @@ export class Editor {
       color = th.raw(`--ink-${o.color}`);
       align = o.align;
       justify = 'flex-start';
-      box = { x: o.x, y: o.y, w: o.w, h: Math.max(o.h, o.fontSize * 1.3) };
     } else if (o.type === 'line') {
       const lp = labelPosOf(o, id => this.app.board.get(id));
       const h = Math.max(28, labelLayout(v, th).height);
@@ -302,7 +301,8 @@ export class Editor {
       left: `${p.x}px`,
       top: `${p.y}px`,
       width: `${box.w}px`,
-      height: `${box.h}px`,
+      // Freitext wächst sofort mit dem Cursor, nicht erst beim verzögerten Board-Update.
+      height: o.type === 'text' ? 'auto' : `${box.h}px`,
       transform: `scale(${z})`,
       transformOrigin: '0 0',
       fontSize: `${fontSize}px`,

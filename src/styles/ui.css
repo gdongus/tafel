@@ -272,6 +272,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
   letter-spacing: normal;
   user-select: text; -webkit-user-select: text; cursor: text; background: transparent;
 }
+.text-editor[data-type="text"] { min-height: 1lh; }
 .text-editor[data-type="note"] { text-wrap: pretty; }
 .text-editor[data-type="frame"] { background: var(--surface); border-radius: 6px; box-shadow: var(--focus-ring); min-height: 22px; max-height: calc(100% - 16px); overflow-y: auto; }
 .plus-handle {

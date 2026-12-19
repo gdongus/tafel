@@ -101,3 +101,22 @@ test('Retro_When_opening_then_the_question_mark_stays_with_its_word', async ({ p
   const rendered = await page.evaluate(id => (window as any).tafel.renderer.nodes.get(id).text.text, note.id);
   expect(rendered).toContain('gebremst?');
 });
+
+test('Text_When_pressing_enter_then_existing_lines_stay_visible_without_scrolling', async ({ page }) => {
+  await page.evaluate(() => {
+    const { board, app } = window.tafel;
+    const id = board.create({ type: 'text', x: 300, y: 250, w: 260, h: 29, fontSize: 22, bold: false,
+      align: 'left', color: 'dark', text: 'Erste Zeile' });
+    app.startEdit(id);
+  });
+  const editor = page.locator('.text-editor');
+  await page.keyboard.press('Enter');
+  const firstFrame = await editor.evaluate(async el => {
+    await new Promise(requestAnimationFrame);
+    return { scroll: el.scrollTop, overflow: el.scrollHeight - el.clientHeight };
+  });
+  expect(firstFrame).toEqual({ scroll: 0, overflow: 0 });
+  await page.keyboard.insertText('Zweite Zeile');
+  await page.keyboard.press('Escape');
+  expect((await byType(page, 'text'))[0].text).toBe('Erste Zeile\nZweite Zeile');
+});
