@@ -7,7 +7,7 @@ import type { Tool } from '../state';
 import { closePopover, esc, html, initials, openPopover, popoverOpen, toast } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
-import { fmtTime, openFramesPanel, openMainMenu, openTimer, timerLeft, timerState } from './panels';
+import { fmtTime, openMainMenu, openTimer, timerLeft, timerState } from './panels';
 import { openShare } from './share';
 
 const shapeIcon = (k: ShapeKind) => (k === 'arrow' ? 'arrowShape' : k);
@@ -21,30 +21,32 @@ export function paperName(c: NoteColor) {
 export const INK_NAMES: Record<InkColor, string> = { dark: 'Schwarz', gray: 'Grau', red: 'Rot', orange: 'Orange', yellow: 'Gelb', green: 'Grün', teal: 'Türkis', blue: 'Blau', violet: 'Violett', pink: 'Rosa', white: 'Weiß' };
 const LINE_NAMES: Record<LineStyle, string> = { straight: 'Gerade', elbow: 'Rechtwinklig', curve: 'Kurve' };
 
-/** Baut die feste Oberfläche: Werkzeugleiste, Kopfleisten, Zoom, Status, Leer-Hinweis. */
+/** Eine gemeinsame Seitenleiste; die Gruppen bleiben per Tastatur in Leserichtung erreichbar. */
 export function buildChrome(ctx: Ctx): void {
-  buildToolbar(ctx);
-  buildTopLeft(ctx);
-  buildTopRight(ctx);
-  buildZoombar(ctx);
-  buildBottomLeft(ctx);
+  const rail = html('<div class="floating rail"></div>');
+  ctx.root.append(rail);
+  buildBoardMenu(ctx, rail);
+  buildToolbar(ctx, rail);
+  buildHistory(ctx, rail);
+  buildZoombar(ctx, rail);
+  buildCollaboration(ctx, rail);
   buildEmptyHint(ctx);
   initFocusMode(ctx);
 }
 
 // ---------- Werkzeugleiste ----------
 
-function buildToolbar(ctx: Ctx): void {
+function buildToolbar(ctx: Ctx, rail: HTMLElement): void {
   const { app } = ctx;
   const s = app.state;
-  const bar = html(`<div class="floating toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="horizontal"></div>`);
+  const bar = html(`<div class="toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="vertical"></div>`);
   // Untermenüs am dauerhaften Knopf verankern, da „Mehr“ beim Öffnen schließt.
   const show = (menu: HTMLElement, button: HTMLElement) => {
     if (!bar.contains(button)) {
       closePopover();
       button = moreB;
     }
-    openPopover(ctx.root, menu, button, { side: innerWidth <= 640 ? 'top' : 'bottom', align: 'center' });
+    openPopover(ctx.root, menu, button, { side: 'right' });
   };
   const btn = (id: string, ic: string, tip: string, kbd?: string, flyout = false, parent: HTMLElement = bar) => {
     const b = html<HTMLButtonElement>(`<button type="button" class="btn-icon" data-id="${id}" data-tip="${esc(tip)}" ${kbd ? `data-kbd="${kbd}"` : ''} aria-label="${esc(tip)}">${icon(ic)}${flyout ? '<span class="corner"></span>' : ''}</button>`);
@@ -70,7 +72,6 @@ function buildToolbar(ctx: Ctx): void {
   };
 
   toolBtn('select', 'select', 'Auswählen', 'V');
-  bar.append(html('<div class="sep"></div>'));
 
   const makeTemplates = (parent: HTMLElement) => {
     const b = btn('templates', 'template', 'Vorlagen', undefined, false, parent);
@@ -129,7 +130,6 @@ function buildToolbar(ctx: Ctx): void {
     }
     return f;
   });
-  bar.append(html('<div class="sep"></div>'));
   const penB = btn('pen', 'pen', 'Stift', 'P', true);
   penB.dataset.tool = 'pen';
   let lastDraw: Tool = 'pen';
@@ -200,7 +200,7 @@ function buildToolbar(ctx: Ctx): void {
   };
   s.on('tool', syncTools);
   s.on('prefs', syncTools);
-  ctx.root.append(bar);
+  rail.append(bar);
   syncTools();
 }
 
@@ -262,30 +262,27 @@ export function templatesMenu(ctx: Ctx): HTMLElement {
   return el;
 }
 
-// ---------- Oben links ----------
+// ---------- Board-Menü ----------
 
-function buildTopLeft(ctx: Ctx): void {
+function buildBoardMenu(ctx: Ctx, rail: HTMLElement): void {
   const { app } = ctx;
-  const el = html(`<div class="floating topleft">
+  const el = html(`<div class="topleft">
+    <button type="button" class="btn-icon" data-menu aria-label="Menü" data-tip="Menü" aria-haspopup="menu">${icon('menu')}</button>
+  </div>`);
+  const header = html(`<div class="board-title">
     <div class="logo" aria-hidden="true">${icon('logo')}</div>
     <span class="wordmark" aria-hidden="true">tafel</span>
     <span class="vsep tall"></span>
     <input class="board-name" spellcheck="false" maxlength="80" aria-label="Board-Name" placeholder="Unbenanntes Board">
-    <button type="button" class="btn-icon" data-menu aria-label="Menü" data-tip="Menü" aria-haspopup="menu">${icon('chev')}</button>
   </div>`);
-  const input = el.querySelector<HTMLInputElement>('.board-name')!;
-  const fit = () => {
-    input.style.width = `${Math.max(60, Math.min(280, (input.value || input.placeholder).length * 8.2 + 20))}px`;
-  };
+  const input = header.querySelector<HTMLInputElement>('.board-name')!;
   const sync = () => {
     const name = app.board.getMeta<string>('name') ?? '';
     if (document.activeElement !== input) input.value = name;
     document.title = `${name || 'Unbenanntes Board'} · tafel`;
-    fit();
   };
   input.addEventListener('input', () => {
     app.board.setMeta('name', input.value);
-    fit();
   });
   input.addEventListener('keydown', e => {
     e.stopPropagation();
@@ -295,11 +292,11 @@ function buildTopLeft(ctx: Ctx): void {
   app.board.onMeta(sync);
   sync();
   const menu = el.querySelector<HTMLButtonElement>('[data-menu]')!;
-  menu.onclick = () => openMainMenu(ctx, menu);
-  ctx.root.append(el);
+  menu.onclick = () => openMainMenu(ctx, menu, header);
+  rail.append(el);
 }
 
-// ---------- Oben rechts ----------
+// ---------- Zusammenarbeit ----------
 
 let beeped = 0;
 
@@ -321,14 +318,13 @@ function beep(): void {
   }
 }
 
-function buildTopRight(ctx: Ctx): void {
+function buildCollaboration(ctx: Ctx, rail: HTMLElement): void {
   const { app, collab } = ctx;
-  const el = html(`<div class="floating topright">
+  const el = html(`<div class="topright">
     <button type="button" class="timer-chip" data-timer-chip hidden aria-label="Timer">${icon('timer', 'sm')}<span></span></button>
     <button type="button" class="btn-icon" data-timer data-tip="Timer" aria-label="Timer">${icon('timer')}</button>
-    <button type="button" class="btn-icon" data-comments data-tip="Kommentar" aria-label="Kommentar" aria-pressed="false">${icon('comment')}</button>
     <div class="avatars" role="group" aria-label="Im Board"></div>
-    <button type="button" class="btn-primary" data-share aria-label="Teilen">${icon('link')}<span class="label">Teilen</span></button>
+    <button type="button" class="btn-primary" data-share data-tip="Teilen" aria-label="Teilen">${icon('link')}<span hidden>Teilen</span></button>
   </div>`);
   const avatars = el.querySelector<HTMLElement>('.avatars')!;
   const renderAvatars = () => {
@@ -369,12 +365,6 @@ function buildTopRight(ctx: Ctx): void {
   share.onclick = () => openShare(ctx, share);
   const timerBtn = el.querySelector<HTMLButtonElement>('[data-timer]')!;
   timerBtn.onclick = () => openTimer(ctx, timerBtn);
-  const commentsBtn = el.querySelector<HTMLButtonElement>('[data-comments]')!;
-  commentsBtn.onclick = () => app.state.setTool('comment');
-  const syncComments = () => commentsBtn.setAttribute('aria-pressed', String(app.state.tool === 'comment'));
-  app.state.on('tool', syncComments);
-  syncComments();
-
   const chip = el.querySelector<HTMLButtonElement>('[data-timer-chip]')!;
   chip.onclick = () => openTimer(ctx, chip);
   let tick = 0;
@@ -402,25 +392,16 @@ function buildTopRight(ctx: Ctx): void {
   };
   app.board.onMeta(syncTimer);
   syncTimer();
-  ctx.root.append(el);
+  rail.append(el);
 }
 
 // ---------- Zoom ----------
 
-function buildZoombar(ctx: Ctx): void {
+function buildZoombar(ctx: Ctx, rail: HTMLElement): void {
   const { app } = ctx;
-  const el = html(`<div class="floating zoombar" role="group" aria-label="Zoom">
-    <button type="button" class="btn-icon" data-minimap data-tip="Minikarte" data-kbd="M" aria-label="Minikarte">${icon('minimap', 'sm')}</button>
-    <span class="vsep"></span>
-    <button type="button" class="btn-icon" data-out data-tip="Verkleinern" data-kbd="Mod+-" aria-label="Verkleinern">${icon('minus', 'sm')}</button>
+  const el = html(`<div class="zoombar" role="group" aria-label="Zoom">
     <button type="button" class="zoom-label" aria-label="Zoomstufe" aria-haspopup="menu">100 %</button>
-    <button type="button" class="btn-icon" data-in data-tip="Vergrößern" data-kbd="Mod+=" aria-label="Vergrößern">${icon('plus', 'sm')}</button>
   </div>`);
-  el.querySelector<HTMLButtonElement>('[data-out]')!.onclick = () => ctx.run('view.zoomOut');
-  el.querySelector<HTMLButtonElement>('[data-in]')!.onclick = () => ctx.run('view.zoomIn');
-  const mm = el.querySelector<HTMLButtonElement>('[data-minimap]')!;
-  mm.onclick = () => ctx.run('view.minimap');
-  app.root.addEventListener('tafel:minimap-state', e => mm.setAttribute('aria-pressed', String((e as CustomEvent<boolean>).detail)));
   const label = el.querySelector<HTMLButtonElement>('.zoom-label')!;
   label.onclick = () => {
     const m = html(`<div class="popover menu" role="menu" aria-label="Zoom"></div>`);
@@ -432,6 +413,9 @@ function buildZoombar(ctx: Ctx): void {
       };
       m.append(b);
     };
+    add('Vergrößern', 'Mod++', () => ctx.run('view.zoomIn'));
+    add('Verkleinern', 'Mod+-', () => ctx.run('view.zoomOut'));
+    add('Minikarte', 'M', () => ctx.run('view.minimap'));
     add('Alles zeigen', '⇧1', () => ctx.run('view.fit'));
     if (app.state.selection.size) add('Auf Auswahl zoomen', '⇧2', () => ctx.run('view.zoomSelection'));
     m.append(html('<div class="sep"></div>'));
@@ -441,7 +425,7 @@ function buildZoombar(ctx: Ctx): void {
         app.animateCam({ x: cx - ((cx - c.x) / c.z) * z, y: cy - ((cy - c.y) / c.z) * z, z }, 200);
       });
     }
-    openPopover(ctx.root, m, label, { side: 'top', align: 'end' });
+    openPopover(ctx.root, m, label, { side: 'right' });
   };
   let raf = 0;
   app.onCam(() => {
@@ -451,23 +435,18 @@ function buildZoombar(ctx: Ctx): void {
       label.textContent = `${Math.round(app.cam.z * 100)} %`;
     });
   });
-  ctx.root.append(el);
+  rail.append(el);
 }
 
-// ---------- Unten links ----------
+// ---------- Verlauf und Verbindungsstatus ----------
 
-function buildBottomLeft(ctx: Ctx): void {
+function buildHistory(ctx: Ctx, rail: HTMLElement): void {
   const { collab } = ctx;
-  const el = html(`<div class="floating bottomleft">
+  const el = html(`<div class="bottomleft">
     <button type="button" class="btn-icon sm" data-undo data-tip="Rückgängig" data-kbd="Mod+Z" aria-label="Rückgängig">${icon('undo', 'sm')}</button>
     <button type="button" class="btn-icon sm" data-redo data-tip="Wiederholen" data-kbd="Shift+Mod+Z" aria-label="Wiederholen">${icon('redo', 'sm')}</button>
-    <span class="vsep"></span>
-    <button type="button" class="status" data-status aria-label="Verbindung"><span class="live"></span><span class="txt">Offline</span></button>
-    <span class="vsep"></span>
-    <button type="button" class="btn-icon sm" data-frames data-tip="Frames" data-kbd="Shift+F" aria-label="Frames">${icon('frame', 'sm')}</button>
-    <button type="button" class="btn-icon sm" data-help data-tip="Keyboard shortcuts" data-kbd="?" aria-label="Keyboard shortcuts">${icon('keyboard', 'sm')}</button>
+    <button type="button" class="status" data-status aria-label="Verbindung"><span class="live"></span><span class="txt" hidden>Offline</span></button>
   </div>`);
-  // Rückgängig/Wiederholen sitzen unten links statt am Ende der Werkzeugleiste.
   const mUndo = el.querySelector<HTMLButtonElement>('[data-undo]')!;
   const mRedo = el.querySelector<HTMLButtonElement>('[data-redo]')!;
   mUndo.onclick = () => ctx.run('edit.undo');
@@ -513,6 +492,7 @@ function buildBottomLeft(ctx: Ctx): void {
     if (key === last) return;
     last = key;
     txt.textContent = t;
+    status.setAttribute('aria-label', t);
     status.classList.toggle('on', ps !== 'session' && st !== 'unreachable' && (n > 0 || collab.signalingConnected()));
     status.dataset.tip = tip;
   };
@@ -524,10 +504,7 @@ function buildBottomLeft(ctx: Ctx): void {
     if (ctx.persistState() === 'session') ctx.run('file.save');
     else openShare(ctx, status);
   };
-  const frames = el.querySelector<HTMLButtonElement>('[data-frames]')!;
-  frames.onclick = () => openFramesPanel(ctx, frames);
-  el.querySelector<HTMLButtonElement>('[data-help]')!.onclick = () => ctx.run('help.shortcuts');
-  ctx.root.append(el);
+  rail.append(el);
 }
 
 // ---------- Leeres Board ----------

@@ -30,11 +30,17 @@ export function hitTest(board: Board, x: number, y: number, z: number, opts: { s
 // Match the scaled Pixi title, including wrapped lines and the note counter.
 export const frameTitles = new WeakMap<Obj, { width: number; height: number; limit: number }>();
 
+/** Höhe des skalierten Frame-Titels in Board-Einheiten. */
+export function frameTitleHeight(o: Obj, z: number): number {
+  const title = frameTitles.get(o);
+  return Math.max(30 / z, (title?.height ?? 0) * Math.min(1 / z, title?.limit ?? Infinity));
+}
+
 /** Trifft der Punkt den Titel oder Rand eines Frames? (Die Fläche innen bleibt frei für den Auswahlrahmen.) */
 export function hitFrame(o: Obj, x: number, y: number, z: number, tol: number): boolean {
   const title = frameTitles.get(o);
   const scale = Math.min(1 / z, title?.limit ?? Infinity);
-  const titleH = Math.max(30 / z, (title?.height ?? 0) * scale);
+  const titleH = frameTitleHeight(o, z);
   const titleW = Math.min(o.w, Math.max(260 / z, (title?.width ?? 0) * scale));
   if (x >= o.x && x <= o.x + titleW && y >= o.y - titleH && y <= o.y) return true;
   const inOuter = x >= o.x - tol && x <= o.x + o.w + tol && y >= o.y - tol && y <= o.y + o.h + tol;

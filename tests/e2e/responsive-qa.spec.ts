@@ -10,13 +10,31 @@ test.describe('Layout_When_resizing_the_board', () => {
     await expect(toolbar).toHaveCSS('transition-duration', '0s');
   });
 
+  test('then_the_entire_rail_fits_on_short_and_narrow_screens', async ({ page }) => {
+    await open(page);
+    for (const [width, height] of [[320, 568], [320, 640], [568, 320], [844, 390], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      const rail = page.locator('.rail');
+      await expect(rail).toBeInViewport({ ratio: 1 });
+      expect.soft(await rail.evaluate(el => el.scrollHeight - el.clientHeight), `${width}×${height}`).toBe(0);
+      if (width === 320 && height === 568) {
+        await rail.locator('[data-id=more-tools]').click();
+        await expect(page.locator('.more-fly [data-id=stamp]')).toBeInViewport({ ratio: 1 });
+        await page.keyboard.press('Escape');
+      }
+      for (const action of ['menu', 'timer', 'share']) {
+        await expect(rail.locator(`[data-${action}]`)).toBeVisible();
+      }
+    }
+  });
+
   test('then_template_choices_stay_clear_of_tools', async ({ page }) => {
     await open(page);
     for (const [width, height] of [[320, 568], [480, 320], [568, 320], [640, 360], [641, 320], [641, 360], [667, 375], [844, 390], [1024, 768]]) {
       await page.setViewportSize({ width, height });
       const overlaps = await page.locator('.empty-hint').evaluate(hint => {
         const a = hint.getBoundingClientRect();
-        return Array.from(document.querySelectorAll('.toolbar,.topleft,.topright,.bottomleft,.zoombar')).filter(el => {
+        return Array.from(document.querySelectorAll('.rail')).filter(el => {
           const b = el.getBoundingClientRect();
           return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
         }).map(el => el.className);

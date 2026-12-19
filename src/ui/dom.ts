@@ -46,12 +46,13 @@ export function initTooltips(root: HTMLElement): void {
     const kbd = el.dataset.kbd;
     tipEl.innerHTML = esc(tip) + (kbd ? ` <kbd>${esc(keys(kbd))}</kbd>` : '');
     const r = el.getBoundingClientRect();
-    const side = el.dataset.tipSide || (r.left < 80 ? 'right' : r.top < 80 ? 'bottom' : 'top');
+    const rail = el.closest('.rail');
+    const side = el.dataset.tipSide || (rail || r.left < 80 ? 'right' : r.top < 80 ? 'bottom' : 'top');
     tipEl.style.left = '0px';
     tipEl.style.top = '0px';
     const tr = tipEl.getBoundingClientRect();
     let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 8;
-    if (side === 'right') { x = r.right + 10; y = r.top + r.height / 2 - tr.height / 2; }
+    if (side === 'right') { x = (rail ? rail.getBoundingClientRect().right : r.right) + 10; y = r.top + r.height / 2 - tr.height / 2; }
     if (side === 'bottom') { y = r.bottom + 8; }
     x = Math.max(8, Math.min(innerWidth - tr.width - 8, x));
     tipEl.style.left = `${x}px`;
@@ -128,9 +129,10 @@ export function openPopover(
     el.style.maxHeight = '';
     const r = isEl ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
     const pr = { width: el.offsetWidth, height: el.offsetHeight };
-    const side = opts.side ?? 'bottom';
+    const rail = isEl && anchor.closest('.rail');
+    const side = rail ? 'right' : opts.side ?? 'bottom';
     let x = 0, y = 0;
-    if (side === 'right') { x = r.right + 10; y = r.top + r.height / 2 - pr.height / 2; }
+    if (side === 'right') { x = (rail ? rail.getBoundingClientRect().right : r.right) + 10; y = r.top + r.height / 2 - pr.height / 2; }
     if (side === 'left') { x = r.left - pr.width - 10; y = r.top + r.height / 2 - pr.height / 2; }
     if (side === 'bottom') { y = r.bottom + 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
     if (side === 'top') { y = r.top - pr.height - 8; x = opts.align === 'end' ? r.right - pr.width : opts.align === 'center' ? r.left + r.width / 2 - pr.width / 2 : r.left; }
@@ -144,7 +146,7 @@ export function openPopover(
   position();
   current = { position, el, anchor: isEl ? anchor : undefined, onClose: opts.onClose };
   if (isEl) anchor.setAttribute('aria-expanded', 'true');
-  const first = el.querySelector<HTMLElement>('input, textarea, [autofocus]');
+  const first = el.querySelector<HTMLElement>('input:not(.board-name), textarea, [autofocus]');
   first?.focus();
   return el;
 }

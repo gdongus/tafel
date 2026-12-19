@@ -135,7 +135,7 @@ test.describe('Accessibility_When_searching_and_selecting_by_keyboard', () => {
     await createNote(page, 400, 300, 'Apfel');
     await createNote(page, 750, 300, 'Birne');
     const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
-    const live = () => page.evaluate(() => document.querySelector('.sr-only')?.textContent ?? '');
+    const live = () => page.evaluate(() => document.querySelector('.sr-only[aria-live]')?.textContent ?? '');
     const ca = await center(page, a);
     await page.mouse.click(ca.x, ca.y);
     await expect.poll(live).toContain('Notiz ausgewählt: Apfel');

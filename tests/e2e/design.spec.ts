@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { byType, center, createNote, open, toScreen } from './helpers';
 
-// Abnahmetests für Design 1d (Desktop-Anordnung 1440×900, Auswahlleiste, Werkzeugzugriff).
+// Abnahmetests für Variante A (Desktop-Anordnung 1440×900, Auswahlleiste, Werkzeugzugriff).
 
 interface Box { x: number; y: number; width: number; height: number }
 const box = async (page: Page, sel: string): Promise<Box> => {
@@ -16,45 +16,37 @@ const disjoint = (a: Box, b: Box) => !overlaps(a, b);
 test.describe('Design_When_on_a_wide_desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('then_three_floating_islands_sit_at_the_top_without_overlap', async ({ page }) => {
+  test('then_one_vertical_rail_keeps_the_top_and_bottom_free', async ({ page }) => {
     await open(page);
-    const left = await box(page, '.topleft');
-    const mid = await box(page, '.toolbar');
-    const right = await box(page, '.topright');
-    expect(Math.abs(left.x - 28)).toBeLessThanOrEqual(2);
-    expect(Math.abs(left.y - 22)).toBeLessThanOrEqual(2);
-    expect(Math.abs(mid.y - 22)).toBeLessThanOrEqual(2);
-    expect(Math.abs(mid.x + mid.width / 2 - 720)).toBeLessThanOrEqual(8);
-    expect(Math.abs(right.y - 22)).toBeLessThanOrEqual(2);
-    expect(Math.abs(right.x + right.width - (1440 - 28))).toBeLessThanOrEqual(2);
-    expect(disjoint(left, mid)).toBe(true);
-    expect(disjoint(mid, right)).toBe(true);
-    const sel = await box(page, '.toolbar [data-tool="select"]');
-    const note = await box(page, '.toolbar [data-tool="note"]');
+    const rail = await box(page, '.rail');
+    expect(rail.x).toBeCloseTo(12, 0);
+    expect(rail.width).toBeLessThanOrEqual(54);
+    expect(rail.y + rail.height / 2).toBeCloseTo(450, 0);
+    await expect(page.locator('.toolbar')).toHaveAttribute('aria-orientation', 'vertical');
     await expect(page.locator('.toolbar [data-tool="hand"]')).toHaveCount(0);
-    expect(Math.abs(sel.y - note.y)).toBeLessThanOrEqual(2);
-    expect(note.x).toBeGreaterThan(sel.x + sel.width);
-    // Undo/Redo unten links, Zoom unten rechts.
-    const undo = await box(page, '.bottomleft [data-undo]');
-    const redo = await box(page, '.bottomleft [data-redo]');
-    expect(undo.y + undo.height).toBeGreaterThan(900 - 90);
-    expect(redo.x).toBeGreaterThan(undo.x);
-    const zoom = await box(page, '.zoombar');
-    expect(Math.abs(zoom.x + zoom.width - (1440 - 28))).toBeLessThanOrEqual(2);
-    expect(Math.abs(zoom.y + zoom.height - (900 - 22))).toBeLessThanOrEqual(2);
+    let last = rail.y;
+    for (const selector of ['[data-menu]', '[data-tool="select"]', '[data-tool="note"]', '[data-undo]', '[data-redo]', '.zoom-label', '[data-share]']) {
+      const button = await box(page, `.rail ${selector}`);
+      expect(button.y).toBeGreaterThan(last);
+      expect(button.x + button.width / 2).toBeCloseTo(rail.x + rail.width / 2, 0);
+      last = button.y + button.height;
+    }
+    expect(last).toBeLessThan(rail.y + rail.height);
   });
 
   test('then_logo_wordmark_and_share_button_match_the_design', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('tafel.scheme', 'Klassisch'));
     await open(page);
-    const logo = await box(page, '.topleft .logo');
+    await page.locator('[data-menu]').click();
+    const logo = await box(page, '.menu .logo');
     expect(Math.abs(logo.width - 33)).toBeLessThanOrEqual(1);
     expect(Math.abs(logo.height - 33)).toBeLessThanOrEqual(1);
-    await expect(page.locator('.topleft .logo')).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.15)');
-    await expect(page.locator('.topleft .logo svg')).toHaveCSS('stroke', 'rgb(28, 48, 63)');
-    await expect(page.locator('.topleft .wordmark')).toHaveText('tafel');
-    const wordmarkSize = await page.evaluate(() => getComputedStyle(document.querySelector('.topleft .wordmark')!).fontSize);
+    await expect(page.locator('.menu .logo')).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.15)');
+    await expect(page.locator('.menu .logo svg')).toHaveCSS('stroke', 'rgb(28, 48, 63)');
+    await expect(page.locator('.menu .wordmark')).toHaveText('tafel');
+    const wordmarkSize = await page.evaluate(() => getComputedStyle(document.querySelector('.menu .wordmark')!).fontSize);
     expect(wordmarkSize).toBe('24px');
+    await page.keyboard.press('Escape');
     const share = page.locator('[data-share]');
     await expect(share).toHaveCSS('background-color', 'rgba(60, 141, 182, 0.15)');
     await expect(share).toHaveCSS('color', 'rgb(28, 48, 63)');
@@ -63,7 +55,8 @@ test.describe('Design_When_on_a_wide_desktop', () => {
     await expect(page.locator('[data-share]')).toContainText('Teilen');
     await expect(page.locator('[data-share] svg')).toHaveCount(1);
     await expect(page.locator('[data-timer]')).toBeVisible();
-    await expect(page.locator('[data-comments]')).toBeVisible();
+    await page.locator('[data-id=more-tools]').click();
+    await expect(page.locator('.more-fly [data-tool=comment]')).toBeVisible();
   });
 
   test('then_startup_templates_have_visible_button_edges_and_keyboard_focus', async ({ page }) => {
@@ -168,16 +161,19 @@ test.describe('Design_When_on_a_wide_desktop', () => {
 
   test('then_a_long_board_name_does_not_overlap_the_toolbar', async ({ page }) => {
     await open(page);
+    await page.locator('[data-menu]').click();
     await page.locator('.board-name').fill('Ein wirklich sehr langer Boardname für eine lange Sitzung');
     const left = await box(page, '.topleft');
     const mid = await box(page, '.toolbar');
     const right = await box(page, '.topright');
+    expect(disjoint(await box(page, '.board-name'), mid)).toBe(true);
     expect(disjoint(left, mid)).toBe(true);
     expect(disjoint(mid, right)).toBe(true);
   });
 
-  test('then_intermediate_widths_keep_the_islands_apart', async ({ page }) => {
+  test('then_intermediate_widths_keep_the_rail_groups_apart', async ({ page }) => {
     await open(page);
+    await page.locator('[data-menu]').click();
     await page.locator('.board-name').fill('Eine sehr lange Überschrift für das Board');
     for (const width of [1280, 1160, 1000, 761, 720, 641]) {
       await page.setViewportSize({ width, height: 800 });
@@ -227,7 +223,7 @@ test.describe('Design_When_on_a_wide_desktop', () => {
 test.describe('Design_When_selecting_on_a_wide_desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('then_the_context_bar_sits_centred_near_the_bottom', async ({ page }) => {
+  test('then_the_context_bar_sits_centred_above_the_selected_note', async ({ page }) => {
     await open(page);
     await createNote(page, 720, 450, 'Auswahl');
     const [n] = await byType(page, 'note');
@@ -235,7 +231,7 @@ test.describe('Design_When_selecting_on_a_wide_desktop', () => {
     await page.mouse.click(c.x, c.y);
     await expect(page.locator('.ctx')).toBeVisible();
     const bar = await box(page, '.ctx');
-    expect(Math.abs(bar.y + bar.height - (900 - 60))).toBeLessThanOrEqual(4);
+    expect(Math.abs(bar.y + bar.height - ((await toScreen(page, n.x, n.y)).y - 54))).toBeLessThanOrEqual(4);
     expect(Math.abs(bar.x + bar.width / 2 - 720)).toBeLessThanOrEqual(40);
     // Notiz-Chip in Schieferblau plus die vorhandenen Funktionen.
     await expect(page.locator('.ctx .ctx-type')).toContainText('Notiz');
@@ -261,7 +257,10 @@ test.describe('Design_When_selecting_on_a_wide_desktop', () => {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(async () => {
         const bar = await box(page, '.ctx');
-        return Math.abs(bar.x + bar.width / 2 - width / 2);
+        const rail = await box(page, '.rail');
+        const c = await center(page, (await byType(page, 'note'))[0]);
+        const x = Math.max(rail.x + rail.width + 8, Math.min(c.x - bar.width / 2, width - bar.width - 8));
+        return Math.abs(bar.x - x);
       }).toBeLessThan(2);
       const bar = await box(page, '.ctx');
       expect(disjoint(bar, await box(page, '.bottomleft'))).toBe(true);
@@ -314,6 +313,6 @@ test('Tooltip_When_moving_across_a_tool_icon_then_the_hint_stays_visible', async
   expect(await changes.evaluate(read => read())).toBe(0);
   await page.locator('.toolbar [data-tool="text"]').hover();
   await expect(tip).toContainText('Text');
-  await page.mouse.move(20, 200);
+  await page.mouse.move(180, 200);
   await expect(tip).not.toHaveClass(/show/);
 });

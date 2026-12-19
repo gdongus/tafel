@@ -36,6 +36,11 @@ async function touchApi(page: Page) {
 const cam = (page: Page) => page.evaluate(() => (window as unknown as { tafel: { app: { cam: { x: number; y: number; z: number } } } }).tafel.app.cam);
 const selection = (page: Page) => page.evaluate(() => [...(window as unknown as { tafel: { app: { state: { selection: Set<string> } } } }).tafel.app.state.selection]);
 
+async function freeCanvas(page: Page, x: number, y: number): Promise<Pt> {
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.matches('.board-canvas'), [x, y])).toBe(true);
+  return [x, y];
+}
+
 async function addNotes(page: Page): Promise<void> {
   await page.evaluate(() => {
     const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void; viewW: number; viewH: number } } }).tafel;
@@ -65,7 +70,7 @@ test.describe('Mobile_When_using_touch', () => {
     const t = await touchApi(page);
     await t.tap([ca.x, ca.y]);
     expect(await selection(page)).toEqual([a.id]);
-    await t.tap([40, 200]);
+    await t.tap(await freeCanvas(page, 260, 530));
     expect(await selection(page)).toEqual([]);
   });
 
@@ -73,11 +78,11 @@ test.describe('Mobile_When_using_touch', () => {
     await open(page);
     await addNotes(page);
     const notes = await byType(page, 'note');
-    const tl = await center(page, { ...notes[0], x: notes[0].x - 20, y: notes[0].y - 60, w: 0, h: 0 });
+    const tl = await center(page, { ...notes[0], x: notes[0].x - 6, y: notes[0].y - 60, w: 0, h: 0 });
     const br = await center(page, { ...notes[1], x: notes[1].x + notes[1].w + 20, y: notes[1].y + notes[1].h + 20, w: 0, h: 0 });
     const before = await cam(page);
     const t = await touchApi(page);
-    await t.swipe([tl.x, tl.y], [br.x, br.y], 600);
+    await t.swipe(await freeCanvas(page, tl.x, tl.y), [br.x, br.y], 600);
     expect((await selection(page)).sort()).toEqual(notes.map(n => n.id).sort());
     expect(await cam(page)).toEqual(before);
   });
@@ -128,7 +133,7 @@ test.describe('Mobile_When_the_screen_is_narrow', () => {
       const tools = [...document.querySelectorAll('.toolbar button')].filter(visible);
       const outside = tools.filter(b => {
         const q = b.getBoundingClientRect();
-        return q.left < 0 || q.right > innerWidth;
+        return q.left < 0 || q.right > innerWidth || q.top < 0 || q.bottom > innerHeight;
       }).map(b => b.getAttribute('aria-label'));
       const bar = document.querySelector('.toolbar')!;
       const undo = [...document.querySelectorAll('[aria-label="Rückgängig"]')].filter(visible);
@@ -140,13 +145,13 @@ test.describe('Mobile_When_the_screen_is_narrow', () => {
     expect(r.undo).toBe(1);
   });
 
-  test('then_the_top_bars_do_not_overlap', async ({ page }) => {
+  test('then_the_rail_groups_do_not_overlap', async ({ page }) => {
     await open(page);
     const r = await page.evaluate(() => ({
-      left: document.querySelector('.topleft')!.getBoundingClientRect().right,
-      right: document.querySelector('.topright')!.getBoundingClientRect().left,
+      bottom: document.querySelector('.topleft')!.getBoundingClientRect().bottom,
+      top: document.querySelector('.topright')!.getBoundingClientRect().top,
     }));
-    expect(r.left).toBeLessThanOrEqual(r.right - 4);
+    expect(r.bottom).toBeLessThanOrEqual(r.top - 4);
   });
 });
 
@@ -231,7 +236,7 @@ test('FocusMode_When_using_touch_then_the_exit_and_menu_stay_reachable', async (
   await expect(exit).toBeVisible();
   await menu.tap();
   await expect(page.getByRole('menuitemcheckbox', { name: /Fokusmodus/ })).toBeChecked();
-  await page.touchscreen.tap(20, 650);
+  await page.touchscreen.tap(...await freeCanvas(page, 85, 650));
   await expect(page.locator('.toolbar')).toBeHidden({ timeout: 5000 });
   await exit.tap();
   await expect(page.locator('.toolbar')).toBeVisible();

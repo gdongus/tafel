@@ -74,9 +74,9 @@ export function openCanvasMenu(ctx: Ctx, at: { x: number; y: number }, w: { x: n
 
 // ---------- Hauptmenü ----------
 
-export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
+export function openMainMenu(ctx: Ctx, anchor: HTMLElement, header: HTMLElement): void {
   const el = html(`<div class="popover menu" role="menu" aria-label="Menü"></div>`);
-  el.append(actionItem(ctx, 'board.new'));
+  el.append(header, actionItem(ctx, 'board.new'));
   const recent = recentBoards().filter(r => r.boardId !== ctx.session.boardId).slice(0, 5);
   if (recent.length) {
     el.append(html('<div class="menu-label">Zuletzt geöffnet</div>'));
@@ -102,7 +102,7 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
     closePopover();
     openPopover(ctx.root, templatesMenu(ctx), anchor, { side: 'bottom' });
   };
-  el.append(templ);
+  el.append(templ, actionItem(ctx, 'view.frames'));
   el.append(html('<div class="sep"></div>'));
   const themeRow = html(`<div class="menu-item theme-row" role="group" aria-label="Design"><span class="grow">Design</span></div>`);
   const modes: Array<[ThemeMode, string, string]> = [['system', 'monitor', 'Wie System'], ['light', 'sun', 'Hell'], ['dark', 'moon', 'Dunkel']];
@@ -143,7 +143,7 @@ export function openMainMenu(ctx: Ctx, anchor: HTMLElement): void {
     openLicenses(ctx);
   };
   el.append(lic);
-  openPopover(ctx.root, el, anchor, { side: 'bottom' });
+  openPopover(ctx.root, el, anchor, { side: 'right' });
 }
 
 // ---------- Befehlspalette ----------
@@ -378,7 +378,7 @@ export function openFramesPanel(ctx: Ctx, anchor?: HTMLElement): void {
       el.append(b);
     });
   }
-  openPopover(ctx.root, el, anchor ?? anchorOf(ctx, '[data-frames]'), { side: 'top' });
+  openPopover(ctx.root, el, anchor ?? anchorOf(ctx, '[data-menu]'), { side: 'top' });
 }
 
 let presenting: (() => void) | null = null;

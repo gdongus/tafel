@@ -6,6 +6,8 @@ tafel is an infinite whiteboard for small teams. Draw, take notes, connect shape
 
 ## Using a board
 
+- Use the left toolbar to create objects. Open **Menü** at the top of the toolbar to rename the board or browse **Frames**. Click the zoom percentage for zoom levels, **Alles zeigen** and **Minikarte**.
+- Select an object to show its controls above it. Near an edge the controls move below or beside the selection. **Mehr → Sperren** locks the selection.
 - Press `N`, click the canvas and start typing. Use the plus handle to add a nearby note. Press `?` for **Keyboard shortcuts**.
 - Double-click a tool to keep placing shapes, notes, text, stickers or arrows. A lock marks the active tool. Press `Esc` to return to selection. Hold Space and drag to pan outside text editing.
 - Press `L` and click the start and end of an arrow, or drag between them. Press `Esc` to cancel the preview. The four edge dots keep a fixed anchor. The center dot automatically chooses the side facing the other end. Straight arrows keep their fixed anchors when objects move, so the segment can cross either object.

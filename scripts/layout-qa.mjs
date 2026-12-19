@@ -10,7 +10,7 @@ async function probe() {
   const { app, board } = window.tafel;
   const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const problems = [];
-  const bars = ['.topleft', '.topright', '.toolbar', '.bottomleft', '.zoombar'];
+  const bars = ['.rail'];
   function check(selector, label, obstacles = bars) {
     const el = document.querySelector(selector);
     const r = el?.getBoundingClientRect();
@@ -28,7 +28,19 @@ async function probe() {
     if (selector === '.ctx' && el.scrollWidth > el.clientWidth)
       problems.push(label + ' horizontal overflow ' + (el.scrollWidth - el.clientWidth));
   }
-  bars.forEach((bar, i) => check(bar, bar, bars.slice(0, i)));
+  check('.rail', 'rail', []);
+  const rail = document.querySelector('.rail').getBoundingClientRect();
+  const controls = [];
+  for (const button of document.querySelectorAll('.rail button')) {
+    const r = button.getBoundingClientRect();
+    if (!r.width) continue;
+    const label = button.getAttribute('aria-label');
+    if (r.x < rail.x || r.right > rail.right || r.top < rail.top || r.bottom > rail.bottom) problems.push(label + ' clipped');
+    for (const q of controls) {
+      if (q.left < r.right && r.left < q.right && q.top < r.bottom && r.top < q.bottom) problems.push(label + ' overlaps another control');
+    }
+    controls.push(r);
+  }
   check('.empty-hint', 'start');
   const x = innerWidth / 2 - 60, y = innerHeight / 2 - 40;
   app.setCam({ x: 0, y: 0, z: 1 });

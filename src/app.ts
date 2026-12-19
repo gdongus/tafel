@@ -104,15 +104,25 @@ export class App {
     return union(this.board.all().map(o => objBounds(o, id => this.board.get(id))));
   }
 
+  /** Linke Kante der freien Zeichenfläche in Bildschirm-Pixeln. */
+  get railInset(): number {
+    const rail = this.root.querySelector('.rail');
+    return (rail?.getBoundingClientRect().right ?? 0) + 8;
+  }
+
   fitAll(animate = true): void {
     const b = this.contentBounds();
-    const target = b ? fitRect(b, this.viewW, this.viewH, 80, 1) : { x: this.viewW / 2, y: this.viewH / 2, z: 1 };
+    if (b) return this.zoomToRect(b, animate, 1, 80);
+    const target = { x: this.viewW / 2, y: this.viewH / 2, z: 1 };
     if (animate) this.animateCam(target);
     else this.setCam(target);
   }
 
   zoomToRect(r: Rect, animate = true, maxZ = 2, pad = 60): void {
-    const target = fitRect(r, this.viewW, this.viewH, pad, maxZ);
+    // Nur den Teil der Leiste ergänzen, den der normale Rand nicht schon freihält.
+    const inset = Math.max(0, this.railInset - pad);
+    const target = fitRect(r, this.viewW - inset, this.viewH, pad, maxZ);
+    target.x += inset;
     if (animate) this.animateCam(target);
     else this.setCam(target);
   }

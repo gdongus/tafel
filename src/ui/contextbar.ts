@@ -1,6 +1,7 @@
 import { moreColors, paint } from './color';
 import { papers } from './schemes';
 import { pickSticker } from './stickers';
+import { frameTitleHeight } from '../board/hit';
 import { toggleVote } from '../commands';
 import { hasManualRouting, worldToScreen } from '../model/geom';
 import {
@@ -106,34 +107,42 @@ export class ContextBar {
     if (!b) return;
     const tl = worldToScreen(app.cam, b.x, b.y);
     const br = worldToScreen(app.cam, b.x + b.w, b.y + b.h);
-    const w = this.el.offsetWidth, h = this.el.offsetHeight;
+    const left = app.railInset;
+    const right = app.viewW - 8, bottom = app.viewH - 8;
     const sel = app.selected();
     const plus = sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked;
-    // Oben Platz für Frame-Titel bzw. den Plus-Griff lassen; unten am Plus-Griff vorbei.
-    const above = tl.y - h - 16 - (sel.some(o => o.type === 'frame') ? 24 : plus ? 44 : 0);
-    const below = br.y + (plus ? 56 : 16);
-    const mobile = app.viewW <= 640;
-    const x = Math.max(12, (app.viewW - w) / 2);
-    const topSafe = mobile ? 68 : app.viewW >= 1160 ? 88 : 152;
-    const bottomGap = mobile ? 116 : app.viewW < 1160 || x < 355 ? 80 : app.viewH < 850 ? 22 : 60;
-    const botSafe = app.viewH - bottomGap;
-    const dock = botSafe - h;
-    const clear = x + w < tl.x - 8 || x > br.x + 8 || botSafe < tl.y - 8 || dock > br.y + (plus ? 50 : 8);
-    const fits = (y: number) => y >= topSafe && y + h <= botSafe;
-    let y: number;
-    if (!mobile && clear && fits(dock)) y = dock;
-    else if (fits(above)) y = above;
-    else if (fits(below)) y = below;
-    else {
-      // Kein Platz ohne Überlappung: die Seite mit der geringeren Überdeckung der Auswahl wählen.
-      const clampY = (yy: number) => Math.max(topSafe, Math.min(yy, Math.max(topSafe, botSafe - h)));
-      const oh = Math.max(0, Math.min(x + w, br.x) - Math.max(x, tl.x));
-      const overlap = (yy: number) => oh * Math.max(0, Math.min(yy + h, br.y) - Math.max(yy, tl.y));
-      const ya = clampY(above), yb = clampY(below);
-      y = overlap(ya) <= overlap(yb) ? ya : yb;
+    const gap = plus ? 54 : 12;
+    let top = tl.y;
+    for (const o of sel) if (o.type === 'frame') top = Math.min(top, (o.y - frameTitleHeight(o, app.cam.z)) * app.cam.z + app.cam.y);
+    const cx = (tl.x + br.x) / 2, cy = (tl.y + br.y) / 2;
+    this.el.style.maxWidth = `${right - left}px`;
+    this.el.classList.remove('upright');
+    const space = Math.max(tl.x - left, right - br.x);
+    const above = top - 8, below = bottom - br.y;
+    // Hohe Elemente: falls nötig die Aktionen als Spalte neben die Auswahl setzen.
+    if (Math.max(above, below) < this.el.offsetHeight + gap && space < this.el.offsetWidth + gap && space >= 68 && sel[0].type === 'note') {
+      this.el.classList.add('upright');
     }
-    this.el.style.left = `${Math.round(x)}px`;
-    this.el.style.top = `${Math.round(y)}px`;
+    const w = this.el.offsetWidth, h = this.el.offsetHeight;
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
+    let x = cx - w / 2, y = top - gap - h;
+    if (above < h + gap) {
+      if (below >= h + gap) y = br.y + gap;
+      else if (space >= w + gap) {
+        x = right - br.x >= w + gap ? br.x + gap : tl.x - gap - w;
+        y = cy - h / 2;
+      } else if (space >= w + 10 && Math.max(cy - 8, bottom - cy) >= h + 16) {
+        // Schmale Lücke seitlich: ober- oder unterhalb des mittleren Plus-Griffs.
+        x = right - br.x >= w + 10 ? br.x + 10 : tl.x - 10 - w;
+        y = cy - 8 >= h + 16 ? cy - 16 - h : cy + 16;
+      } else {
+        // Bei sehr hohem Zoom seitlich am mittleren Plus-Griff vorbeirücken.
+        if (plus && Math.max(cx - left, right - cx) >= w + 16) x = cx - left >= w + 16 ? cx - 16 - w : cx + 16;
+        y = above >= below ? top - h - 10 : br.y + 10;
+      }
+    }
+    this.el.style.left = `${Math.round(clamp(x, left, right - w))}px`;
+    this.el.style.top = `${Math.round(clamp(y, 8, bottom - h))}px`;
   }
 
   // ---------- Bausteine ----------
@@ -247,7 +256,7 @@ export class ContextBar {
       actions.append(this.button('copy', 'Kopieren', () => this.ctx.run('edit.copy'), { kbd: 'Mod+C' }));
       actions.append(this.button('trash', 'Löschen', () => this.ctx.run('edit.delete'), { kbd: 'Delete', cls: 'danger' }));
     }
-    actions.append(this.button(allLocked ? 'lock' : 'unlock', allLocked ? 'Entsperren' : 'Sperren', () => this.ctx.run('arrange.lock'), { pressed: allLocked, kbd: 'Shift+Mod+L' }));
+    if (allLocked) actions.append(this.button('lock', 'Entsperren', () => this.ctx.run('arrange.lock'), { pressed: true, kbd: 'Shift+Mod+L' }));
     actions.append(this.button('more', 'Mehr', b => this.moreMenu(b)));
     out.push(actions);
     return out;
@@ -260,7 +269,7 @@ export class ContextBar {
     const out: HTMLElement[] = [];
     switch (type) {
       case 'note': {
-        out.push(html(`<span class="ctx-type">${icon('note', 'sm')}<span>Notiz</span></span>`));
+        out.push(html(`<span class="ctx-type sr-only">${icon('note', 'sm')}<span>Notiz</span></span>`));
         const color = first.color as NoteColor;
         out.push(this.colorButton(paint(`--note-${color}`), 'Farbe', () => this.panel(this.swatches(papers(), color, c => paint(`--note-${c}`), c => paperName(c), c => {
           s.noteColor = c;
@@ -463,6 +472,7 @@ export class ContextBar {
       };
       m.append(b);
     };
+    if (!this.ctx.app.selected().every(o => o.locked)) add('arrange.lock', 'Sperren');
     add('edit.duplicate');
     add('edit.copy');
     add('edit.cut');
