@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildPptx, collectPrims, crc32, decodeDataUrl, escXml, fitXf, primsToPptxShapes, slideSizeEmu, zipStore,
+  adaptSlide, buildPptx, collectPrims, crc32, decodeDataUrl, escXml, fitXf, primsToPptxShapes, slideSizeEmu, zipStore,
   type PptxText, type PptxTheme, type Prim,
 } from '../../src/io/pptx';
 import type { Obj } from '../../src/model/types';
@@ -229,4 +229,40 @@ describe('Pptx_When_building_the_package', () => {
     expect(text('[Content_Types].xml')).toContain('Extension="svg"');
     expect(text('[Content_Types].xml')).toContain('presentationml.slide+xml');
   });
+});
+
+describe('Pptx_When_adapting_slide_layout', () => {
+  const box = { x: 0, y: 0, w: 400, h: 300 };
+  it('then_group_members_move_together_and_images_keep_their_shape', () => {
+    const group = [boardObjs[0], boardObjs[2]].map(o => ({ ...o, group: 'A' }));
+    const { items, area } = adaptSlide(group, box, 2);
+    expect(area).toEqual({ ...box, w: 600 });
+    expect(items[0]).toMatchObject({ x: 50, y: 0, w: 200, h: 160 });
+    expect(items[1]).toMatchObject({ x: 50, y: 220, w: 100, h: 60 });
+    expect(group[0].x).toBe(0);
+  });
+
+  it('then_vertical_growth_remaps_free_points_bends_and_labels', () => {
+    const line = { ...boardObjs[1], waypoints: [120, 60], ctrl: [40, 90, 60, 120], labelAt: [100, 30] };
+    const { area, items } = adaptSlide([line], box, 2 / 3);
+    expect(area).toEqual({ ...box, h: 600 });
+    expect(items[0]).toMatchObject({ from: { x: 250, y: 40 }, to: { x: 380, y: 240 },
+      waypoints: [120, 120], ctrl: [40, 180, 60, 240], labelAt: [100, 60] });
+  });
+});
+
+it('Pptx_When_widening_a_frame_then_bound_connectors_follow_the_moved_notes', () => {
+  const frame: Obj = { type: 'frame', id: 'f', title: 'T', x: 0, y: 30, w: 400, h: 800, z: 0, fill: 'white' };
+  const a = { ...boardObjs[0], x: 10, y: 80, w: 100, h: 120 };
+  const b = { ...a, id: 'b', x: 290 };
+  const line: Obj = { type: 'line', id: 'l', x: 0, y: 0, w: 0, h: 0, z: 3, style: 'straight',
+    from: { id: a.id, x: 110, y: 140, ax: 1, ay: .5 }, to: { id: b.id, x: 290, y: 140, ax: 0, ay: .5 },
+    startCap: 'none', endCap: 'arrow', color: 'dark', width: 2 };
+  const { items, area } = adaptSlide([frame, a, b, line], { x: 0, y: 0, w: 400, h: 830 }, 2, frame);
+  expect(area).toEqual({ x: 0, y: 0, w: 432, h: 216 });
+  expect(items[0]).toMatchObject({ y: 30, w: 432, h: 186 });
+  const prims = collectPrims(items, area, null, id => items.find(o => o.id === id), theme, fakeText);
+  const connector = prims.find(p => p.k === 'conn');
+  expect(connector?.a.x).toBeCloseTo(items[1].x + 100 + 6);
+  expect(connector?.b.x).toBeCloseTo(items[2].x - 6 - line.width * 1.6); // Allow for the native arrowhead.
 });

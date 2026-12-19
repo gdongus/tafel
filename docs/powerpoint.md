@@ -17,3 +17,15 @@ Choose **Exportieren → PPTX**. Use **Ganzes Board** for an overview or **Auswa
 - **Original** fits the first exported area, including its heading or margins, within PowerPoint's size limits. Mixed frame sizes are centered on the same slide size.
 
 The presentation references system fonts including Calibri and Georgia. Font availability, emoji rendering, line spacing and decorative details can differ from the board. The editable mode preserves line breaks from the export. For long edits you may need to resize the text box.
+
+## Adapting an editable layout
+
+Choose **Bearbeitbar**, select **16:9** or **4:3**, then enable **Layout an Folie anpassen**. The option starts off so existing exports keep their original spacing. **Original** and **Vektorgrafik** always use proportional fitting.
+
+| Proportional fit | Adapted layout |
+| --- | --- |
+| ![A portrait frame centered on a wide slide](powerpoint/fit.png) | ![The same notes and arrow redistributed across the slide](powerpoint/adapt.png) |
+
+These examples show the same editable 16:9 export rendered in LibreOffice. In **Frames als Folien**, Tafel first removes unused space below the contents of tall frames when possible. It keeps the title above the frame. For all three scopes, frames expand along the short axis and object centers move proportionally. Ordinary grouped items move together. Images, notes and text retain their proportions. Bound connectors are calculated against the new positions before writing the file.
+
+The board stays unchanged. A single narrow image or a column of notes can still leave space on either side. Use proportional fitting for drawings where separate strokes, overlapping items or manually positioned labels must stay precisely aligned.

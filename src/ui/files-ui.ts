@@ -118,6 +118,7 @@ export function openExport(ctx: Ctx): void {
     <div class="f-row" data-scale-row><label>Auflösung</label><div data-scale></div></div>
     <div class="f-row" data-mode-row><label>Darstellung</label><div data-mode></div></div>
     <div class="f-row" data-ratio-row><label>Größe</label><div data-ratio></div></div>
+    <label class="check" data-adapt><input type="checkbox"> Layout an Folie anpassen</label>
     <label class="check" data-transparent-row><input type="checkbox"> Transparenter Hintergrund</label>
     <label class="check" data-live-row><input type="checkbox"> Live-Zugang mitgeben (Empfänger können mitarbeiten)</label>
     <p class="small" data-note></p>
@@ -135,7 +136,9 @@ export function openExport(ctx: Ctx): void {
     if (!opts.some(o => o[0] === scope)) scope = 'all';
     scopeHost.replaceChildren(seg(opts, scope, v => (scope = v)));
   };
+  const adapt = el.querySelector<HTMLElement>('[data-adapt]')!;
   const sync = () => {
+    adapt.hidden = format !== 'pptx' || mode !== 'edit' || ratio === 'orig';
     renderScope();
     const image = format === 'png' || format === 'jpeg';
     el.querySelector<HTMLElement>('[data-scale-row]')!.hidden = !image;
@@ -153,8 +156,8 @@ export function openExport(ctx: Ctx): void {
     sync();
   }));
   el.querySelector('[data-scale]')!.append(seg([['1', '1×'], ['2', '2×'], ['3', '3×']], scale, v => (scale = v)));
-  el.querySelector('[data-mode]')!.append(seg([['edit', 'Bearbeitbar'], ['svg', 'Vektorgrafik']], mode, v => (mode = v)));
-  el.querySelector('[data-ratio]')!.append(seg([['16:9', '16:9'], ['4:3', '4:3'], ['orig', 'Original']], ratio, v => (ratio = v as PptxRatio)));
+  el.querySelector('[data-mode]')!.append(seg([['edit', 'Bearbeitbar'], ['svg', 'Vektorgrafik']], mode, v => { mode = v; sync(); }));
+  el.querySelector('[data-ratio]')!.append(seg([['16:9', '16:9'], ['4:3', '4:3'], ['orig', 'Original']], ratio, v => { ratio = v as PptxRatio; sync(); }));
   el.querySelector<HTMLInputElement>('[data-transparent-row] input')!.onchange = e => (transparent = (e.target as HTMLInputElement).checked);
   el.querySelector<HTMLInputElement>('[data-live-row] input')!.onchange = e => (liveAccess = (e.target as HTMLInputElement).checked);
   sync();
@@ -174,7 +177,7 @@ export function openExport(ctx: Ctx): void {
         const n = await exportPdf(app, scope as 'all' | 'selection' | 'frames');
         toast(`PDF mit ${n} ${n === 1 ? 'Seite' : 'Seiten'} erstellt`);
       } else if (format === 'pptx') {
-        const n = await exportPptx(app, scope as PptxScope, ratio, mode === 'svg');
+        const n = await exportPptx(app, scope as PptxScope, ratio, mode === 'svg', adapt.querySelector('input')!.checked);
         toast(n ? `PowerPoint mit ${n} ${n === 1 ? 'Folie' : 'Folien'} erstellt` : 'Das Board ist leer');
       } else if (format === 'html') exportHtml(app, ctx.session, liveAccess);
       else exportJson(app, ctx.session.boardId);

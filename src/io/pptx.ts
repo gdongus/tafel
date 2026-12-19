@@ -1,5 +1,5 @@
-import { contains, flattenCurve, intersects, labelPosOf, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
-import type { Cap, Fill, InkColor, Obj, Rect, TextAlign } from '../model/types';
+import { union, contains, flattenCurve, intersects, labelPosOf, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
+import type { Frame, Cap, Fill, InkColor, Obj, Rect, TextAlign } from '../model/types';
 import { layoutText, measurer, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT, type Layout } from '../board/text';
 
 /** PowerPoint export (steps 1-4 of docs/powerpoint.md): native shapes + text,
@@ -149,6 +149,37 @@ export interface Xf { ox: number; oy: number; s: number }
 export function fitXf(area: Rect, size: { cx: number; cy: number }): Xf {
   const s = Math.min(size.cx / Math.max(area.w, 1), size.cy / Math.max(area.h, 1));
   return { s, ox: (size.cx - area.w * s) / 2 - area.x * s, oy: (size.cy - area.h * s) / 2 - area.y * s };
+}
+
+/** Re-layout export copies in board units. Only frames and distances grow. */
+export function adaptSlide(objects: Obj[], area: Rect, aspect: number, frame?: Frame) {
+  const { x, y, w } = area;
+  let h = area.h;
+  if (frame && w / h < aspect) {
+    // Drop unused space below the content before widening a tall frame.
+    const byId = new Map(objects.map(o => [o.id, o]));
+    const content = union(objects.filter(o => o.id !== frame.id).map(o => objBounds(o, id => byId.get(id))));
+    if (content) h = Math.min(h, Math.max(w / aspect, content.y + content.h - y + 16));
+  }
+  const top = frame?.y ?? y;
+  const dx = Math.max(0, h * aspect - w) / w;
+  const dy = Math.max(0, w / aspect - h) / (h + y - top);
+  const X = (v: number) => v + (v - x) * dx;
+  const Y = (v: number) => v + (v - top) * dy;
+  const point = <T extends { x: number; y: number }>(p: T) => ({ ...p, x: X(p.x), y: Y(p.y) });
+  const points = (p?: number[]) => p?.map((v, i) => i % 2 ? Y(v) : X(v));
+  const groups = new Map<string, Rect>();
+  for (const o of objects) if (o.group && o.type !== 'line') {
+    groups.set(o.group, union([groups.get(o.group) ?? o, o])!);
+  }
+  const items = objects.map((o): Obj => {
+    if (o.type === 'frame') return { ...point(o), w: o.w * (1 + dx), h: (o.id === frame?.id ? h + y - top : o.h) * (1 + dy) };
+    if (o.type === 'line') return { ...o, from: point(o.from), to: point(o.to),
+      ctrl: points(o.ctrl), waypoints: points(o.waypoints), labelAt: points(o.labelAt) };
+    const b = o.group ? groups.get(o.group)! : o;
+    return { ...o, x: o.x + (b.x + b.w / 2 - x) * dx, y: o.y + (b.y + b.h / 2 - top) * dy };
+  });
+  return { items, area: { x, y, w: w * (1 + dx), h: Y(y + h) - y } };
 }
 
 // ---------- embedded media ----------

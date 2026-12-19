@@ -7,7 +7,7 @@ import { contains, objBounds, union } from '../model/geom';
 import { newId, type Board } from '../model/board';
 import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
 import { buildPdf } from './pdf';
-import { buildPptx, collectPrims, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
+import { adaptSlide, buildPptx, collectPrims, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
 import { validateObjects, validateUpdate } from './validate';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
@@ -252,10 +252,10 @@ function blobToDataUrl(b: Blob): Promise<string> {
  * order (or one slide for the whole board / the selection). Vector mode instead
  * carries a full-slide SVG picture with a rendered PNG fallback.
  */
-export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, vector = false): Promise<number> {
+export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, vector = false, adapt = false): Promise<number> {
   const objects = app.board.all();
   const frames = objects.filter((o): o is Frame => o.type === 'frame');
-  const specs: Array<{ area: Rect; only: Set<string> | null }> = [];
+  const specs: Array<{ area: Rect; only: Set<string> | null; frame?: Frame }> = [];
   if (scope === 'frames') {
     if (!frames.length) return 0;
     frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => {
@@ -266,7 +266,7 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
       for (const o of objects) {
         if (o.type !== 'frame' && contains(f, objBounds(o, id => app.board.get(id)))) only.add(o.id);
       }
-      specs.push({ area: { x: f.x, y: f.y - head, w: f.w, h: f.h + head }, only });
+      specs.push({ area: { x: f.x, y: f.y - head, w: f.w, h: f.h + head }, only, frame: f });
     });
   } else {
     if (scope === 'selection' && !app.state.selection.size) return 0;
@@ -298,13 +298,18 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
   const bg = app.theme.rgba('--canvas');
   const slides: PptxSlideIn[] = [];
   for (const spec of specs) {
-    const prims = collectPrims(resolved, spec.area, spec.only, id => app.board.get(id), app.theme);
+    const layout = adapt && !vector && ratio !== 'orig'
+      ? adaptSlide(resolved.filter(o => !spec.only || spec.only.has(o.id)), spec.area, size.cx / size.cy, spec.frame)
+      : null;
+    const area = layout?.area ?? spec.area;
+    const mapped = layout && new Map(layout.items.map(o => [o.id, o]));
+    const prims = collectPrims(layout?.items ?? resolved, area, spec.only, id => mapped?.get(id) ?? app.board.get(id), app.theme);
     let png: Uint8Array | undefined;
     if (vector) {
       const canvas = renderArea(app, spec.area, Math.min(2, 1920 / Math.max(spec.area.w, spec.area.h)), true, spec.only, true);
       png = new Uint8Array(await (await toBlob(canvas, 'image/png')).arrayBuffer());
     }
-    slides.push({ area: spec.area, prims, png, bg: { c: bg.color, a: bg.alpha } });
+    slides.push({ area, prims, png, bg: { c: bg.color, a: bg.alpha } });
   }
   const bytes = buildPptx(slides, size);
   download(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), `${safeName(boardName(app))}.pptx`);

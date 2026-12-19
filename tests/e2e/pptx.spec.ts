@@ -17,12 +17,13 @@ function unzip(buf: Buffer): Map<string, Buffer> {
   return out;
 }
 
-async function exportPptx(page: import('@playwright/test').Page, opts: { scope?: string; ratio?: string; vector?: boolean } = {}) {
+async function exportPptx(page: import('@playwright/test').Page, opts: { scope?: string; ratio?: string; vector?: boolean; adapt?: boolean } = {}) {
   await page.evaluate(() => (window as unknown as { tafel: { ctx: { run(id: string): void } } }).tafel.ctx.run('file.export'));
   await page.locator('.dialog.export [data-format] button', { hasText: 'PPTX' }).click();
   if (opts.scope) await page.locator('.dialog.export [data-scope] button', { hasText: opts.scope }).click();
   if (opts.ratio) await page.locator('.dialog.export [data-ratio] button', { hasText: opts.ratio }).click();
   if (opts.vector) await page.locator('[data-mode] button', { hasText: 'Vektorgrafik' }).click();
+  if (opts.adapt) await page.getByLabel('Layout an Folie anpassen').check({ timeout: 3000 });
   const dl = page.waitForEvent('download');
   await page.locator('.dialog.export [data-go]').click();
   const path = (await (await dl).path())!;
@@ -231,5 +232,42 @@ test.describe('Pptx_When_opening_the_export_dialog', () => {
     await expect(page.locator('.dialog.export [data-ratio] button', { hasText: 'Original' })).toBeVisible();
     await expect(page.locator('.dialog.export [data-scope] button', { hasText: 'Frames als Folien' })).toBeVisible();
     await expect(page.locator('.dialog.export [data-go]')).toBeVisible();
+    const adapt = dialog.getByLabel('Layout an Folie anpassen');
+    await expect(adapt).toBeVisible();
+    await expect(adapt).not.toBeChecked();
+    await dialog.getByRole('radio', { name: 'Original' }).click();
+    await expect(adapt).toBeHidden();
+    await dialog.getByRole('radio', { name: '4:3' }).click();
+    await expect(adapt).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Vektorgrafik' }).click();
+    await expect(adapt).toBeHidden();
   });
+});
+
+test('Pptx_When_adapting_frames_then_fill_slide_width_and_keep_square_notes_editable', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { board } = window.tafel;
+    board.create({ type: 'frame', x: -200, y: 0, w: 400, h: 500, title: 'Plans', fill: 'white' });
+    for (const x of [-180, 80]) board.create({
+      type: 'note', x, y: 100, w: 100, h: 100, text: String(x), fontSize: 16, color: 'yellow', align: 'left',
+    });
+  });
+  const before = await byType(page, 'note');
+  for (const [ratio, width] of [['16:9', 12192000], ['4:3', 9144000]] as const) {
+    const { entries } = await exportPptx(page, { scope: 'Frames als Folien', ratio, adapt: true });
+    const xml = slideText(entries, 1);
+    const frame = xml.match(/<a:xfrm><a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/><\/a:xfrm><a:prstGeom prst="roundRect"/)!;
+    expect(Number(frame[1])).toBe(0);
+    expect(Number(frame[3])).toBe(width);
+    const notes = [...xml.slice(xml.indexOf('<p:grpSp>')).matchAll(/<a:chOff x="(\d+)" y="\d+"\/><a:chExt cx="(\d+)" cy="(\d+)"\/>/g)];
+    expect(notes).toHaveLength(2);
+    for (const [, x, w, h] of notes) {
+      expect(w).toBe(h);
+      expect(Number(x) + Number(w)).toBeLessThanOrEqual(width);
+    }
+    expect(Number(notes[1][1]) - Number(notes[0][1])).toBeGreaterThan(width * .6);
+    expect(xml).toContain('<a:t>-180</a:t>');
+  }
+  expect(await byType(page, 'note')).toEqual(before);
 });
