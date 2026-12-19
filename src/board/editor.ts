@@ -30,6 +30,14 @@ export class Editor {
     this.el.setAttribute('role', 'textbox');
     this.el.setAttribute('aria-multiline', 'true');
     host.appendChild(this.el);
+    // Am Fensterrand scrollt der Browser die Textebene zur Schreibmarke.
+    // Den Versatz auf das ganze Board übertragen, damit Text und Objekt zusammenbleiben.
+    host.addEventListener('scroll', () => {
+      const { scrollLeft: x, scrollTop: y } = host;
+      if (!x && !y) return;
+      host.scrollTo(0, 0);
+      if (this.id) app.setCam({ ...app.cam, x: app.cam.x - x, y: app.cam.y - y });
+    });
     this.el.addEventListener('input', e => this.onInput(e as InputEvent));
     this.el.addEventListener('compositionstart', () => {
       this.composing = true;

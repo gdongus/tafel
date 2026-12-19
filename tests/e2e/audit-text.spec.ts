@@ -120,3 +120,23 @@ test('Text_When_pressing_enter_then_existing_lines_stay_visible_without_scrollin
   await page.keyboard.press('Escape');
   expect((await byType(page, 'text'))[0].text).toBe('Erste Zeile\nZweite Zeile');
 });
+
+test('Text_When_enter_reaches_the_viewport_edge_then_the_first_line_stays_anchored_to_the_board', async ({ page }) => {
+  await page.keyboard.press('t');
+  await page.mouse.click(400, 750);
+  await page.keyboard.insertText('Erste Zeile');
+  const editor = page.locator('.text-editor[data-type="text"]');
+  const firstLine = () => editor.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects()[0].top - window.tafel.app.cam.y;
+  });
+  const top = await firstLine();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('Dritte Zeile');
+  await expect.poll(async () => (await byType(page, 'text'))[0].text).toBe('Erste Zeile\n\nDritte Zeile');
+  expect(await firstLine()).toBe(top);
+  const caretBottom = await editor.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().bottom);
+  expect(caretBottom).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
