@@ -158,6 +158,11 @@ async function samplePng(
 const isPink = (rgb: number[]) => rgb[1] < 220 && rgb[0] > rgb[1] + 20;
 
 test.describe('Export_When_saving_the_selection', () => {
+  // The pixel checks below identify the classic yellow and pink papers by RGB.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tafel.scheme', 'Klassisch'));
+  });
+
   test('then_only_the_selected_objects_are_in_the_image', async ({ page }) => {
     await open(page);
     const ids = await page.evaluate(() => {
