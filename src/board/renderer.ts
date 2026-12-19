@@ -557,6 +557,16 @@ export class Renderer {
     return this.theme.color(`--ink-${c}`);
   }
 
+  private addLabel(n: Node, t: Text, size: number, box: Rect): void {
+    n.c.addChild(t);
+    n.text = t;
+    n.fontSize = size;
+    if (box.w <= 0 || box.h <= 0) t.alpha = 0;
+    else if (t.width > box.w || t.height > box.h) {
+      t.mask = n.c.addChild(new Graphics().rect(box.x, box.y, box.w, box.h).fill());
+    }
+  }
+
   private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string, balance = false, letterSpacing = 0): { t: Text; size: number; height: number } {
     const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight, balance, letterSpacing);
     // Gleiche Schriftstile teilen sich ein TextStyle-Objekt (weniger Speicher bei vielen Notizen).
@@ -618,9 +628,7 @@ export class Renderer {
     const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color(this.theme.paperText(o.color)), NOTE_WEIGHT, o.align, family, true, NOTE_SPACING);
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, o.align === 'left' ? NOTE_PAD : Math.max(NOTE_PAD, (o.h - height) / 2));
-    n.c.addChild(t);
-    n.text = t;
-    n.fontSize = size;
+    this.addLabel(n, t, size, { x: NOTE_PAD, y: NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 });
     if (o.votes?.length) {
       const r = 13;
       const badge = new Graphics().circle(o.w - 6, 6, r).fill(this.theme.rgba('--accent'));
@@ -637,9 +645,7 @@ export class Renderer {
     t.alpha = this.theme.rgba(`--ink-${o.color}`).alpha;
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? 0 : o.align === 'right' ? o.w : o.w / 2, 0);
-    n.c.addChild(t);
-    n.text = t;
-    n.fontSize = size;
+    this.addLabel(n, t, size, { x: 0, y: 0, w: o.w, h: o.h });
   }
 
   private drawShape(n: Node, o: Shape): void {
@@ -660,9 +666,7 @@ export class Renderer {
       const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, NOTE_WEIGHT, 'center', family, false, NOTE_SPACING);
       t.anchor.set(0.5, 0);
       t.position.set(box.x + box.w / 2, box.y + Math.max(0, (box.h - height) / 2));
-      n.c.addChild(t);
-      n.text = t;
-      n.fontSize = size;
+      this.addLabel(n, t, size, box);
     }
   }
 

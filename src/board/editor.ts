@@ -202,6 +202,16 @@ export class Editor {
       if (o.type === 'text') {
         (patch as Partial<TextObj>).h = textHeight({ ...o, text: merged }, this.app.theme);
       }
+      // Grow only while typing, never on a font-size change.
+      if ((o.type === 'note' || o.type === 'shape') && merged && o.fontSize) {
+        const box = o.type === 'note' ? { w: o.w - 2 * NOTE_PAD, h: o.h - 2 * NOTE_PAD } : shapeTextBox(o.kind, o.w, o.h);
+        const { height } = layoutText(merged, Math.max(4, box.w), box.h, o.fontSize, this.app.theme.font('--font-note'), NOTE_WEIGHT, o.type === 'note', NOTE_SPACING);
+        if (height > box.h) {
+          // Rectangles and notes use fixed padding. Other shapes reserve a fraction of their height.
+          const ratio = o.type === 'shape' && o.kind !== 'rect' && o.kind !== 'round' && o.h > 0 ? box.h / o.h : 1;
+          patch.h = o.h + Math.ceil((height - box.h) / ratio);
+        }
+      }
       this.writing = true;
       try {
         this.app.board.update(id, patch);

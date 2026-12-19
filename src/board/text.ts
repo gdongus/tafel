@@ -1,4 +1,4 @@
-import { shapeTextBox, labelSizes } from '../model/geom';
+import { labelSizes } from '../model/geom';
 import type { Obj, TextObj } from '../model/types';
 import type { Theme } from './theme';
 import { CanvasTextMetrics } from 'pixi.js';
@@ -87,21 +87,12 @@ export function labelLayout(text: string, theme: Theme): Layout {
   return layoutText(text, 180, 100000, 14, theme.font('--font-ui'), 400);
 }
 
-// Derive display bounds for old boards and remote edits without writing back into Yjs.
+// Measure connector labels without writing back into Yjs.
 export function layoutObject(o: Obj, theme: Theme): Obj {
   if (o.type === 'line' && o.label) {
     const { lines, height } = labelLayout(o.label, theme);
     const measure = measurer(theme.font('--font-ui'), 400);
     labelSizes.set(o, { w: lines.reduce((w, l) => Math.max(w, measure(l, 14)), 0) + 16, h: height + 8 });
-  }
-  if ((o.type === 'note' || o.type === 'shape') && o.text && o.fontSize) {
-    const box = o.type === 'note' ? { w: o.w - 2 * NOTE_PAD, h: o.h - 2 * NOTE_PAD } : shapeTextBox(o.kind, o.w, o.h);
-    const { height } = layoutText(o.text, Math.max(4, box.w), box.h, o.fontSize, theme.font(), NOTE_WEIGHT, o.type === 'note', NOTE_SPACING);
-    if (height > box.h) {
-      // Rectangles and notes use fixed padding. Other shapes reserve a fraction of their height.
-      const ratio = o.type === 'shape' && o.kind !== 'rect' && o.kind !== 'round' && o.h > 0 ? box.h / o.h : 1;
-      o.h += Math.ceil((height - box.h) / ratio);
-    }
   }
   return o;
 }

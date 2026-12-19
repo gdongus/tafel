@@ -140,3 +140,25 @@ test('Text_When_enter_reaches_the_viewport_edge_then_the_first_line_stays_anchor
   const caretBottom = await editor.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().bottom);
   expect(caretBottom).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
+
+for (const type of ['note', 'shape', 'text'] as const) {
+  test(`Text_When_enlarging_the_font_on_${type}_then_overflow_is_hidden_without_losing_text`, async ({ page }) => {
+    const text = 'AAA\nBBB\nCCC';
+    const id = await page.evaluate(({ type, text }) => {
+      const { board } = window.tafel;
+      return board.create({ type, x: 340, y: 160, w: 160, h: 88, text, fontSize: 14,
+        align: 'left', color: type === 'note' ? 'yellow' : 'dark', bold: false, kind: 'rect', strokeWidth: 0, fill: 'pink', stroke: 'dark' });
+    }, { type, text });
+    const below = () => page.screenshot({ clip: { x: 340, y: 260, width: 160, height: 70 } });
+    const before = await below();
+    const resize = (fontSize: number) => page.evaluate(({ id, fontSize }) => {
+      window.tafel.board.update(id, { fontSize });
+      (window.tafel as any).renderer.renderNow();
+    }, { id, fontSize });
+    await resize(40);
+    expect((await byType(page, type))[0]).toMatchObject({ text, h: 88, fontSize: 40 });
+    expect((await below()).equals(before)).toBe(true);
+    await resize(14);
+    expect(await page.evaluate(id => (window.tafel as any).renderer.nodes.get(id).text.text, id)).toBe(text);
+  });
+}
