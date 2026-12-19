@@ -271,3 +271,48 @@ test('Pptx_When_adapting_frames_then_fill_slide_width_and_keep_square_notes_edit
   }
   expect(await byType(page, 'note')).toEqual(before);
 });
+
+test.describe('Pptx_When_fitting_sparse_boards', () => {
+  test('then_a_single_note_stays_centered_at_presentation_size_only_when_adapted', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const { board } = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      board.create({ type: 'note', x: -850, y: 1200, w: 200, h: 160, color: 'yellow', text: 'Solo', fontSize: 16, align: 'center' });
+    });
+    for (const [ratio, width] of [['16:9', 960], ['4:3', 720]] as const) {
+      const native = slideText((await exportPptx(page, { ratio, adapt: true })).entries, 1);
+      const proportional = slideText((await exportPptx(page, { ratio })).entries, 1);
+      const placement = (w: number, h: number) => `<a:off x="${(width - w) * 6350}" y="${(540 - h) * 6350}"/><a:ext cx="${w * 12700}" cy="${h * 12700}"/>`;
+      expect(native).toContain('sz="2400"');
+      expect(native).toContain(placement(300, 240));
+      expect(proportional).toContain('sz="3857"');
+    }
+    const original = slideText((await exportPptx(page, { ratio: 'Original' })).entries, 1);
+    expect(original).toContain('sz="5818"');
+  });
+});
+
+test.describe('Pptx_When_fitting_oversized_cards', () => {
+  test('then_a_large_card_with_small_copy_can_use_up_to_three_quarters_of_the_height', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const { board } = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      board.create({ type: 'note', x: 0, y: 0, w: 500, h: 400, color: 'yellow', text: 'Solo', fontSize: 16, align: 'center' });
+    });
+    const { entries } = await exportPptx(page, { adapt: true });
+    expect(slideText(entries, 1)).toContain('sz="1620"');
+  });
+
+  test('then_a_tall_note_and_a_wide_unlabeled_shape_each_fit_sixty_percent_of_their_slide', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const { board } = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      for (const x of [0, 1000]) board.create({ type: 'frame', x, y: 0, w: 800, h: 500, title: 'Test', fill: 'white' });
+      board.create({ type: 'note', x: 200, y: 50, w: 200, h: 400, color: 'yellow', text: '', fontSize: 0, align: 'center' });
+      board.create({ type: 'shape', x: 1050, y: 200, w: 700, h: 100, kind: 'rect', fill: 'white', stroke: 'dark', strokeWidth: 2, text: '', fontSize: 16 });
+    });
+    const { entries } = await exportPptx(page, { scope: 'Frames als Folien', ratio: '4:3', adapt: true });
+    expect(slideText(entries, 1)).toContain('<a:ext cx="2057400" cy="4114800"/>');
+    expect(slideText(entries, 2)).toContain('<a:ext cx="5486400" cy="783771"/>');
+  });
+});

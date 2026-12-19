@@ -29,3 +29,31 @@ Choose **Bearbeitbar**, select **16:9** or **4:3**, then enable **Layout an Foli
 These examples show the same editable 16:9 export rendered in LibreOffice. In **Frames als Folien**, Tafel first removes unused space below the contents of tall frames when possible. It keeps the title above the frame. For all three scopes, frames expand along the short axis and object centers move proportionally. Ordinary grouped items move together. Images, notes and text retain their proportions. Bound connectors are calculated against the new positions before writing the file.
 
 The board stays unchanged. A single narrow image or a column of notes can still leave space on either side. Use proportional fitting for drawings where separate strokes, overlapping items or manually positioned labels must stay precisely aligned.
+
+## Sizing on 16:9 and 4:3 slides
+
+These limits apply only with **Layout an Folie anpassen** enabled. When a limit is reached, the layout adds space between elements instead of enlarging them further. Frames still fill the slide.
+
+- A board unit maps to at most 1.5 pt. A 200 × 160 note with size-16 text then takes up at most 44% of the slide height, with 24 pt text.
+- Notes and shapes normally occupy at most 60% of each slide dimension. A label that would fall below 18 pt can raise this limit just enough to help, up to 75%. Photos can use 90%. Frames are containers, not cards.
+- The largest text targets 48 pt, unless that would shrink smaller text below 18 pt. These are targets, not guarantees: the entire area must still fit. For dense boards, use **Frames als Folien** to split the content.
+
+### Measurements
+
+Font sizes in pt from the downloaded editable slide XML, before (e62530e) → after. Each row is a separate adapted whole-board export with the usual 32-unit padding. Notes use “Solo”, 200 × 160 and size 16 unless noted.
+
+| Board | 16:9 | 4:3 |
+| --- | ---: | ---: |
+| One note | 38.57 → 24 | 38.57 → 24 |
+| Two notes, 40 gap | 30.48 → 24 | 22.86 → 22.86 |
+| 240 × 240, automatic | 85.26 → 48 | 85.26 → 48 |
+| 500 × 400, automatic | 96.59 → 48 | 96.59 → 48 |
+| 500 × 400, size 16 | 18.62 → 16.20 | 18.62 → 16.20 |
+| 700 × 160, size 20 | 25.13 → 18 | 18.85 → 15.43 |
+| Title alone, 300 × 90, size 64 | 168.79 → 48 | 126.59 → 48 |
+| Same title 10 above note | 106.67/26.67 → 72/18 | 106.67/26.67 → 72/18 |
+| 32 × 32 stamp “A” | 146.25 → 39 | 146.25 → 39 |
+| Six notes across, 20 gaps | 11.26 → 11.26 | 8.45 → 8.45 |
+| Four notes down, 20 gaps | 11.31 → 11.31 | 11.31 → 11.31 |
+
+A flat 60% limit yielded only 12.96 pt for the 500 × 400 fixed-size note and 12.34 pt for the wide note on 4:3. This motivated the extra room for small labels.

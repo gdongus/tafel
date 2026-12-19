@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  adaptSlide, buildPptx, collectPrims, crc32, decodeDataUrl, escXml, fitXf, primsToPptxShapes, slideSizeEmu, zipStore,
+  adaptSlide, buildPptx, collectPrims, crc32, decodeDataUrl, escXml, fitXf, presentationScale, primsToPptxShapes, slideSizeEmu, zipStore,
   type PptxText, type PptxTheme, type Prim,
 } from '../../src/io/pptx';
 import type { Obj } from '../../src/model/types';
@@ -100,6 +100,36 @@ describe('Pptx_When_choosing_the_slide_size', () => {
     expect(xf.ox + 100 * xf.s).toBe(0);
     expect(xf.oy + 100 * xf.s).toBe(250);
     expect(xf.oy + 200 * xf.s).toBe(750);
+  });
+});
+
+describe('Pptx_When_limiting_presentation_zoom', () => {
+  const size = slideSizeEmu('16:9', { x: 0, y: 0, w: 1, h: 1 });
+  const text = (size: number, label = 'Text'): Prim => ({
+    k: 'text', box: { x: 0, y: 0, w: 300, h: 90 }, lines: [label], size, lh: size,
+    align: 'left', color: { c: 0, a: 1 }, bold: false, font: 'ui',
+  });
+
+  it('then_a_headline_alone_targets_48pt_but_body_text_takes_priority', () => {
+    const title = text(64);
+    expect(presentationScale([title, text(8, ' ')], size) * 64 / 12700).toBe(48);
+    expect(presentationScale([title, text(16)], size) * 16 / 12700).toBe(18);
+  });
+
+  it('then_a_photo_can_fill_nine_tenths_of_either_axis', () => {
+    for (const [w, h] of [[1200, 400], [400, 1200]]) {
+      const scale = presentationScale([{ k: 'img', box: { x: 0, y: 0, w, h }, src: PNG_B64 }], size);
+      expect(Math.max(w * scale / size.cx, h * scale / size.cy)).toBeCloseTo(0.9);
+    }
+  });
+
+  it('then_wide_and_tall_boards_still_fit_without_extra_shrinking', () => {
+    const max = presentationScale([text(16)], size);
+    for (const [w, h] of [[1364, 224], [264, 764]]) {
+      const area = { x: -33, y: 530, w, h };
+      const layout = adaptSlide([], area, size.cx / size.cy, undefined, size.cy / max);
+      expect(fitXf(layout.area, size).s).toBeCloseTo(fitXf(area, size).s);
+    }
   });
 });
 

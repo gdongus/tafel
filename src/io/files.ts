@@ -7,7 +7,7 @@ import { contains, objBounds, union } from '../model/geom';
 import { newId, type Board } from '../model/board';
 import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
 import { buildPdf } from './pdf';
-import { adaptSlide, buildPptx, collectPrims, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
+import { adaptSlide, buildPptx, collectPrims, presentationScale, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
 import { validateObjects, validateUpdate } from './validate';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
@@ -298,9 +298,14 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
   const bg = app.theme.rgba('--canvas');
   const slides: PptxSlideIn[] = [];
   for (const spec of specs) {
-    const layout = adapt && !vector && ratio !== 'orig'
-      ? adaptSlide(resolved.filter(o => !spec.only || spec.only.has(o.id)), spec.area, size.cx / size.cy, spec.frame)
-      : null;
+    let layout;
+    if (adapt && !vector && ratio !== 'orig') {
+      const items = resolved.filter(o => !spec.only || spec.only.has(o.id));
+      // Measure laid-out labels (including auto sizes), not connector paths or pen strokes.
+      const content = items.filter(o => o.type !== 'line' && o.type !== 'pen');
+      const measured = collectPrims(content, spec.area, null, id => app.board.get(id), app.theme);
+      layout = adaptSlide(items, spec.area, size.cx / size.cy, spec.frame, size.cy / presentationScale(measured, size));
+    }
     const area = layout?.area ?? spec.area;
     const mapped = layout && new Map(layout.items.map(o => [o.id, o]));
     const prims = collectPrims(layout?.items ?? resolved, area, spec.only, id => mapped?.get(id) ?? app.board.get(id), app.theme);

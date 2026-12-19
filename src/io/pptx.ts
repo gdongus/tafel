@@ -38,7 +38,7 @@ export type Prim = (
   | { k: 'conn'; a: { x: number; y: number }; b: { x: number; y: number }; stroke: Col; sw: number; dash?: boolean; head?: Cap; tail?: Cap; only?: 'svg' | 'pptx' }
   | { k: 'text'; box: Rect; lines: string[]; size: number; lh: number; align: TextAlign; color: Col; bold: boolean; font: 'note' | 'ui' | 'display'; spacing?: number; only?: 'svg' | 'pptx' }
   | { k: 'img'; box: Rect; src: string; only?: 'svg' | 'pptx' }
-) & { group?: Rect };
+) & { group?: Rect; card?: Rect };
 
 type PathPrim = Extract<Prim, { k: 'path' }>;
 
@@ -145,6 +145,28 @@ export function slideSizeEmu(ratio: PptxRatio, first: Rect): { cx: number; cy: n
 
 export interface Xf { ox: number; oy: number; s: number }
 
+/** Fixed formats: 16 board units become at most 24 pt. Aim for 48 pt
+ *  headlines, but don't shrink smaller copy below 18 pt to achieve that. */
+export function presentationScale(prims: Prim[], size: { cx: number; cy: number }): number {
+  let limit = 1.5 * 12700;
+  let smallest = Infinity, largest = 0;
+  for (const p of prims) {
+    const font = p.k === 'text' && p.lines.some(line => line.trim()) ? p.size : 0;
+    if (font) {
+      smallest = Math.min(smallest, font);
+      largest = Math.max(largest, font);
+    }
+    if (p.k === 'img') limit = Math.min(limit, 0.9 * Math.min(size.cx / p.box.w, size.cy / p.box.h));
+    if (p.card) {
+      // Allow extra room only when the card's own label needs it.
+      const full = Math.min(size.cx / p.card.w, size.cy / p.card.h);
+      const readable = font ? 18 * 12700 / font : 0;
+      limit = Math.min(limit, Math.max(0.6 * full, Math.min(0.75 * full, readable)));
+    }
+  }
+  return largest ? Math.min(limit, 12700 * Math.max(48 / largest, 18 / smallest)) : limit;
+}
+
 /** Uniform fit of a world area into the slide, centered (no distortion). */
 export function fitXf(area: Rect, size: { cx: number; cy: number }): Xf {
   const s = Math.min(size.cx / Math.max(area.w, 1), size.cy / Math.max(area.h, 1));
@@ -152,7 +174,7 @@ export function fitXf(area: Rect, size: { cx: number; cy: number }): Xf {
 }
 
 /** Re-layout export copies in board units. Only frames and distances grow. */
-export function adaptSlide(objects: Obj[], area: Rect, aspect: number, frame?: Frame) {
+export function adaptSlide(objects: Obj[], area: Rect, aspect: number, frame?: Frame, minHeight = 0) {
   const { x, y, w } = area;
   let h = area.h;
   if (frame && w / h < aspect) {
@@ -162,8 +184,9 @@ export function adaptSlide(objects: Obj[], area: Rect, aspect: number, frame?: F
     if (content) h = Math.min(h, Math.max(w / aspect, content.y + content.h - y + 16));
   }
   const top = frame?.y ?? y;
-  const dx = Math.max(0, h * aspect - w) / w;
-  const dy = Math.max(0, w / aspect - h) / (h + y - top);
+  // Reserve space on both axes before moving centers and routing connectors.
+  const dx = Math.max(0, Math.max(h, minHeight) * aspect - w) / w;
+  const dy = Math.max(0, Math.max(w / aspect, minHeight) - h) / (h + y - top);
   const X = (v: number) => v + (v - x) * dx;
   const Y = (v: number) => v + (v - top) * dy;
   const point = <T extends { x: number; y: number }>(p: T) => ({ ...p, x: X(p.x), y: Y(p.y) });
@@ -319,6 +342,7 @@ export function collectPrims(
       const top = o.align === 'left' ? o.y + NOTE_PAD : o.y + Math.max(NOTE_PAD, (o.h - lay.height) / 2);
       txt({ x: o.x + NOTE_PAD, y: top, w: boxW, h: lay.height }, lay.lines, lay.fontSize, lay.lineHeight, o.align,
         solid(theme.color(theme.paperText(o.color))), false, 'note', NOTE_SPACING);
+      prims[prims.length - 1].card = bounds;
       if (o.votes?.length) badge(o.x + o.w - 6, o.y + 6, 13, String(o.votes.length), col('--accent'), solid(theme.color('--accent-contrast')), 13);
     } else if (o.type === 'text') {
       const fam = o.heading ? '--font-display' : '--font-ui';
@@ -342,6 +366,7 @@ export function collectPrims(
         txt({ x: o.x + box.x, y: o.y + box.y + Math.max(0, (box.h - lay.height) / 2), w: box.w, h: lay.height },
           lay.lines, lay.fontSize, lay.lineHeight, 'center', color, false, 'note', NOTE_SPACING);
       }
+      prims[prims.length - 1].card = bounds;
     } else if (o.type === 'line') {
       const stroke = ink(o.color);
       const flat = polyOf(o, get);
