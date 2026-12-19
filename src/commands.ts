@@ -4,6 +4,7 @@ import { objBounds, union } from './model/geom';
 import type { Line, NewObj, Note, Obj, Pen, Rect } from './model/types';
 
 export const NOTE_SIZE = 128;
+export const NOTE_GAP = 32;
 
 let frameCount = 0;
 

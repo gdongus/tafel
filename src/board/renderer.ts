@@ -765,8 +765,9 @@ export class Renderer {
       cs.addChild(icon, badge, label);
       this.counters.set(o.id, { label, notes });
     }
-    // Bound counter-scaling so short titles cannot grow into the board heading.
-    n.titleMetrics = { width: cs.width, height: t.height + 7, limit: Math.min(2, o.w / (cs.width + 12)) };
+    // Einzeilige Titel dürfen beim Herauszoomen den 80er Zwischenraum der SWOT-Felder nutzen.
+    const maxScale = t.height <= 30 ? 2.4 : 2;
+    n.titleMetrics = { width: cs.width, height: t.height + 7, limit: Math.min(maxScale, o.w / (cs.width + 12)) };
     frameTitles.set(o, n.titleMetrics);
     cs.visible = !this.hidden.has(o.id + ':text');
     cs.scale.set(Math.min(1 / this.cam.z, n.titleMetrics.limit));

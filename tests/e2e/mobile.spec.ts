@@ -202,9 +202,23 @@ test.describe('Mobile_When_inserting_a_template', () => {
     }, { title, frames });
     expect(gap).toBeGreaterThan(3);
     expect(sizes).toHaveLength(3);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(10);
     expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(1);
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
     expect(headingHeight).toBeGreaterThan(Math.max(...sizes));
+  });
+
+  test('then_retro_uses_the_landscape_height_without_clipping', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await open(page);
+    await page.getByRole('button', { name: 'Retrospektive' }).tap();
+    await page.waitForTimeout(500);
+    const [heading] = await byType(page, 'text');
+    const [frame] = await byType(page, 'frame');
+    const { z, y } = await page.evaluate(() => window.tafel.app.cam);
+    expect(heading.y * z + y).toBeGreaterThan(0);
+    expect((frame.y + frame.h) * z + y).toBeLessThan(390);
+    expect((frame.y + frame.h - heading.y) * z).toBeGreaterThan(390 * 0.8);
   });
 
   test('then_the_heading_does_not_cover_the_frame_titles', async ({ page }) => {

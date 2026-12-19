@@ -1,3 +1,4 @@
+import { NOTE_GAP } from '../commands';
 import type { Graphics } from 'pixi.js';
 import { fitRect, objBounds, union, worldToScreen, type Cam } from '../model/geom';
 import type { Line, NewObj, Obj, Rect } from '../model/types';
@@ -77,7 +78,7 @@ function initPlusHandles(ctx: Ctx): void {
   const addNext = (dx: number, dy: number) => {
     const o = target();
     if (!o) return;
-    const gap = o.type === 'note' ? 32 : 80;
+    const gap = o.type === 'note' ? NOTE_GAP : 80;
     const { id: _id, z: _z, ...rest } = o;
     const copy = { ...rest, x: o.x + dx * (o.w + gap), y: o.y + dy * (o.h + gap), text: '' } as NewObj & { votes?: string[]; group?: string };
     delete copy.votes;

@@ -1,3 +1,4 @@
+import { NOTE_GAP } from '../commands';
 import type { App } from '../app';
 import { mergeText } from '../model/board';
 import { labelPosOf, shapeTextBox, worldToScreen } from '../model/geom';
@@ -58,7 +59,7 @@ export class Editor {
           e.preventDefault();
           this.el.blur();
           // Neue Notiz wie beim Plus-Griff: gleicher Abstand, ohne Gruppe, eigene Autorschaft.
-          const nid = this.app.board.action(() => this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, group: undefined, author: this.app.me.name, text: '', x: o.x + o.w + 32 } as never));
+          const nid = this.app.board.action(() => this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, group: undefined, author: this.app.me.name, text: '', x: o.x + o.w + NOTE_GAP } as never));
           this.app.state.select([nid]);
           this.app.startEdit(nid, true);
         }

@@ -1,5 +1,5 @@
 import type { App } from '../app';
-import { NOTE_SIZE } from '../commands';
+import { NOTE_GAP, NOTE_SIZE } from '../commands';
 import type { Frame, NewObj, NoteColor } from '../model/types';
 
 export interface Template {
@@ -10,7 +10,7 @@ export interface Template {
 }
 
 // Maße in Notizgrößen: N = Notiz, G = Abstand. Spalten fassen 3 × 5 Notizen, SWOT-Felder 3 × 3.
-const N = NOTE_SIZE, G = 16, STEP = N + G;
+const N = NOTE_SIZE, G = NOTE_GAP, STEP = N + G;
 const COL_W = 3 * N + 4 * G, COL_H = 5 * N + 6 * G, GAP = 40;
 
 const note = (x: number, y: number, text: string, color: NoteColor = 'yellow'): NewObj => ({ type: 'note', x, y, w: N, h: N, color, text, fontSize: 0, align: 'left' });
@@ -27,7 +27,7 @@ function columns(x: number, y: number, titles: Array<[string, NoteColor, string[
   return out;
 }
 
-const SQ = 3 * N + 4 * G;
+const SQ = COL_W;
 
 export const TEMPLATES: Template[] = [
   {
@@ -126,6 +126,6 @@ export function insertTemplate(app: App, t: Template): string[] {
       }
     });
   });
-  app.zoomToRect({ x: x0 + dx - 40, y: y0 + dy - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true, 1, app.viewW < 600 && app.viewW < app.viewH ? 12 : 60);
+  app.zoomToRect({ x: x0 + dx - 40, y: y0 + dy - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true, 1, Math.min(app.viewW, app.viewH) < 600 ? 12 : 60);
   return ids;
 }

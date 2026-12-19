@@ -338,6 +338,16 @@ test.describe('Board_When_placing_notes_and_templates', () => {
       expect(notes.length).toBeGreaterThan(0);
       // Retrospektive und Kanban: jede Spalte fasst mindestens 3 × 5 Notizen (mit 16er Abstand)
       if (i < 2) for (const f of frames) expect(Math.floor((f.w - 16) / 144) * Math.floor((f.h - 16) / 144)).toBeGreaterThanOrEqual(15);
+      for (const f of frames) {
+        const inside = notes.filter(n => n.x >= f.x && n.x < f.x + f.w && n.y >= f.y && n.y < f.y + f.h);
+        const rows = i === 3 ? 3 : 5;
+        expect(f.w).toBeGreaterThanOrEqual(3 * single.w + 4 * 32);
+        expect(f.h).toBeGreaterThanOrEqual(rows * single.h + (rows + 1) * 32);
+        for (const [j, n] of inside.sort((a, b) => a.x - b.x).entries()) {
+          expect(n.x - f.x).toBe(32 + j * (single.w + 32));
+          expect(n.y - f.y).toBe(32);
+        }
+      }
       for (const n of notes) {
         expect([n.w, n.h]).toEqual([128, 128]);
         if (frames.length) expect(frames.some(f => n.x >= f.x && n.y >= f.y && n.x + n.w <= f.x + f.w && n.y + n.h <= f.y + f.h)).toBe(true);
@@ -474,4 +484,25 @@ test('Frame_When_editing_multiline_titles_then_the_field_grows_upward_and_shrink
   expect((await field.boundingBox())!.height).toBe(first.height);
   await page.keyboard.insertText(' langer Text für automatische Umbrüche im schmalen Rahmen');
   expect((await field.boundingBox())!.height).toBeGreaterThan(first.height);
+});
+
+test('Retro_When_adding_notes_with_plus_and_tab_then_three_fit_across_and_five_down', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Retrospektive' }).click();
+  await page.waitForTimeout(500); // Zoom zur Vorlage abschließen.
+  const [frame] = (await byType(page, 'frame')).sort((a, b) => a.x - b.x);
+  const [first] = (await byType(page, 'note')).sort((a, b) => a.x - b.x);
+  const p = await center(page, first);
+  await page.mouse.click(p.x, p.y);
+  await page.getByRole('button', { name: 'Neues Element rechts' }).click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  const row = (await byType(page, 'note')).sort((a, b) => a.x - b.x).slice(0, 3);
+  expect(row[2].x + row[2].w).toBeLessThanOrEqual(frame.x + frame.w - 16);
+  const third = await center(page, row[2]);
+  await page.mouse.move(third.x, third.y);
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Neues Element unten' }).click();
+  const column = (await byType(page, 'note')).filter(n => n.x === row[2].x);
+  expect(column).toHaveLength(5);
+  expect(Math.max(...column.map(n => n.y + n.h))).toBeLessThanOrEqual(frame.y + frame.h - 16);
 });
