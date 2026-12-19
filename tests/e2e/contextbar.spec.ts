@@ -25,6 +25,32 @@ test.describe('ContextBar_When_placing_selection_tools', () => {
     expect((await byType(page, 'note')).map(x => x.text).sort()).toEqual(['Ruhig bleiben', 'Zweite']);
   });
 
+  for (const type of ['note', 'shape'] as const) {
+    test(`then_a_plus_created_${type}_keeps_all_handles_while_typing`, async ({ page }) => {
+      await open(page);
+      if (type === 'note') await createNote(page, 400, 350, 'Start');
+      else await page.evaluate(() => window.tafel.board.create({
+        type: 'shape', kind: 'rect', x: -300, y: -100, w: 140, h: 90, fill: 'white',
+        stroke: 'dark', strokeWidth: 2, text: 'Start', fontSize: 16,
+      }));
+      const c = await center(page, (await byType(page, type))[0]);
+      await page.mouse.click(c.x, c.y);
+      await page.getByLabel('Neues Element rechts').click();
+      await page.keyboard.type('Zweite');
+      await expect(page.locator('.text-editor')).toBeFocused();
+      await expect(page.locator('.plus-handle:visible')).toHaveCount(4);
+      await expect.poll(() => handleOpacity(page)).toBe(1);
+      await page.getByLabel('Neues Element unten').click();
+      await page.keyboard.type('Dritte');
+      await page.keyboard.press('Escape');
+      const items = await byType(page, type);
+      expect(items.map(o => o.text)).toEqual(['Start', 'Zweite', 'Dritte']);
+      expect(items[2].x).toBe(items[1].x);
+      expect(items[2].y).toBeGreaterThan(items[1].y);
+      if (type === 'shape') expect(await byType(page, 'line')).toHaveLength(2);
+    });
+  }
+
   test('then_keyboard_use_shows_the_plus_handles', async ({ page }) => {
     await open(page);
     await createNote(page, 480, 400, 'Tastatur');

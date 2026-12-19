@@ -65,9 +65,11 @@ function initPlusHandles(ctx: Ctx): void {
     return b;
   });
   let sig = '';
+  let addedId = '';
 
   const target = (): Obj | null => {
-    if (app.state.selection.size !== 1 || app.state.tool !== 'select' || app.interacting || app.editingId) return null;
+    if (app.state.selection.size !== 1 || app.state.tool !== 'select' || app.interacting) return null;
+    if (app.editingId && (app.editingId !== addedId || !app.state.selection.has(addedId))) return null;
     const o = app.selected()[0];
     return o && !o.locked && (o.type === 'note' || o.type === 'shape') ? o : null;
   };
@@ -92,6 +94,7 @@ function initPlusHandles(ctx: Ctx): void {
         }
       });
     });
+    addedId = nid;
     app.state.select([nid]);
     app.startEdit(nid, true);
     // Neues Element sichtbar halten
@@ -105,6 +108,9 @@ function initPlusHandles(ctx: Ctx): void {
   };
 
   app.renderer.onAfterRender(() => {
+    // Beim Weiterbauen bleibt der Zeiger zunächst am Griff des vorigen Elements.
+    if (addedId !== app.editingId) addedId = '';
+    ctx.layer.classList.toggle('plus-near', !!addedId);
     const o = target();
     const small = o ? o.w * app.cam.z < 36 || o.h * app.cam.z < 36 : true;
     if (!o || small) {
