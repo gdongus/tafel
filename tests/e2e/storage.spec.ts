@@ -149,4 +149,21 @@ test.describe('Storage_When_saving_stops_working_later', () => {
     await ready(page);
     await expect(page.locator('[data-status] .txt')).toHaveText('Nicht gespeichert', { timeout: 13_000 });
   });
+
+  test('then_a_slow_database_is_not_reported_as_missing_for_good', async ({ page }) => {
+    await page.addInitScript(() => {
+      const open = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (...args) {
+        const request = open.apply(this, args);
+        let handler: ((e: Event) => void) | null = null;
+        Object.defineProperty(request, 'onsuccess', { set: h => { handler = h; }, get: () => handler });
+        request.addEventListener('success', e => setTimeout(() => handler?.call(request, e), 11_000));
+        return request;
+      };
+    });
+    await page.goto('/?sig=#b=slowstore1&k=secretkey999');
+    await ready(page);
+    await expect(page.locator('[data-status] .txt')).toHaveText('Nicht gespeichert', { timeout: 13_000 });
+    await expect(page.locator('[data-status] .txt')).not.toHaveText('Nicht gespeichert', { timeout: 6_000 });
+  });
 });

@@ -30,18 +30,23 @@ export async function deleteBoardDatabase(boardId: string): Promise<void> {
 /** Speichert das Board im Browser (IndexedDB). Ist der Stand geladen, löst `ready` auf. */
 export function persist(doc: Y.Doc, s: Session): BoardStore {
   let state: PersistState = 'loading';
+  let failed = false;
   const listeners = new Set<() => void>();
   const setState = (next: PersistState) => {
-    // `session` bleibt, auch wenn später ein `synced` kommt.
-    if (state === next || state === 'session') return;
+    // Nach einem Fehler bleibt `session`, auch wenn später ein `synced` kommt.
+    if (state === next || failed) return;
     state = next;
     listeners.forEach(l => l());
+  };
+  const fail = () => {
+    setState('session');
+    failed = true;
   };
   const onChange = (listener: () => void) => () => void listeners.delete(listener);
   const onRejection = (e: PromiseRejectionEvent) => {
     if (isIndexedDbError(e.reason)) {
       e.preventDefault();
-      setState('session');
+      fail();
     }
   };
   addEventListener('unhandledrejection', onRejection);
@@ -51,16 +56,16 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
     const storage = new IndexeddbPersistence(`tafel-${s.boardId}`, doc);
     storage._db.then(db => {
       // Speicher voll oder Schreibfehler: y-indexeddb meldet einen abgebrochenen Schreibvorgang nicht.
-      db.addEventListener('abort', () => setState('session'));
+      db.addEventListener('abort', () => fail());
       // Ein anderer Tab löscht das Board. Hier geht es ohne Speicher weiter.
       db.addEventListener('versionchange', () => {
         void storage.destroy();
-        setState('session');
+        fail();
       });
-    }, () => setState('session'));
-    // Eine blockierte Datenbank meldet weder Erfolg noch Fehler.
+    }, () => fail());
+    // Eine blockierte Datenbank meldet weder Erfolg noch Fehler. Lädt sie nur langsam, gilt später wieder `saved`.
     setTimeout(() => state === 'loading' && setState('session'), 10_000);
-    storage.whenSynced.then(() => setState('saved'), () => setState('session'));
+    storage.whenSynced.then(() => setState('saved'), () => fail());
     return storage;
   };
   try {
@@ -91,12 +96,13 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
           await deleteBoardDatabase(s.boardId);
         } catch (e) {
           // Frisch öffnen: erst `loading`, nach `whenSynced` wieder `saved`.
+          failed = false;
           setState('loading');
           try {
             p = connect();
           } catch {
             // Neuaufbau fehlgeschlagen; der Löschfehler geht vor.
-            setState('session');
+            fail();
           }
           throw e;
         }
@@ -110,7 +116,7 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
     };
   } catch {
     // Ohne IndexedDB läuft tafel nur in der Sitzung.
-    setState('session');
+    fail();
     return {
       ready: Promise.resolve(),
       destroy: async () => detach(),
