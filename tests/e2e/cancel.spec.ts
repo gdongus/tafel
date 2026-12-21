@@ -36,7 +36,7 @@ test.describe('Cancel_When_pressing_Escape_during_a_drag', () => {
     await createNote(page, 500, 400, 'Bleib');
     const before = await objects(page), steps = await history(page);
     const c = await center(page, before[0]);
-    await page.mouse.move(c.x, c.y);
+    await page.mouse.click(c.x, c.y);
     await page.mouse.down();
     await page.mouse.move(c.x + 120, c.y + 60, { steps: 4 });
     await expect.poll(async () => (await objects(page))[0].x).not.toBe(before[0].x);
@@ -45,6 +45,10 @@ test.describe('Cancel_When_pressing_Escape_during_a_drag', () => {
     await page.mouse.up();
     expect(await objects(page)).toEqual(before);
     expect(await history(page)).toEqual(steps);
+    // A click right after the gesture is no double click.
+    await page.mouse.click(c.x, c.y);
+    await expect(page.locator('.text-editor')).toBeHidden();
+    await page.mouse.click(1000, 700);
     // The next drag works as usual.
     await page.mouse.move(c.x, c.y);
     await page.mouse.down();

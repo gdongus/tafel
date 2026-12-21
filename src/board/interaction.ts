@@ -752,7 +752,8 @@ export class Interaction {
     }
     this.app.interacting = false;
     this.el.classList.remove('is-dragging');
-    state.select(this.selBefore);
+    this.lastClick.t = 0;
+    state.select([...this.selBefore].filter(id => board.has(id)));
     state.emit('selection');
   }
 
