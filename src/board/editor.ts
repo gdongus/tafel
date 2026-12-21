@@ -30,6 +30,10 @@ export class Editor {
     this.el.setAttribute('role', 'textbox');
     this.el.setAttribute('aria-multiline', 'true');
     host.appendChild(this.el);
+    // Nach dem Drehen oder Verkleinern des Fensters bleibt die Eingabe sichtbar.
+    addEventListener('resize', () => {
+      if (this.id) this.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
     // Am Fensterrand scrollt der Browser die Textebene zur Schreibmarke.
     // Den Versatz auf das ganze Board übertragen, damit Text und Objekt zusammenbleiben.
     host.addEventListener('scroll', () => {

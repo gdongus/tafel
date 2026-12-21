@@ -385,3 +385,80 @@ test('Frame_When_selected_on_a_phone_then_all_actions_fit_and_more_opens', async
   await more.tap();
   await expect(page.locator('.popover.menu')).toBeVisible();
 });
+
+test.describe('Mobile_When_a_gesture_changes_its_meaning', () => {
+  test('then_lifting_the_finger_after_a_long_press_runs_no_menu_item', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const t = await touchApi(page);
+    for (const fromBottom of [30, 60, 90, 120]) {
+      // Note near the lower right corner: the menu opens right under the finger.
+      const y = await page.evaluate(([x, up]) => {
+        const { app } = window.tafel;
+        app.setCam({ x: 260 - x, y: app.viewH - up, z: 1 });
+        return app.viewH - up;
+      }, [a.x + 60, fromBottom]);
+      const before = [await byType(page, 'note'), await cam(page)];
+      await t.down([260, y]);
+      await expect(page.locator('.popover.menu')).toBeVisible();
+      await page.waitForTimeout(100);
+      await t.up();
+      await page.waitForTimeout(150);
+      await expect(page.locator('.popover.menu')).toBeVisible();
+      expect([await byType(page, 'note'), await cam(page)]).toEqual(before);
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('then_a_menu_item_works_with_the_next_tap', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const ca = await center(page, a);
+    const t = await touchApi(page);
+    await t.down([ca.x, ca.y]);
+    await expect(page.locator('.popover.menu')).toBeVisible();
+    await t.up();
+    const box = (await page.getByRole('menuitem', { name: 'Duplizieren' }).boundingBox())!;
+    await t.tap([box.x + 40, box.y + box.height / 2]);
+    await expect.poll(async () => (await byType(page, 'note')).length).toBe(3);
+  });
+
+  test('then_a_second_finger_takes_back_the_started_move', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = (await byType(page, 'note')).sort((p, q) => p.x - q.x);
+    const ca = await center(page, a);
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: Pt[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+    await send('touchStart', [[ca.x, ca.y]]);
+    for (const d of [10, 20, 30, 40]) await send('touchMove', [[ca.x + d, ca.y + d]]);
+    await expect.poll(async () => (await byType(page, 'note')).find(o => o.id === a.id)!.x).toBeGreaterThan(a.x + 20);
+    await send('touchStart', [[ca.x + 40, ca.y + 40], [ca.x + 100, ca.y + 160]]);
+    await send('touchMove', [[ca.x + 30, ca.y + 30], [ca.x + 120, ca.y + 200]]);
+    await send('touchEnd', []);
+    const after = (await byType(page, 'note')).find(o => o.id === a.id)!;
+    expect([after.x, after.y]).toEqual([a.x, a.y]);
+    expect(await selection(page)).toEqual([]);
+    expect((await cam(page)).z).toBeGreaterThan(1);
+  });
+
+  test('then_the_open_editor_stays_visible_after_turning_the_phone', async ({ page }) => {
+    await open(page);
+    await addNotes(page);
+    const [a] = await byType(page, 'note');
+    await page.evaluate(id => {
+      const { app } = window.tafel;
+      app.setCam({ x: 200, y: app.viewH - 80, z: 1 });
+      app.startEdit(id);
+    }, a.id);
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.height, height: size.width });
+    await expect.poll(async () => {
+      const box = (await page.locator('.text-editor').boundingBox())!;
+      return box.y >= 0 && box.y + box.height <= size.width + 1;
+    }).toBe(true);
+  });
+});

@@ -214,10 +214,10 @@ export class Interaction {
     app.following = null;
 
     if (this.pointers.size === 2) {
-      // Zwei Finger: Zoomen und Verschieben. Was der erste Finger ausgewählt hat, gilt nicht.
-      const d = this.drag;
-      if (d && !(d.kind === 'move' && d.moved)) app.state.select(this.selBefore);
-      this.cancelDrag();
+      // Zwei Finger: Zoomen und Verschieben. Was der erste Finger ausgewählt oder verändert hat, gilt nicht.
+      if (this.drag) this.revertDrag();
+      else this.cancelDrag();
+      app.interacting = true;
       const [a, b] = [...this.pointers.values()];
       this.drag = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), cam: { ...app.cam }, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
       return;
@@ -341,6 +341,8 @@ export class Interaction {
           this.cancelDrag();
           app.interacting = false;
           navigator.vibrate?.(10);
+          // Das Loslassen darf keinen Eintrag auslösen, der unter dem Finger aufgegangen ist.
+          this.el.addEventListener('touchend', e => e.preventDefault(), { once: true });
           this.openMenuAt(s, w);
         }, LONG_PRESS_MS);
       }
