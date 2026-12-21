@@ -201,7 +201,7 @@ svg.i.xs { width: 14px; height: 14px; }
   overflow-y: auto; overscroll-behavior: contain;
   animation: pop var(--dur-med) var(--ease-out); transform-origin: top center;
 }
-.menu { display: grid; gap: 1px; }
+.menu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .menu-item {
   height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; width: 100%;
   display: flex; align-items: center; gap: 10px; text-align: left; color: var(--text); font-weight: 500;
@@ -342,8 +342,8 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 .dialog.privacy .body { display: grid; gap: 12px; }
 .dialog.privacy p { margin: 0; color: var(--text-muted); line-height: 1.55; }
 .menu-item .icon-gap { width: 16px; flex: none; }
-/* Touch: Tastenkürzel in Menüs helfen nicht. */
-@media (pointer: coarse) { .menu-item kbd:not(.dim) { display: none; } }
+/* Touch: Tastenkürzel in Menüs helfen nicht. Auf sehr schmalen Fenstern fehlt der Platz. */
+@media (pointer: coarse), (max-width: 400px) { .menu-item kbd:not(.dim) { display: none; } }
 @media (max-width: 640px) {
   .rail { left: 5px; }
   .empty-hint { width: min(360px, calc(100% - 84px)); }

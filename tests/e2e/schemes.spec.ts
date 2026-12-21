@@ -95,3 +95,20 @@ test('Schemes_When_custom_select_is_unavailable_then_the_menu_still_previews_eve
   await expect(picker).toContainText('Dämmerung');
   await expect(picker.locator('i').last()).toBeInViewport({ ratio: 1 });
 });
+
+for (const fallback of [false, true]) {
+  test(`Schemes_When_opening_the_main_menu_at_320_px_then_every_control_fits (${fallback ? 'fallback' : 'select'})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    if (fallback) await page.addInitScript(() => Reflect.deleteProperty(window, 'HTMLSelectedContentElement'));
+    await open(page);
+    await page.locator('[data-menu]').click();
+    const cut = await page.locator('.popover').evaluate(pop => {
+      const box = pop.getBoundingClientRect();
+      return [...pop.querySelectorAll('button, select, kbd, .menu-item, .grow')]
+        .filter(el => el.getClientRects().length)
+        .filter(el => el.getBoundingClientRect().right > box.right || el.scrollWidth > el.clientWidth + 1)
+        .map(el => el.textContent?.trim() || el.getAttribute('data-tip'));
+    });
+    expect(cut).toEqual([]);
+  });
+}
