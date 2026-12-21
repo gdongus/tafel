@@ -252,7 +252,7 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
   };
   const aEnd = attach(line.from, b), bEnd = attach(line.to, a);
   const oa = line.from.id ? get(line.from.id) : undefined, ob = line.to.id ? get(line.to.id) : undefined;
-  if (!oa || !ob) return { a: aEnd, b: bEnd };
+  if (!oa || !ob || oa === ob) return { a: aEnd, b: bEnd };
   // A pin offset into the other bound contour (touching/overlapping notes)
   // can never leave that interior. Dock such an end on an exposed side for
   // rendering only; the stored pins stay untouched and return once separated.

@@ -396,3 +396,12 @@ for (const style of ['straight', 'elbow', 'curve'] as const) {
     }
   });
 }
+
+it('keeps both pins of a connector that starts and ends at the same object', () => {
+  const obj = shape(0, 0);
+  const line = { style: 'elbow' as const, from: { ...from, ay: .47 }, to: { ...to, id: 'a', ax: 1, ay: .53 } };
+  const p = polyOf(line, () => obj);
+  expect([p[0], p.at(-2)]).toEqual([146, 146]);
+  expect(p[1]).toBeCloseTo(56.4);
+  expect(p.at(-1)).toBeCloseTo(63.6);
+});
