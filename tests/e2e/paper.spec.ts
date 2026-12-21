@@ -7,7 +7,8 @@ test.describe('Paper_When_creating_notes', () => {
     await page.mouse.dblclick(460, 360);
     const editor = page.locator('.text-editor');
     await expect(editor).toHaveCSS('text-align', 'left');
-    await expect(editor).toHaveCSS('justify-content', 'flex-start');
+    // Newer Chromium versions compute flex-start as flow-start, the same edge here.
+    await expect(editor).toHaveCSS('justify-content', /^(flex|flow)-start$/);
     await page.keyboard.type('Idee');
     await page.keyboard.press('Escape');
     expect((await byType(page, 'note'))[0].align).toBe('left');

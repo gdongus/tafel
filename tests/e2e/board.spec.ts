@@ -126,6 +126,8 @@ test.describe('Board_When_working_with_notes', () => {
   });
 
   test('then_the_context_bar_changes_the_note_colour', async ({ page }) => {
+    // The swatch name „Blau“ belongs to the classic palette.
+    await page.addInitScript(() => localStorage.setItem('tafel.scheme', 'Klassisch'));
     await open(page);
     await createNote(page, 500, 400, 'Farbe');
     const [n] = await byType(page, 'note');
