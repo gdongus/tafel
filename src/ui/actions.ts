@@ -34,7 +34,7 @@ function mergeInto(ctx: Ctx, data: ImportData): number {
   const changed = new Set<string>();
   const off = ctx.app.board.onChange(c => c.forEach(id => changed.add(id)));
   try {
-    applyImported(ctx.app.board, data);
+    ctx.app.board.action(() => applyImported(ctx.app.board, data));
   } finally {
     off();
   }

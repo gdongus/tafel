@@ -196,6 +196,25 @@ test.describe('Import_When_opening_a_file_from_another_board', () => {
     await ctxB.close();
   });
 
+  test('then_undo_takes_back_the_inserted_content_and_nothing_else', async ({ browser }) => {
+    const ctxA = await browser.newContext(), ctxB = await browser.newContext();
+    const pa = await ctxA.newPage(), pb = await ctxB.newPage();
+    await open(pa, { local: false });
+    await makeNote(pa, 'Zum Einfügen');
+    const path = await saveDownload(pa, await exportHtmlDialog(pa), 'rueckgaengig.html');
+    await open(pb, { local: false });
+    await makeNote(pb, 'Schon hier');
+    await importViaDialog(pb, path);
+    await pb.locator('.dialog', { hasText: 'Datei öffnen' }).locator('button', { hasText: 'In dieses Board einfügen' }).click();
+    await expect.poll(() => noteTexts(pb)).toEqual(['Schon hier', 'Zum Einfügen']);
+    await pb.keyboard.press('Control+z');
+    await expect.poll(() => noteTexts(pb)).toEqual(['Schon hier']);
+    await pb.keyboard.press('Control+Shift+z');
+    await expect.poll(() => noteTexts(pb)).toEqual(['Schon hier', 'Zum Einfügen']);
+    await ctxA.close();
+    await ctxB.close();
+  });
+
   test('then_a_json_objects_file_opens_as_its_own_board', async ({ page }) => {
     await open(page, { local: false });
     await makeNote(page, 'Bestehend');

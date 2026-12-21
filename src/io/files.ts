@@ -96,7 +96,8 @@ export function validateImport(data: ImportData, size?: number): void {
  * wegwerfbares Board beim „Als eigenes Board öffnen“).
  */
 export function applyImported(board: Board, data: ImportData): void {
-  if (data.state) Y.applyUpdate(board.doc, fromBase64(data.state), 'import');
+  // Als eigene Änderung, damit Rückgängig das Einfügen zurücknimmt.
+  if (data.state) board.transact(() => Y.applyUpdate(board.doc, fromBase64(data.state!)));
   else if (data.objects) {
     // Objektliste ohne Yjs-Stand: Datei-Kennungen und -Gruppen dürfen weder mit
     // bestehenden Objekten noch mit einem zweiten Import derselben Datei kollidieren.
