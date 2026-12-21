@@ -400,6 +400,8 @@ export function mergeText(base: string, local: string, remote: string): string {
     const pos = l.p + (r.ins.length - r.del);
     return remote.slice(0, pos) + l.ins + remote.slice(pos + l.del);
   }
+  // Beide haben den ganzen Text ersetzt: keine Reste des fremden Wortlauts anhängen.
+  if (l.del === base.length && r.del === l.del) return local || remote;
   const pos = Math.max(0, l.p + (r.p < l.p ? r.ins.length - r.del : 0));
   return remote.slice(0, pos) + l.ins + remote.slice(pos + l.del);
 }

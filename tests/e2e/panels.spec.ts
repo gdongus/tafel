@@ -21,6 +21,13 @@ test.describe('Image_When_choosing_a_file', () => {
     await expect.poll(async () => (await byType(page, 'image')).map(o => [o.w, o.h])).toEqual([[300, 150]]);
   });
 
+  test('then_an_svg_without_any_size_gives_a_message', async ({ page }) => {
+    await open(page);
+    await insertImage(page, 'empty.svg', 'image/svg+xml', SVG.replace('width="300" height="150"', 'width="0" height="0"'));
+    await expect(page.locator('.toast')).toContainText('Bild konnte nicht gelesen werden');
+    expect(await objects(page)).toEqual([]);
+  });
+
   test('then_a_broken_picture_gives_a_message', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));

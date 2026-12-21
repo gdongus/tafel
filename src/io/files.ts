@@ -331,6 +331,7 @@ export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src:
   bmp.src = URL.createObjectURL(file);
   try {
     await bmp.decode();
+    if (!bmp.width || !bmp.height) throw new Error('empty');
   } finally {
     URL.revokeObjectURL(bmp.src);
   }
