@@ -74,3 +74,50 @@ test.describe('Collab_When_two_people_open_the_same_board', () => {
     await expect.poll(async () => (await byType(b, 'note')).map(n => n.text), { timeout: 10_000 }).toEqual(['Hallo Welt!?']);
   });
 });
+
+test.describe('Collab_When_two_people_edit_the_same_text', () => {
+  test('then_a_frame_title_keeps_both_contributions', async ({ context }) => {
+    const hash = '#b=collabtitle1&k=secretkey123';
+    const a = await context.newPage(), b = await context.newPage();
+    await open(a, { hash });
+    await open(b, { hash });
+    const id = await a.evaluate(() => window.tafel.board.create({ type: 'frame', x: -200, y: -100, w: 500, h: 300, title: 'Start', fill: 'white' }));
+    await expect.poll(async () => (await byType(b, 'frame')).length, { timeout: 10_000 }).toBe(1);
+    for (const page of [a, b]) {
+      await page.bringToFront();
+      await page.evaluate(id => window.tafel.app.startEdit(id), id);
+    }
+    await a.bringToFront();
+    await a.locator('.text-editor').press('End');
+    await a.keyboard.type('-A');
+    await expect.poll(() => b.locator('.text-editor').textContent(), { timeout: 10_000 }).toBe('Start-A');
+    await b.bringToFront();
+    await b.locator('.text-editor').press('Home');
+    await b.keyboard.type('B-');
+    await b.keyboard.press('Escape');
+    for (const page of [a, b]) await expect.poll(async () => (await byType(page, 'frame'))[0].title, { timeout: 10_000 }).toBe('B-Start-A');
+  });
+
+  test('then_repeated_words_do_not_move_the_caret_to_the_start', async ({ context }) => {
+    const hash = '#b=collabcaret1&k=secretkey123';
+    const a = await context.newPage(), b = await context.newPage();
+    await open(a, { hash });
+    await open(b, { hash });
+    await createNote(a, 500, 400, 'ab ab ab');
+    await expect.poll(async () => (await byType(b, 'note'))[0]?.text, { timeout: 10_000 }).toBe('ab ab ab');
+    const c = await center(b, (await byType(b, 'note'))[0]);
+    await a.mouse.dblclick(c.x, c.y);
+    await a.keyboard.press('Control+End');
+    await a.keyboard.press('ArrowLeft');
+    await a.keyboard.press('ArrowLeft');
+    await a.keyboard.type('X');
+    await expect.poll(async () => (await byType(b, 'note'))[0].text, { timeout: 10_000 }).toBe('ab ab Xab');
+    await b.mouse.dblclick(c.x, c.y);
+    await b.keyboard.press('Control+Home');
+    await b.keyboard.type('ab');
+    await expect.poll(() => a.locator('.text-editor').textContent(), { timeout: 10_000 }).toBe('abab ab Xab');
+    await a.bringToFront();
+    await a.keyboard.type('Y');
+    await expect.poll(async () => (await byType(b, 'note'))[0].text, { timeout: 10_000 }).toBe('abab ab XYab');
+  });
+});

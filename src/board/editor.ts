@@ -1,8 +1,8 @@
 import { NOTE_GAP } from '../commands';
 import type { App } from '../app';
-import { mergeText } from '../model/board';
+import { diffRange, mergeText } from '../model/board';
 import { labelPosOf, shapeTextBox, worldToScreen } from '../model/geom';
-import type { Frame, Line, Note, TextObj } from '../model/types';
+import type { Line, Note, TextObj } from '../model/types';
 import { labelLayout, textHeight, layoutText, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from './text';
 
 /**
@@ -55,17 +55,12 @@ export class Editor {
         if (e.key === 'Escape' && app.state.sticky) app.state.setTool('select');
       }
       if (e.key === 'Tab' && this.id) {
-        if (e.shiftKey) {
-          // Shift+Tab: Bearbeitung beenden, keine neue Notiz.
-          e.preventDefault();
-          this.el.blur();
-          return;
-        }
-        // Tab: nächste Notiz rechts daneben (schnelles Brainstorming)
+        // Bearbeitung beenden, ohne dass der Fokus auf einen Knopf der Leisten springt.
         const o = this.app.board.get(this.id);
-        if (o?.type === 'note') {
-          e.preventDefault();
-          this.el.blur();
+        e.preventDefault();
+        this.el.blur();
+        // Tab: nächste Notiz rechts daneben (schnelles Brainstorming)
+        if (o?.type === 'note' && !e.shiftKey) {
           // Neue Notiz wie beim Plus-Griff: gleicher Abstand, ohne Gruppe, eigene Autorschaft.
           const nid = this.app.board.action(() => this.app.board.create({ ...o, id: undefined, z: undefined, votes: undefined, group: undefined, author: this.app.me.name, text: '', x: o.x + o.w + NOTE_GAP } as never));
           this.app.state.select([nid]);
@@ -173,24 +168,18 @@ export class Editor {
     const o = this.app.board.get(id);
     if (!o) return;
     const local = this.value();
-    if (o.type === 'frame') {
-      if (local !== o.title) this.app.board.update(id, { title: local } as Partial<Frame>);
-      this.base = local;
+    if (o.type !== 'line' && o.type !== 'frame' && !('text' in o)) {
       this.position();
       return;
     }
-    if (o.type !== 'line' && !('text' in o)) {
-      this.position();
-      return;
-    }
-    const cur = o.type === 'line' ? o.label ?? '' : (o as Note).text ?? '';
+    const cur = o.type === 'line' ? o.label ?? '' : o.type === 'frame' ? o.title : (o as Note).text ?? '';
     if (cur === this.base && local === cur) {
       this.position();
       return;
     }
     const merged = cur === this.base ? local : mergeText(this.base, local, cur);
     if (merged !== cur) {
-      let patch: Partial<Note> | Partial<Line> = { text: merged };
+      let patch: Partial<Note> | Partial<Line> = o.type === 'frame' ? { title: merged } as object : { text: merged };
       if (o.type === 'line') {
         patch = { label: merged.trim() ? merged : undefined };
         if (!merged.trim()) patch.labelAt = undefined;
@@ -221,12 +210,11 @@ export class Editor {
     }
     this.base = merged;
     if (merged !== local && !this.composing) {
-      // Cursor über den Text dahinter wiederfinden (der eigene Anteil ist schon darin verrechnet).
+      // Fremde Änderungen vor dem Cursor verschieben ihn um ihre Länge.
       const caret = this.caretOffset();
       this.el.textContent = merged;
-      const suffix = local.slice(caret);
-      const at = suffix ? merged.indexOf(suffix) : merged.length;
-      this.setCaret(at >= 0 ? at : Math.min(caret, merged.length));
+      const { p, del, ins } = diffRange(local, merged);
+      this.setCaret(caret <= p ? caret : p + ins.length + Math.max(0, caret - p - del));
     }
     this.position();
   }

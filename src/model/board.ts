@@ -377,7 +377,7 @@ export function readObj(id: string, m: Y.Map<unknown>): Obj {
 }
 
 /** Änderungsbereich zwischen zwei Texten: gemeinsamer Anfang/Ende, ersetzt wird nur die Mitte. */
-function diffRange(a: string, b: string): { p: number; del: number; ins: string } {
+export function diffRange(a: string, b: string): { p: number; del: number; ins: string } {
   let p = 0;
   while (p < Math.min(a.length, b.length) && a.charCodeAt(p) === b.charCodeAt(p)) p++;
   let s = 0;
