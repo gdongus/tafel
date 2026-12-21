@@ -139,6 +139,7 @@ export function registerActions(ctx: Ctx): void {
   const add = (a: Action) => ctx.actions.set(a.id, a);
   const hasSel = () => app.state.selection.size > 0;
   const multi = () => app.state.selection.size > 1;
+  const movable = () => app.selected().filter(o => o.type !== 'line' && !o.locked).length;
 
   // ---------- Werkzeuge ----------
   for (const [tool, label, kbd, ic] of TOOLS) {
@@ -228,9 +229,9 @@ export function registerActions(ctx: Ctx): void {
     ['vcenter', 'Vertikal zentrieren', 'Alt+V', 'alignMiddle'],
     ['bottom', 'Unten ausrichten', 'Alt+S', 'alignBottom'],
   ];
-  for (const [kind, label, kbd, ic] of aligns) add({ id: `align.${kind}`, label, group: 'Anordnen', kbd, icon: ic, run: () => cmd.align(app, kind), enabled: multi });
-  add({ id: 'distribute.h', label: 'Horizontal verteilen', group: 'Anordnen', kbd: 'Shift+Alt+H', icon: 'distH', run: () => cmd.distribute(app, 'h'), enabled: () => app.state.selection.size > 2 });
-  add({ id: 'distribute.v', label: 'Vertikal verteilen', group: 'Anordnen', kbd: 'Shift+Alt+V', icon: 'distV', run: () => cmd.distribute(app, 'v'), enabled: () => app.state.selection.size > 2 });
+  for (const [kind, label, kbd, ic] of aligns) add({ id: `align.${kind}`, label, group: 'Anordnen', kbd, icon: ic, run: () => cmd.align(app, kind), enabled: () => movable() > 1 });
+  add({ id: 'distribute.h', label: 'Horizontal verteilen', group: 'Anordnen', kbd: 'Shift+Alt+H', icon: 'distH', run: () => cmd.distribute(app, 'h'), enabled: () => movable() > 2 });
+  add({ id: 'distribute.v', label: 'Vertikal verteilen', group: 'Anordnen', kbd: 'Shift+Alt+V', icon: 'distV', run: () => cmd.distribute(app, 'v'), enabled: () => movable() > 2 });
 
   // ---------- Ansicht ----------
   const zoomBy = (f: number) => app.animateCam({ ...zoomCenter(f) }, 160);

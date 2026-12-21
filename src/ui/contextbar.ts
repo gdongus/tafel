@@ -114,6 +114,8 @@ export class ContextBar {
     const gap = plus ? 54 : 12;
     let top = tl.y;
     for (const o of sel) if (o.type === 'frame') top = Math.min(top, (o.y - frameTitleHeight(o, app.cam.z)) * app.cam.z + app.cam.y);
+    // Die Blase sitzt mit fester Größe über ihrem Punkt; die Leiste darf sie nicht verdecken.
+    for (const o of sel) if (o.type === 'comment') top = Math.min(top, o.y * app.cam.z + app.cam.y - 34);
     const cx = (tl.x + br.x) / 2, cy = (tl.y + br.y) / 2;
     this.el.style.maxWidth = `${right - left}px`;
     this.el.classList.remove('upright');

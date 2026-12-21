@@ -9,6 +9,7 @@ import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
 import { buildPdf } from './pdf';
 import { adaptSlide, buildPptx, collectPrims, presentationScale, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
 import { validateObjects, validateUpdate } from './validate';
+import { toast } from '../ui/dom';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
 let originalHtml = '';
@@ -325,14 +326,20 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
 
 /** Verkleinert ein Bild und gibt eine Data-URL zurück (damit das Board schlank bleibt). */
 export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src: string; w: number; h: number }> {
-  const bmp = await createImageBitmap(file);
+  // createImageBitmap cannot decode SVG files.
+  const bmp = new Image();
+  bmp.src = URL.createObjectURL(file);
+  try {
+    await bmp.decode();
+  } finally {
+    URL.revokeObjectURL(bmp.src);
+  }
   const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * s)), h = Math.max(1, Math.round(bmp.height * s));
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   c.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
-  bmp.close();
   const png = file.type === 'image/png' || file.type === 'image/gif' || file.type === 'image/svg+xml';
   let src = c.toDataURL(png ? 'image/webp' : 'image/jpeg', png ? 0.9 : 0.85);
   if (!src.startsWith('data:image/webp') && png) src = c.toDataURL('image/png');
@@ -345,7 +352,9 @@ export async function insertImages(app: App, files: Blob[], at: { x: number; y: 
     let offset = 0;
     for (const f of files) {
       if (!f.type.startsWith('image/')) continue;
-      const { src, w, h } = await imageToDataUrl(f);
+      const image = await imageToDataUrl(f).catch(() => toast('Bild konnte nicht gelesen werden'));
+      if (!image) continue;
+      const { src, w, h } = image;
       const scale = Math.min(1, 480 / Math.max(w, h));
       const ww = w * scale, hh = h * scale;
       ids.push(app.board.create({ type: 'image', x: at.x - ww / 2 + offset, y: at.y - hh / 2 + offset, w: ww, h: hh, src }));

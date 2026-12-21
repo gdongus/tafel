@@ -269,7 +269,7 @@ textarea.field { height: auto; min-height: 72px; padding: 8px 10px; resize: vert
 .text-editor {
   position: absolute; display: none; flex-direction: column; z-index: 20; outline: none; overflow: auto; scrollbar-width: none;
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; caret-color: var(--accent);
-  letter-spacing: normal;
+  letter-spacing: normal; tab-size: 1;
   user-select: text; -webkit-user-select: text; cursor: text; background: transparent;
 }
 .text-editor[data-type="text"] { min-height: 1lh; }
