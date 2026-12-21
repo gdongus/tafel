@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipAsync } from '@gfx/zopfli';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, minifySync, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { decode, encode } from './src/boot/base122.ts';
 import { licenseProblem } from './vite.license.ts';
@@ -65,6 +65,8 @@ function pixiWebglOnly(): Plugin {
     load(id) {
       if (id === '\0tafel-unused-svg-parser') return 'export function SVGParser() { throw Error("Pixi SVG parsing is not bundled"); }';
       if (id === '\0tafel-pixi-unused') return 'export {};';
+      // WebGPU shader source of the mask filter; its only reader is the GpuProgram stub below.
+      if (id.endsWith('/pixi.js/lib/filters/mask/mask.wgsl.mjs')) return 'export default "";';
       // Shader accepts an optional WebGPU program. WebGL uses its own GlProgram.
       if (id.endsWith('/pixi.js/lib/rendering/renderers/gpu/shader/GpuProgram.mjs')) {
         return 'export const GpuProgram = { from: () => undefined };';
@@ -188,7 +190,8 @@ function licenseNotice(): Plugin {
  * in die Datei, in transformIndexHtml stünde nur der leere Platzhalter mit src.
  */
 function compressApp(): Plugin {
-  const bootstrap = `<script>!function(){${decode.toString()}if(typeof DecompressionStream=='undefined'){addEventListener('DOMContentLoaded',()=>{var m=document.getElementById('app');m.style.padding='24px';m.textContent='Bitte öffne tafel in einem aktuellen Browser.'});return}var a=decode(document.getElementById('tafel-app').textContent);new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(c){var at=c.indexOf('\\u0000');if(at>=0){document.head.insertAdjacentHTML('beforeend',c.slice(0,at));c=c.slice(at+1)}var r=function(){var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=c;document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()})}();</script>`;
+  const source = `!function(){${decode.toString()}if(typeof DecompressionStream=='undefined'){addEventListener('DOMContentLoaded',()=>{var m=document.getElementById('app');m.style.padding='24px';m.textContent='Bitte öffne tafel in einem aktuellen Browser.'});return}var a=decode(document.getElementById('tafel-app').textContent);new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(c){var at=c.indexOf('\\u0000');if(at>=0){document.head.insertAdjacentHTML('beforeend',c.slice(0,at));c=c.slice(at+1)}var r=function(){var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=c;document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()})}();`;
+  const bootstrap = `<script>${minifySync('boot.js', source).code}</script>`;
   return {
     name: 'tafel-compress-app',
     apply: 'build',
