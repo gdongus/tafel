@@ -136,4 +136,19 @@ test.describe('Collab_When_two_people_edit_the_same_text', () => {
     await expect(a.locator('.text-editor')).toBeHidden({ timeout: 10_000 });
     expect((await byType(a, 'note'))[0]).toMatchObject({ text: 'Fest', locked: true });
   });
+
+  for (const [name, typed] of [['keeps_what_was_typed_until_then', 'Hallo'], ['keeps_an_empty_text', '']]) {
+    test(`then_a_lock_${name}`, async ({ page }) => {
+      await open(page);
+      await page.evaluate(typed => {
+        const { app, board } = window.tafel;
+        const id = board.create({ type: 'text', x: 0, y: 0, w: 260, h: 30, text: '', fontSize: 20, bold: false, color: 'dark', align: 'left' });
+        app.startEdit(id);
+        if (typed) document.execCommand('insertText', false, typed);
+        board.update(id, { locked: true });
+      }, typed);
+      await expect(page.locator('.text-editor')).toBeHidden();
+      expect((await byType(page, 'text')).map(o => [o.text, o.locked])).toEqual([[typed, true]]);
+    });
+  }
 });

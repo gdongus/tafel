@@ -109,7 +109,7 @@ export class Editor {
     this.unsub.push(this.app.board.onChange(ch => {
       if (!this.id) return;
       const now = this.app.board.get(this.id);
-      // Gelöscht oder von jemand anderem gesperrt: nicht weiter schreiben.
+      // Gelöscht oder von jemand anderem gesperrt: Bearbeitung beenden. Bis dahin Getipptes bleibt.
       if (!now || now.locked) this.stop();
       else if (ch.has(this.id)) {
         // Fremde Textänderung: eigene Eingaben zuerst verrechnen, dann den zusammengeführten
@@ -172,7 +172,7 @@ export class Editor {
     const id = this.id;
     if (!id || this.writing) return;
     const o = this.app.board.get(id);
-    if (!o || o.locked) return;
+    if (!o) return;
     const local = this.value();
     if (o.type !== 'line' && o.type !== 'frame' && !('text' in o)) {
       this.position();
@@ -244,7 +244,7 @@ export class Editor {
     this.app.renderer.setHidden(id + ':text', false);
     const o = this.app.board.get(id);
     // Leere Textobjekte nicht stehen lassen.
-    if (o?.type === 'text' && !o.text.trim()) {
+    if (o?.type === 'text' && !o.locked && !o.text.trim()) {
       this.app.board.remove([id]);
       this.app.state.clearSelection();
     }
