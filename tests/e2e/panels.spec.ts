@@ -122,6 +122,9 @@ test('Frame_When_drawing_it_inside_another_frame_then_it_lies_above_the_outer_on
   await draw(450, 300, 750, 550);
   await draw(200, 120, 1100, 740);
   expect(await page.evaluate(() => window.tafel.board.all().map((o: { title: string }) => o.title))).toEqual(['Frame 3', 'Frame 1', 'Frame 2']);
+  // A frame around the inner one, but still inside the outer one, goes between the two.
+  await draw(400, 260, 800, 600);
+  expect(await page.evaluate(() => window.tafel.board.all().map((o: { title: string }) => o.title))).toEqual(['Frame 3', 'Frame 1', 'Frame 4', 'Frame 2']);
 });
 
 test('Palette_When_pressing_Tab_then_the_search_field_keeps_the_arrow_keys', async ({ page }) => {
@@ -138,4 +141,15 @@ test('Focus_When_the_system_uses_high_contrast_then_the_ring_is_an_outline', asy
   await page.keyboard.press('Tab');
   const style = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
   expect(style).toBe('solid');
+});
+
+test('Comment_When_it_is_locked_then_Enter_does_not_open_it', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { board, app } = window.tafel;
+    app.state.select([board.create({ type: 'comment', x: 0, y: 0, w: 0, h: 0, resolved: false, locked: true, entries: [{ author: 'A', color: '#3b82f6', text: 'Hallo', time: 1 }] })]);
+  });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await expect(page.locator('.comment-pop')).toHaveCount(0);
 });

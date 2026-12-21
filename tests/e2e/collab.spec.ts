@@ -120,4 +120,20 @@ test.describe('Collab_When_two_people_edit_the_same_text', () => {
     await a.keyboard.type('Y');
     await expect.poll(async () => (await byType(b, 'note'))[0].text, { timeout: 10_000 }).toBe('abab ab XYab');
   });
+
+  test('then_locking_ends_the_editing_of_the_other_person', async ({ context }) => {
+    const hash = '#b=collablock1&k=secretkey123';
+    const a = await context.newPage(), b = await context.newPage();
+    await open(a, { hash });
+    await open(b, { hash });
+    await createNote(a, 500, 400, 'Fest');
+    await expect.poll(async () => (await byType(b, 'note'))[0]?.text, { timeout: 10_000 }).toBe('Fest');
+    await a.evaluate(() => window.tafel.app.startEdit(window.tafel.board.all()[0].id));
+    await b.evaluate(() => {
+      const { board } = window.tafel;
+      board.update(board.all()[0].id, { locked: true });
+    });
+    await expect(a.locator('.text-editor')).toBeHidden({ timeout: 10_000 });
+    expect((await byType(a, 'note'))[0]).toMatchObject({ text: 'Fest', locked: true });
+  });
 });

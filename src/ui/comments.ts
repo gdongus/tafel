@@ -61,6 +61,7 @@ export function openCommentPopover(ctx: Ctx, id: string): void {
   ta.addEventListener('input', () => {
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(120, ta.scrollHeight)}px`;
+    placePopover();
   });
   el.querySelector<HTMLButtonElement>('.compose button')!.onclick = send;
   el.querySelector<HTMLButtonElement>('[data-resolve]')!.onclick = () => {

@@ -108,7 +108,9 @@ export class Editor {
     this.unsub.push(this.app.onCam(() => this.position()), this.app.theme.onChange(() => this.position()));
     this.unsub.push(this.app.board.onChange(ch => {
       if (!this.id) return;
-      if (!this.app.board.has(this.id)) this.stop();
+      const now = this.app.board.get(this.id);
+      // Gelöscht oder von jemand anderem gesperrt: nicht weiter schreiben.
+      if (!now || now.locked) this.stop();
       else if (ch.has(this.id)) {
         // Fremde Textänderung: eigene Eingaben zuerst verrechnen, dann den zusammengeführten
         // Text übernehmen. Während einer IME-Komposition nichts übernehmen, danach nachholen.
@@ -170,7 +172,7 @@ export class Editor {
     const id = this.id;
     if (!id || this.writing) return;
     const o = this.app.board.get(id);
-    if (!o) return;
+    if (!o || o.locked) return;
     const local = this.value();
     if (o.type !== 'line' && o.type !== 'frame' && !('text' in o)) {
       this.position();

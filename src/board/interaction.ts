@@ -818,8 +818,10 @@ export class Interaction {
     const id = app.board.create(o as NewObj);
     if (tool === 'frame') {
       // Frame unter vorhandene Objekte legen, die er umschließt, aber über den Frame, in dem er liegt.
-      const outer = app.board.all().filter(f => f.type === 'frame' && f.id !== id && contains(f, o as Rect));
-      app.board.update(id, { z: outer.length ? outer[outer.length - 1].z + 0.5 : app.board.minZ() - 1 });
+      const frames = app.board.all().filter(f => f.type === 'frame' && f.id !== id);
+      const i = frames.findLastIndex(f => contains(f, o as Rect));
+      const below = frames[i]?.z, above = frames[i + 1]?.z ?? below + 1;
+      app.board.update(id, { z: i < 0 ? app.board.minZ() - 1 : (below + above) / 2 });
     }
     this.afterCreate(id, tool === 'shape' && !app.state.sticky);
   }
