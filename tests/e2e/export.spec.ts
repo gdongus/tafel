@@ -262,12 +262,19 @@ test('PDF_When_exporting_a_selection_then_only_selected_photos_are_rasterized', 
 test('PDF_When_a_note_has_joined_script_then_each_line_stays_in_one_piece', async ({ page }) => {
   await open(page);
   await page.evaluate(() => {
-    window.tafel.board.create({ type: 'text', x: 0, y: 0, w: 600, h: 40, text: 'هذا نص عربي', fontSize: 24, bold: false, color: 'dark', align: 'left' });
+    const text = { type: 'text', x: 0, y: 0, w: 600, h: 40, text: 'هذا نص عربي', fontSize: 24, bold: false, color: 'dark', align: 'left' };
+    window.tafel.board.create(text);
+    window.tafel.board.create({ ...text, y: 100, w: 9000, text: text.text.repeat(40) });
   });
   const dl = await exportAs(page, 'PDF');
   const pdf = readFileSync((await dl.path())!).toString('latin1');
   const sizes = [...pdf.matchAll(/\/Width (\d+) \/Height (\d+)[^>]*DeviceRGB/g)].map(m => [+m[1], +m[2]]);
-  expect(sizes).toHaveLength(1);
+  expect(sizes).toHaveLength(2);
+  // A very long line is drawn smaller instead of being squeezed into the canvas limit.
+  const [long] = sizes.sort((a, b) => b[0] - a[0]);
+  expect(long[1]).toBeLessThan(192);
+  expect(long[0] / long[1]).toBeGreaterThan(80);
+  sizes.shift();
   // The old export drew every letter as its own square image.
   expect(sizes[0][0] / sizes[0][1]).toBeGreaterThan(2);
 });

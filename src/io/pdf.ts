@@ -31,13 +31,14 @@ async function raster(src: string, aspect: number, color: number, bold?: boolean
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d')!;
   if (aspect) {
-    c.height = 192;
-    c.width = Math.min(8192, Math.ceil(192 * aspect));
+    // Browsers limit the canvas width, so a very long line gets a lower resolution.
+    const h = c.height = Math.min(192, Math.ceil(8192 / aspect));
+    c.width = Math.ceil(h * aspect);
     ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
-    ctx.font = (bold ? 700 : 350) + ' 144px "Tafel Roboto", sans-serif';
+    ctx.font = (bold ? 700 : 350) + ' ' + h * .75 + 'px "Tafel Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(src, c.width / 2, 96, c.width);
+    ctx.fillText(src, c.width / 2, h / 2, c.width);
   } else {
     const img = new Image();
     img.src = src;
@@ -90,7 +91,7 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
     const pending = new Map<string, { src: string; aspect: number; color: number; bold?: boolean }>();
     let fill = 0;
     const image = (src: string, x: number, y: number, w: number, h: number, aspect = 0, bold = false) => {
-      const key = aspect ? [fill, bold, src] + '' : src;
+      const key = aspect ? [fill, bold, aspect.toFixed(2), src] + '' : src;
       pending.set(key, { src, aspect, color: fill, bold });
       if (!images.has(key)) images.set(key, add(''));
       raw(`q ${w} 0 0 ${-h} ${x} ${y + h} cm /I${images.get(key)} Do Q`);
