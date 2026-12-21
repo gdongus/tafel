@@ -3,6 +3,7 @@ import type { Rect } from '../model/types';
 import license from '../fonts/OFL.txt?raw';
 import { roboto } from '../fonts/roboto';
 import { face350, face700 } from '../fonts/metrics';
+import { noteSpacing } from '../board/text';
 import { paint } from './pdf-paint';
 
 export interface PdfPen {
@@ -24,17 +25,19 @@ async function zip(data: BlobPart) {
   return new Uint8Array(await new Response(compressed).arrayBuffer());
 }
 
-// Only photos and glyphs missing from the offline font use image objects.
-async function raster(src: string, emoji: boolean, color: number) {
+// Only photos, joined scripts and glyphs missing from the offline font use image objects.
+// `aspect` is the width to height ratio of a text image, 0 for a photo.
+async function raster(src: string, aspect: number, color: number, bold?: boolean) {
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d')!;
-  if (emoji) {
-    c.width = c.height = 192;
+  if (aspect) {
+    c.height = 192;
+    c.width = Math.min(8192, Math.ceil(192 * aspect));
     ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
-    ctx.font = '144px sans-serif';
+    ctx.font = (bold ? 700 : 350) + ' 144px "Tafel Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(src, 96, 96, 192);
+    ctx.fillText(src, c.width / 2, 96, c.width);
   } else {
     const img = new Image();
     img.src = src;
@@ -84,17 +87,17 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
     const raw = (s: string) => { ops.push(s); };
     const fonts = new Set<string>();
     const states = new Map<string, string>();
-    const pending = new Map<string, { src: string; emoji: boolean; color: number }>();
+    const pending = new Map<string, { src: string; aspect: number; color: number; bold?: boolean }>();
     let fill = 0;
-    const image = (src: string, x: number, y: number, w: number, h: number, emoji = false) => {
-      const key = emoji ? fill + ':' + src : src;
-      pending.set(key, { src, emoji, color: fill });
+    const image = (src: string, x: number, y: number, w: number, h: number, aspect = 0, bold = false) => {
+      const key = aspect ? [fill, bold, src] + '' : src;
+      pending.set(key, { src, aspect, color: fill, bold });
       if (!images.has(key)) images.set(key, add(''));
       raw(`q ${w} 0 0 ${-h} ${x} ${y + h} cm /I${images.get(key)} Do Q`);
     };
     const pen: PdfPen = {
       raw, image,
-      emoji: (s, x, y, w, h) => image(s, x, y, w, h, true),
+      emoji: (s, x, y, w, h) => image(s, x, y, w, h, 1),
       color(rgb, alpha = 1, stroke = false) {
         if (!stroke) fill = rgb;
         const key = stroke ? 'CA' : 'ca';
@@ -108,7 +111,9 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
         const { glyphs, widths } = bold ? face700 : face350;
         const key = bold ? 'B' : 'F';
         fonts.add(key);
-        const chars = Array.from(segmenter.segment(s.normalize()), g => g.segment);
+        // Joined and right-to-left scripts need shaping, so such a line stays in one piece.
+        const joined = !noteSpacing(s);
+        const chars = joined ? [s] : Array.from(segmenter.segment(s.normalize()), g => g.segment);
         const ids = chars.map(c => c.length === 1 ? glyphs.indexOf(c) : -1);
         const fallback = ids.some(id => id <= 0);
         const total = ids.reduce((n, id) => n + (widths[id] ?? 1000), 0);
@@ -129,7 +134,7 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
             flush();
             const c = chars[i], advance = unit * 1000;
             raw(`BT /${key} ${size} Tf 1 0 0 -1 ${at} ${y + size} Tm <0001> Tj ET`);
-            image(c, at, y, advance, size * 1.3, true);
+            image(c, at, y, advance, size * 1.3, joined ? advance / size / 1.3 : 1, bold);
             at += advance;
             x = at;
           }
@@ -145,11 +150,11 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
     paint(app, area, only, pen);
     raw('Q');
     const refs = [];
-    for (const [key, { src, emoji, color }] of pending) {
+    for (const [key, { src, aspect, color, bold }] of pending) {
       const id = images.get(key)!;
       refs.push(`/I${id} ${id} 0 R`);
       if (objects[id - 1]) continue;
-      const { width, height, data } = await raster(src, emoji, color);
+      const { width, height, data } = await raster(src, aspect, color, bold);
       const alpha = new Uint8Array(width * height);
       for (let i = 0; i < alpha.length; i++) {
         alpha[i] = data[i * 4 + 3];

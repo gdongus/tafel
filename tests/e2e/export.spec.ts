@@ -258,3 +258,16 @@ test('PDF_When_exporting_a_selection_then_only_selected_photos_are_rasterized', 
   expect(pdf).toContain('/SMask');
   expect(pdf.match(/\bTj\b/g)).toHaveLength(1);
 });
+
+test('PDF_When_a_note_has_joined_script_then_each_line_stays_in_one_piece', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    window.tafel.board.create({ type: 'text', x: 0, y: 0, w: 600, h: 40, text: 'هذا نص عربي', fontSize: 24, bold: false, color: 'dark', align: 'left' });
+  });
+  const dl = await exportAs(page, 'PDF');
+  const pdf = readFileSync((await dl.path())!).toString('latin1');
+  const sizes = [...pdf.matchAll(/\/Width (\d+) \/Height (\d+)[^>]*DeviceRGB/g)].map(m => [+m[1], +m[2]]);
+  expect(sizes).toHaveLength(1);
+  // The old export drew every letter as its own square image.
+  expect(sizes[0][0] / sizes[0][1]).toBeGreaterThan(2);
+});
