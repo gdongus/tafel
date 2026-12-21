@@ -557,3 +557,26 @@ for (const way of ['duplicating', 'pasting'] as const) {
     }
   });
 }
+
+test('Connectors_When_pasting_a_moved_connector_without_its_other_object_then_the_open_end_keeps_its_place', async ({ page }) => {
+  await open(page);
+  const { a, b, line } = await setupLine(page, 'straight');
+  await page.evaluate(([a, b, line]) => {
+    const { board, app } = window.tafel;
+    // Bound ends store the coordinates of the moment they were attached.
+    board.update(b, { x: 700, y: 300 });
+    app.state.select([a, line]);
+  }, [a, b, line]);
+  const before = await lineEnds(page, line);
+  await page.keyboard.press(`${mod}+c`);
+  await page.evaluate(ids => window.tafel.board.remove(ids), [a, b, line]);
+  await page.mouse.move(700, 600);
+  await page.keyboard.press(`${mod}+v`);
+  await expect.poll(async () => (await byType(page, 'line')).length).toBe(1);
+  const [copy] = await byType(page, 'line') as LineObj[];
+  const after = await lineEnds(page, copy.id);
+  expect(copy.to.id).toBeUndefined();
+  expect(copy.from.id).toBe((await byType(page, 'note'))[0].id);
+  expect(after.b.x - after.a.x).toBeCloseTo(before.b.x - before.a.x);
+  expect(after.b.y - after.a.y).toBeCloseTo(before.b.y - before.a.y);
+});

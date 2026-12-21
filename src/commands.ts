@@ -105,7 +105,7 @@ export function cloneObjects(app: App, objs: Obj[], dx: number, dy: number): str
       // A line copied without either end would lie exactly on the original: keep its place, drop the bindings.
       const bound = idMap.has(o.from.id!) || idMap.has(o.to.id!);
       const { a, b } = resolveEnds(o, id => app.board.get(id));
-      const remap = (e: Line['from']) => (e.id && idMap.has(e.id) ? { ...e, id: idMap.get(e.id), x: e.x + dx, y: e.y + dy } : { x: e.x + dx, y: e.y + dy, ...(e.id && !idMap.has(e.id) ? { id: e.id } : {}) });
+      const remap = (e: Line['from']) => (e.id && idMap.has(e.id) ? { ...e, id: idMap.get(e.id), x: e.x + dx, y: e.y + dy } : { x: e.x + dx, y: e.y + dy, ...(e.id && app.board.has(e.id) ? { id: e.id } : {}) });
       app.board.update(nid, { from: remap(bound ? o.from : { x: a.x, y: a.y }), to: remap(bound ? o.to : { x: b.x, y: b.y }), ...mapLinePoints(o, (x, y) => [x + dx, y + dy]) } as Partial<Line>);
     }
   });
@@ -128,7 +128,12 @@ export function serializeSelection(app: App): string | null {
   if (!objs.length) return null;
   const b = union(objs.map(o => objBounds(o, id => app.board.get(id))))!;
   // Ursprung = Mitte der Auswahl: Eingefügtes erscheint mittig am Zeiger (wie Miro).
-  return CLIP_PREFIX + JSON.stringify({ v: 1, origin: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, objects: objs });
+  return CLIP_PREFIX + JSON.stringify({ v: 1, origin: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, objects: objs.map(o => {
+    if (o.type !== 'line') return o;
+    // Bound ends keep outdated coordinates. Another board without their objects needs the real ones.
+    const { a, b } = resolveEnds(o, id => app.board.get(id));
+    return { ...o, from: { ...o.from, x: a.x, y: a.y }, to: { ...o.to, x: b.x, y: b.y } };
+  }) });
 }
 
 export async function copySelection(app: App, cut = false): Promise<void> {
