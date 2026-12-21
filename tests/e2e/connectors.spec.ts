@@ -493,3 +493,33 @@ test('Connectors_When_a_thick_elbow_approaches_a_nearly_aligned_note_then_the_be
   await page.evaluate(id => window.tafel.board.update(id, { startCap: 'arrow', endCap: 'none' }), line);
   expect(await linePointsOf(page, line)).toEqual(path);
 });
+
+test('Connectors_When_a_sticker_snaps_flush_with_a_rectangle_then_the_line_stays_visible_and_returns', async ({ page }) => {
+  await open(page);
+  const ids = await page.evaluate(() => {
+    const { board, app } = window.tafel;
+    app.setCam({ x: 0, y: 0, z: 1 });
+    const rect = board.create({ type: 'shape', kind: 'rect', x: 200, y: 150, w: 200, h: 120, text: '', fontSize: 0, fill: 'white', stroke: 'dark', strokeWidth: 1 });
+    const stamp = board.create({ type: 'stamp', x: 560, y: 178, w: 64, h: 64, emoji: '⭐' });
+    return { rect, stamp };
+  });
+  await page.keyboard.press('l');
+  await dragScreen(page, { x: 300, y: 210 }, { x: 592, y: 210 });
+  await expect.poll(async () => (await byType(page, 'line')).length).toBe(1);
+  const [line] = await byType(page, 'line');
+  const lengthOf = (pts: number[]) => {
+    let length = 0;
+    for (let i = 0; i + 3 < pts.length; i += 2) length += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+    return length;
+  };
+  const original = await linePointsOf(page, line.id);
+  expect(lengthOf(original)).toBeGreaterThan(100);
+
+  await dragScreen(page, { x: 592, y: 210 }, { x: 368, y: 210 });
+  await expect.poll(async () => (await objects(page)).find(o => o.id === ids.stamp)?.x).toBe(336);
+  expect(lengthOf(await linePointsOf(page, line.id))).toBeGreaterThanOrEqual(12);
+
+  await dragScreen(page, { x: 368, y: 210 }, { x: 592, y: 210 });
+  await expect.poll(async () => (await objects(page)).find(o => o.id === ids.stamp)?.x).toBe(560);
+  expect(await linePointsOf(page, line.id)).toEqual(original);
+});

@@ -261,20 +261,27 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
   const inside = (o: Obj, p: Point) => p.x >= o.x && p.x <= o.x + o.w && p.y >= o.y && p.y <= o.y + o.h &&
     (o.type !== 'shape' || contour(o)({ x: clamp(p.x, o.x + 1e-6, o.x + o.w - 1e-6), y: clamp(p.y, o.y + 1e-6, o.y + o.h - 1e-6) }));
   const blockedA = inside(ob, aEnd), blockedB = inside(oa, bEnd);
-  if (!blockedA && !blockedB) return { a: aEnd, b: bEnd };
+  // Ends closer than both gaps coincide or cross unless they truly face.
+  type End = typeof aEnd;
+  const degenerate = (p: End, q: End) => {
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < 1 || d >= 2 * GAP || p.side !== q.side) return d < 1;
+    const sign = 'sign' in p ? p.sign : 0;
+    return 'sign' in q && q.sign === sign || (p.side === 'h' ? q.x - p.x : q.y - p.y) * sign < 1;
+  };
+  if (!blockedA && !blockedB && !degenerate(aEnd, bEnd)) return { a: aEnd, b: bEnd };
   const sides: Anchor[] = [{ ax: .5, ay: 1 }, { ax: .5, ay: 0 }, { ax: 1, ay: .5 }, { ax: 0, ay: .5 }];
-  const exposed = (o: Obj, other: Obj, end: typeof aEnd) => {
+  const exposed = (o: Obj, other: Obj, end: End) => {
     const found = sides.map(s => offsetAnchor(o, s, GAP)).filter(p => !inside(other, p) && !inside(o, p));
     return found.length ? found : [end];
   };
-  const candA = blockedA ? exposed(oa, ob, aEnd) : [aEnd];
-  const candB = blockedB ? exposed(ob, oa, bEnd) : [bEnd];
-  let bestA = aEnd, bestB = bEnd, bestLen = Infinity;
-  for (const ca of candA) for (const cb of candB) {
-    const len = Math.hypot(cb.x - ca.x, cb.y - ca.y);
-    if (len < bestLen) { bestLen = len; bestA = ca; bestB = cb; }
-  }
-  return { a: bestA, b: bestB };
+  const shortest = (as: End[], bs: End[]) => as.flatMap(a => bs.map(b => ({ a, b, len: Math.hypot(b.x - a.x, b.y - a.y) })))
+    .filter(({ a, b }) => !degenerate(a, b)).sort((p, q) => p.len - q.len)[0];
+  const freeA = exposed(oa, ob, aEnd), freeB = exposed(ob, oa, bEnd);
+  const candA = blockedA ? freeA : [aEnd], candB = blockedB ? freeB : [bEnd];
+  // Keep unblocked pins if possible, then move one end, then both.
+  const one = [shortest(candA, freeB), shortest(freeA, candB)].filter(p => p).sort((p, q) => p.len - q.len)[0];
+  return shortest(candA, candB) ?? one ?? shortest(freeA, freeB) ?? { a: aEnd, b: bEnd };
 }
 
 /** Feste Anker für gebundene Endpunkte ohne Anker, genau dort, wo die Linie gerade andockt (Aussehen bleibt). */

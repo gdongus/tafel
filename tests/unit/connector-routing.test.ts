@@ -62,7 +62,12 @@ for (const style of ['curve', 'elbow'] as const) {
     const overlap = polyOf(line, get);
     expect(overlap.every(Number.isFinite)).toBe(true);
     expect(polyOf(line, get)).toEqual(overlap);
-    expect(polyOf(line, id => shape(id === 'a' ? 0 : 152, 0))).toEqual([146, 60, 146, 60]);
+    const boxes = [shape(0, 0), shape(152, 0)];
+    const narrow = polyOf(line, id => boxes[id === 'a' ? 0 : 1]);
+    let length = 0;
+    for (let i = 2; i < narrow.length; i += 2) length += Math.hypot(narrow[i] - narrow[i - 2], narrow[i + 1] - narrow[i - 1]);
+    expect(length).toBeGreaterThanOrEqual(12);
+    expect(crossesInterior(narrow, boxes)).toBe(false);
   });
 }
 
@@ -290,3 +295,104 @@ it('reserves space for thick elbow tips at either end of a narrow turn', () => {
     expect(crossesInterior(path, [lower, upper])).toBe(false);
   }
 });
+
+// Both pins coincide or cross when notes are closer than the two 6 px gaps.
+// The rendered line must dock elsewhere until the objects move apart again.
+const nearNote = (id: string, x: number, y: number) => ({ ...shape(x, y), id, w: 128, h: 128 });
+const auto = { ax: .5, ay: .5 };
+const pathLength = (pts: number[]) => {
+  let length = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) length += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+  return length;
+};
+const strictInside = (x: number, y: number, r: { x: number; y: number; w: number; h: number }) =>
+  x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+
+function expectVisibleRoute(path: number[], boxes: Array<{ x: number; y: number; w: number; h: number }>, target: { x: number; y: number; w: number; h: number }) {
+  expect(path.every(Number.isFinite)).toBe(true);
+  expect(pathLength(path)).toBeGreaterThanOrEqual(12);
+  const ends = [[path[0], path[1]], [path.at(-2)!, path.at(-1)!]];
+  for (const [x, y] of ends) for (const box of boxes) expect(strictInside(x, y, box)).toBe(false);
+  const sx = path.at(-4)!, sy = path.at(-3)!;
+  const tx = target.x + target.w / 2, ty = target.y + target.h / 2;
+  expect((path.at(-2)! - sx) * (tx - sx) + (path.at(-1)! - sy) * (ty - sy)).toBeGreaterThan(0);
+}
+
+for (const style of ['straight', 'elbow', 'curve'] as const) {
+  for (const gap of [6.5, 8, 10, 12]) {
+    it(`keeps a ${style} connector visible at a ${gap} px horizontal gap`, () => {
+      for (const swapped of [false, true]) {
+        const a = nearNote('a', 0, 0), b = nearNote('b', 128 + gap, 0);
+        const line = swapped
+          ? { style, from: { id: 'b', x: 0, y: 0, ...auto }, to: { id: 'a', x: 0, y: 0, ...auto } }
+          : { style, from: { id: 'a', x: 0, y: 0, ...auto }, to: { id: 'b', x: 0, y: 0, ...auto } };
+        expectVisibleRoute(polyOf(line, id => id === 'a' ? a : b), [a, b], swapped ? a : b);
+      }
+    });
+
+    it(`keeps a ${style} connector visible at a ${gap} px vertical gap`, () => {
+      for (const swapped of [false, true]) {
+        const a = nearNote('a', 0, 0), b = nearNote('b', 0, 128 + gap);
+        const line = swapped
+          ? { style, from: { id: 'b', x: 0, y: 0, ...auto }, to: { id: 'a', x: 0, y: 0, ...auto } }
+          : { style, from: { id: 'a', x: 0, y: 0, ...auto }, to: { id: 'b', x: 0, y: 0, ...auto } };
+        expectVisibleRoute(polyOf(line, id => id === 'a' ? a : b), [a, b], swapped ? a : b);
+      }
+    });
+  }
+
+  it(`keeps a ${style} connector visible for fixed facing anchors at narrow gaps`, () => {
+    for (const gap of [8, 12]) for (const swapped of [false, true]) {
+      const a = nearNote('a', 0, 0), b = nearNote('b', 128 + gap, 0);
+      const line = swapped
+        ? { style, from: { id: 'b', x: 0, y: 0, ax: 0, ay: .5 }, to: { id: 'a', x: 0, y: 0, ax: 1, ay: .5 } }
+        : { style, from: { id: 'a', x: 0, y: 0, ax: 1, ay: .5 }, to: { id: 'b', x: 0, y: 0, ax: 0, ay: .5 } };
+      expectVisibleRoute(polyOf(line, id => id === 'a' ? a : b), [a, b], swapped ? a : b);
+    }
+  });
+
+  it(`keeps a ${style} connector visible when both pins coincide on flush edges`, () => {
+    const ellipse = { ...shape(0, 0, 'ellipse'), id: 'a', w: 160, h: 140 };
+    const stamp = { id: 'b', type: 'stamp' as const, x: 96, y: 38, w: 64, h: 64, emoji: '⭐', z: 2 };
+    const line = { style, from: { id: 'a', x: 160, y: 70, ax: 1, ay: .5 }, to: { id: 'b', x: 160, y: 70, ax: 1, ay: .5 } };
+    expectVisibleRoute(polyOf(line, id => id === 'a' ? ellipse : stamp), [ellipse, stamp], stamp);
+  });
+
+  it(`keeps a ${style} connector outside both objects when a sticker with automatic pins touches the edge`, () => {
+    const stamp = { id: 'b', type: 'stamp' as const, x: 96, y: 38, w: 64, h: 64, emoji: '⭐', z: 2 };
+    for (const kind of ['rect', 'ellipse'] as const) for (const swapped of [false, true]) {
+      const box = { ...shape(0, 0, kind), id: 'a', w: 160, h: 140 };
+      const ends = [{ id: 'a', x: 0, y: 0, ...auto }, { id: 'b', x: 0, y: 0, ...auto }];
+      const path = polyOf({ style, from: ends[swapped ? 1 : 0], to: ends[swapped ? 0 : 1] }, id => id === 'a' ? box : stamp);
+      expect(pathLength(path)).toBeGreaterThanOrEqual(12);
+      expect(crossesInterior(path, [box])).toBe(false);
+    }
+  });
+
+  it(`leaves a ${style} connector unchanged at gaps of 13, 16 and 24 px`, () => {
+    const horiz = (gap: number) => linePoints(
+      { style, from: { id: 'a', x: 0, y: 0, ...auto }, to: { id: 'b', x: 0, y: 0, ...auto } },
+      id => id === 'a' ? nearNote('a', 0, 0) : nearNote('b', 128 + gap, 0));
+    if (style === 'curve') {
+      expect(horiz(13)).toEqual([134, 64, 134.5, 64, 134.5, 64, 135, 64]);
+      expect(horiz(16)).toEqual([134, 64, 136, 64, 136, 64, 138, 64]);
+      expect(horiz(24)).toEqual([134, 64, 140, 64, 140, 64, 146, 64]);
+    } else {
+      expect(horiz(13)).toEqual([134, 64, 135, 64]);
+      expect(horiz(16)).toEqual([134, 64, 138, 64]);
+      expect(horiz(24)).toEqual([134, 64, 146, 64]);
+    }
+    const vert = (gap: number) => linePoints(
+      { style, from: { id: 'a', x: 0, y: 0, ...auto }, to: { id: 'b', x: 0, y: 0, ...auto } },
+      id => id === 'a' ? nearNote('a', 0, 0) : nearNote('b', 0, 128 + gap));
+    if (style === 'curve') {
+      expect(vert(13)).toEqual([64, 134, 64, 134.5, 64, 134.5, 64, 135]);
+      expect(vert(16)).toEqual([64, 134, 64, 136, 64, 136, 64, 138]);
+      expect(vert(24)).toEqual([64, 134, 64, 140, 64, 140, 64, 146]);
+    } else {
+      expect(vert(13)).toEqual([64, 134, 64, 135]);
+      expect(vert(16)).toEqual([64, 134, 64, 138]);
+      expect(vert(24)).toEqual([64, 134, 64, 146]);
+    }
+  });
+}
