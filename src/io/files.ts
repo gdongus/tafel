@@ -349,14 +349,17 @@ export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src:
 }
 
 export async function insertImages(app: App, files: Blob[], at: { x: number; y: number }): Promise<string[]> {
-  return app.board.action(async () => {
+  // Erst lesen, dann einfügen: Was währenddessen passiert, gehört nicht zu diesem Undo-Schritt.
+  const images: Array<{ src: string; w: number; h: number }> = [];
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    const image = await imageToDataUrl(f).catch(() => toast('Bild konnte nicht gelesen werden'));
+    if (image) images.push(image);
+  }
+  return app.board.action(() => {
     const ids: string[] = [];
     let offset = 0;
-    for (const f of files) {
-      if (!f.type.startsWith('image/')) continue;
-      const image = await imageToDataUrl(f).catch(() => toast('Bild konnte nicht gelesen werden'));
-      if (!image) continue;
-      const { src, w, h } = image;
+    for (const { src, w, h } of images) {
       const scale = Math.min(1, 480 / Math.max(w, h));
       const ww = w * scale, hh = h * scale;
       ids.push(app.board.create({ type: 'image', x: at.x - ww / 2 + offset, y: at.y - hh / 2 + offset, w: ww, h: hh, src }));

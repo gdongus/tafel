@@ -61,6 +61,7 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
   // Kopieren, Ausschneiden, Einfügen laufen über die nativen Ereignisse (funktioniert auch ohne Berechtigung).
   const native = new Set(['Mod+C', 'Mod+X', 'Mod+V']);
 
+  let resizing = false;
   addEventListener('keydown', e => {
     if (e.defaultPrevented || isTyping(e.target) || e.isComposing) return;
     if ((e.key === ' ' || e.key === 'Enter') && focusAction(e)) return;
@@ -72,6 +73,11 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
       if (app.state.tool !== 'select') app.state.setTool('select');
       else app.state.clearSelection();
       return;
+    }
+    // Eine Folge gleicher Pfeiltasten ist ein Undo-Schritt; Verschieben und Größe ändern sind getrennte.
+    if (e.key.startsWith('Arrow') && resizing !== e.altKey) {
+      resizing = e.altKey;
+      app.board.undo.stopCapturing();
     }
     if (e.key.startsWith('Arrow') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();

@@ -32,7 +32,7 @@ const TOOLS: Array<[Tool, string, string, string]> = [
 /** Führt geprüfte Daten ins offene Board ein und zählt neue und geänderte Objekte. */
 function mergeInto(ctx: Ctx, data: ImportData): number {
   const changed = new Set<string>();
-  const off = ctx.app.board.onChange(c => c.forEach(id => changed.add(id)));
+  const off = ctx.app.board.onChange((c, removed) => [...c, ...removed].forEach(id => changed.add(id)));
   try {
     ctx.app.board.action(() => applyImported(ctx.app.board, data));
   } finally {
@@ -184,7 +184,7 @@ export function registerActions(ctx: Ctx): void {
       } catch {
         /* interne Zwischenablage */
       }
-      if (!cmd.pasteText(app, text, app.pointerWorld ?? app.viewCenter())) cmd.pasteText(app, null, app.viewCenter());
+      app.board.action(() => cmd.pasteText(app, text, app.pointerWorld ?? app.viewCenter()) || cmd.pasteText(app, null, app.viewCenter()));
     },
   });
   add({ id: 'edit.duplicate', label: 'Duplizieren', group: 'Bearbeiten', kbd: 'Mod+D', icon: 'copy', run: () => cmd.duplicateSelection(app), enabled: hasSel });
@@ -195,7 +195,7 @@ export function registerActions(ctx: Ctx): void {
     run: () => {
       const [o] = app.selected();
       if (o && app.state.selection.size === 1 && !o.locked && ['note', 'text', 'shape', 'frame', 'line'].includes(o.type)) app.startEdit(o.id, false);
-      else if (o?.type === 'comment') app.openComment(o.id);
+      else if (o?.type === 'comment' && !o.locked) app.openComment(o.id);
     },
   });
 
