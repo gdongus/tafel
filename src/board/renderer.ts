@@ -2,7 +2,7 @@ import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Rec
 import type { Board } from '../model/board';
 import { clamp, contains, flattenCurve, routedPoints, intersects, roundRadius, labelPosOf, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
-import { labelLayout, layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
+import { labelLayout, layoutText, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from './text';
 import { frameTitles } from './hit';
 import type { Theme } from './theme';
 
@@ -625,7 +625,7 @@ export class Renderer {
       n.c.scale.set(1.025);
     }
     const family = this.theme.font('--font-note');
-    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color(this.theme.paperText(o.color)), NOTE_WEIGHT, o.align, family, true, NOTE_SPACING);
+    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color(this.theme.paperText(o.color)), NOTE_WEIGHT, o.align, family, true, noteSpacing(o.text));
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, o.align === 'left' ? NOTE_PAD : Math.max(NOTE_PAD, (o.h - height) / 2));
     this.addLabel(n, t, size, { x: NOTE_PAD, y: NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 });
@@ -663,7 +663,7 @@ export class Renderer {
       const box = shapeTextBox(o.kind, o.w, o.h);
       const family = this.theme.font('--font-note');
       const color = o.fill === 'none' || o.fill === 'white' ? this.theme.color('--text') : this.theme.color(this.theme.paperText(o.fill));
-      const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, NOTE_WEIGHT, 'center', family, false, NOTE_SPACING);
+      const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, NOTE_WEIGHT, 'center', family, false, noteSpacing(o.text));
       t.anchor.set(0.5, 0);
       t.position.set(box.x + box.w / 2, box.y + Math.max(0, (box.h - height) / 2));
       this.addLabel(n, t, size, box);

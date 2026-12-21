@@ -9,6 +9,11 @@ export const NOTE_PAD = 13;
 export const NOTE_WEIGHT = 350;
 export const NOTE_SPACING = -0.4;
 
+/** Joined scripts break apart when graphemes are drawn separately with letter spacing. */
+export function noteSpacing(text: string): number {
+  return /[\u0590-\u109f\u1780-\u18af\ufb1d-\ufdff\ufe70-\ufefc]/.test(text) ? 0 : NOTE_SPACING;
+}
+
 let ctx: CanvasRenderingContext2D | null = null;
 const widthCache = new Map<string, number>();
 

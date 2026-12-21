@@ -1,6 +1,6 @@
 import { union, contains, flattenCurve, intersects, labelPosOf, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
 import type { Frame, Cap, Fill, InkColor, Obj, Rect, TextAlign } from '../model/types';
-import { layoutText, measurer, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT, type Layout } from '../board/text';
+import { layoutText, measurer, NOTE_PAD, noteSpacing, NOTE_WEIGHT, type Layout } from '../board/text';
 
 /** PowerPoint export (steps 1-4 of docs/powerpoint.md): native shapes + text,
  *  one full-slide SVG picture per slide (asvg:svgBlip) with a real PNG fallback.
@@ -338,10 +338,11 @@ export function collectPrims(
         poly([fx, o.y + o.h, fx + fold * 0.3, fy, o.x + o.w, fy], true, solid(0x28251c, 0.12));
       }
       const boxW = Math.max(o.w - NOTE_PAD * 2, 4), boxH = Math.max(o.h - NOTE_PAD * 2, 4);
-      const lay = text.layout(o.text, boxW, boxH, o.fontSize, theme.font('--font-note'), NOTE_WEIGHT, true, NOTE_SPACING);
+      const sp = noteSpacing(o.text);
+      const lay = text.layout(o.text, boxW, boxH, o.fontSize, theme.font('--font-note'), NOTE_WEIGHT, true, sp);
       const top = o.align === 'left' ? o.y + NOTE_PAD : o.y + Math.max(NOTE_PAD, (o.h - lay.height) / 2);
       txt({ x: o.x + NOTE_PAD, y: top, w: boxW, h: lay.height }, lay.lines, lay.fontSize, lay.lineHeight, o.align,
-        solid(theme.color(theme.paperText(o.color))), false, 'note', NOTE_SPACING);
+        solid(theme.color(theme.paperText(o.color))), false, 'note', sp);
       prims[prims.length - 1].card = bounds;
       if (o.votes?.length) badge(o.x + o.w - 6, o.y + 6, 13, String(o.votes.length), col('--accent'), solid(theme.color('--accent-contrast')), 13);
     } else if (o.type === 'text') {
@@ -361,10 +362,11 @@ export function collectPrims(
       }
       if (o.text) {
         const box = shapeTextBox(o.kind, o.w, o.h);
-        const lay = text.layout(o.text, Math.max(box.w, 4), Math.max(box.h, 4), o.fontSize, theme.font('--font-note'), NOTE_WEIGHT, false, NOTE_SPACING);
+        const sp = noteSpacing(o.text);
+        const lay = text.layout(o.text, Math.max(box.w, 4), Math.max(box.h, 4), o.fontSize, theme.font('--font-note'), NOTE_WEIGHT, false, sp);
         const color = solid(o.fill === 'none' || o.fill === 'white' ? theme.color('--text') : theme.color(theme.paperText(o.fill)));
         txt({ x: o.x + box.x, y: o.y + box.y + Math.max(0, (box.h - lay.height) / 2), w: box.w, h: lay.height },
-          lay.lines, lay.fontSize, lay.lineHeight, 'center', color, false, 'note', NOTE_SPACING);
+          lay.lines, lay.fontSize, lay.lineHeight, 'center', color, false, 'note', sp);
       }
       prims[prims.length - 1].card = bounds;
     } else if (o.type === 'line') {

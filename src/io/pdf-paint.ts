@@ -3,7 +3,7 @@ import { trimEnds } from '../board/renderer';
 // The writer has already set the transform to world coordinates (y down) and
 // clipped to the export area, so everything here uses plain world coordinates.
 import type { App } from '../app';
-import { labelLayout, layoutText, measurer, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from '../board/text';
+import { labelLayout, layoutText, measurer, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from '../board/text';
 import { contains, intersects, labelPosOf, objBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Pen, Rect, Shape, Stamp, TextAlign, TextObj } from '../model/types';
 import type { PdfPen } from './pdf';
@@ -95,10 +95,11 @@ export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPe
     }
     const family = theme.font('--font-note');
     const boxW = Math.max(o.w - NOTE_PAD * 2, 4), boxH = Math.max(o.h - NOTE_PAD * 2, 4);
-    const lay = layoutText(o.text, boxW, boxH, o.fontSize, family, NOTE_WEIGHT, true, NOTE_SPACING);
+    const sp = noteSpacing(o.text);
+    const lay = layoutText(o.text, boxW, boxH, o.fontSize, family, NOTE_WEIGHT, true, sp);
     const top = o.align === 'left' ? o.y + NOTE_PAD : o.y + Math.max(NOTE_PAD, (o.h - lay.height) / 2);
     pen.color(theme.color(theme.paperText(o.color)));
-    textBlock(lay.lines, lay.fontSize, lay.lineHeight, measurer(family, NOTE_WEIGHT, NOTE_SPACING), o.x + NOTE_PAD, boxW, top, o.align, false);
+    textBlock(lay.lines, lay.fontSize, lay.lineHeight, measurer(family, NOTE_WEIGHT, sp), o.x + NOTE_PAD, boxW, top, o.align, false);
     if (o.votes?.length) {
       const cx = o.x + o.w - 6, cy = o.y + 6;
       const acc = theme.rgba('--accent');
@@ -140,10 +141,11 @@ export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPe
     if (o.text) {
       const box = shapeTextBox(o.kind, o.w, o.h);
       const family = theme.font('--font-note');
-      const lay = layoutText(o.text, Math.max(box.w, 4), Math.max(box.h, 4), o.fontSize, family, NOTE_WEIGHT, false, NOTE_SPACING);
+      const sp = noteSpacing(o.text);
+      const lay = layoutText(o.text, Math.max(box.w, 4), Math.max(box.h, 4), o.fontSize, family, NOTE_WEIGHT, false, sp);
       const color = o.fill === 'none' || o.fill === 'white' ? theme.color('--text') : theme.color(theme.paperText(o.fill));
       pen.color(color);
-      textBlock(lay.lines, lay.fontSize, lay.lineHeight, measurer(family, NOTE_WEIGHT, NOTE_SPACING), o.x + box.x, box.w, o.y + box.y + Math.max(0, (box.h - lay.height) / 2), 'center', false);
+      textBlock(lay.lines, lay.fontSize, lay.lineHeight, measurer(family, NOTE_WEIGHT, sp), o.x + box.x, box.w, o.y + box.y + Math.max(0, (box.h - lay.height) / 2), 'center', false);
     }
   }
 

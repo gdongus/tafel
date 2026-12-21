@@ -162,3 +162,41 @@ for (const type of ['note', 'shape', 'text'] as const) {
     expect(await page.evaluate(id => (window.tafel as any).renderer.nodes.get(id).text.text, id)).toBe(text);
   });
 }
+
+for (const type of ['note', 'shape'] as const) {
+  test(`Text_When_rendering_Arabic_on_${type}_then_it_matches_zero_letter_spacing`, async ({ page }) => {
+    const arabic = 'مرحبا بالعالم هذا اختبار عربي طويل';
+    const id = await page.evaluate(({ type, arabic }) => {
+      const { board } = window.tafel;
+      return board.create(type === 'note'
+        ? { type, x: 160, y: type === 'note' ? 140 : 340, w: 300, h: 150, color: 'yellow', text: arabic, fontSize: 20, align: 'center' }
+        : { type, x: 160, y: 340, w: 300, h: 150, kind: 'rect', fill: 'pink', stroke: 'dark', strokeWidth: 1, text: arabic, fontSize: 20 });
+    }, { type, arabic });
+    await page.waitForTimeout(250);
+    const clip = { x: 160, y: type === 'note' ? 140 : 340, width: 300, height: 150 };
+    const spacing = await page.evaluate(nid => (window as any).tafel.renderer.nodes.get(nid).text.style.letterSpacing as number, id);
+    await page.evaluate(() => (window as any).tafel.renderer.renderNow());
+    const before = await page.screenshot({ clip });
+    await page.evaluate(async nid => {
+      const t = (window as any).tafel.renderer.nodes.get(nid).text;
+      const s = t.style.clone();
+      s.letterSpacing = 0;
+      t.style = s;
+      const r = (window as any).tafel.renderer;
+      r.renderNow();
+      await new Promise(f => requestAnimationFrame(f));
+      r.renderNow();
+    }, id);
+    const after = await page.screenshot({ clip });
+    expect(after.equals(before)).toBe(true);
+    expect(spacing).toBe(0);
+  });
+}
+
+test('Text_When_rendering_Latin_on_a_note_then_the_tight_spacing_stays', async ({ page }) => {
+  const id = await page.evaluate(() => window.tafel.board.create({
+    type: 'note', x: 560, y: 140, w: 220, h: 120, color: 'yellow', text: 'Ganz normaler Satz', fontSize: 20, align: 'center',
+  }));
+  await page.waitForTimeout(250);
+  await expect.poll(() => page.evaluate(nid => (window as any).tafel.renderer.nodes.get(nid).text.style.letterSpacing as number, id)).toBeCloseTo(-0.4);
+});

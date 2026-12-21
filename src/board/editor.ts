@@ -3,7 +3,7 @@ import type { App } from '../app';
 import { mergeText } from '../model/board';
 import { labelPosOf, shapeTextBox, worldToScreen } from '../model/geom';
 import type { Frame, Line, Note, TextObj } from '../model/types';
-import { labelLayout, textHeight, layoutText, NOTE_PAD, NOTE_SPACING, NOTE_WEIGHT } from './text';
+import { labelLayout, textHeight, layoutText, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from './text';
 
 /**
  * Texteingabe direkt auf dem Objekt: ein Eingabefeld (DOM) liegt während des Bearbeitens
@@ -205,7 +205,7 @@ export class Editor {
       // Grow only while typing, never on a font-size change.
       if ((o.type === 'note' || o.type === 'shape') && merged && o.fontSize) {
         const box = o.type === 'note' ? { w: o.w - 2 * NOTE_PAD, h: o.h - 2 * NOTE_PAD } : shapeTextBox(o.kind, o.w, o.h);
-        const { height } = layoutText(merged, Math.max(4, box.w), box.h, o.fontSize, this.app.theme.font('--font-note'), NOTE_WEIGHT, o.type === 'note', NOTE_SPACING);
+        const { height } = layoutText(merged, Math.max(4, box.w), box.h, o.fontSize, this.app.theme.font('--font-note'), NOTE_WEIGHT, o.type === 'note', noteSpacing(merged));
         if (height > box.h) {
           // Rectangles and notes use fixed padding. Other shapes reserve a fraction of their height.
           const ratio = o.type === 'shape' && o.kind !== 'rect' && o.kind !== 'round' && o.h > 0 ? box.h / o.h : 1;
@@ -272,8 +272,9 @@ export class Editor {
     const s = this.el.style;
     const th = this.app.theme;
     let box = { x: o.x, y: o.y, w: o.w, h: o.h };
-    let fontSize = 16, weight = NOTE_WEIGHT, spacing = NOTE_SPACING, family = th.font('--font-note'), color = '', align = 'center', justify = 'center';
+    let fontSize = 16, weight = NOTE_WEIGHT, family = th.font('--font-note'), color = '', align = 'center', justify = 'center';
     const v = this.value();
+    let spacing = noteSpacing(v);
     if (o.type === 'note') {
       color = th.raw(th.paperText(o.color));
       box = { x: o.x + NOTE_PAD, y: o.y + NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 };
