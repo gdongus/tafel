@@ -2,7 +2,7 @@ import { fetchUpdates, IndexeddbPersistence } from 'y-indexeddb';
 import * as cmd from '../commands';
 import { applyImported, exportHtml, insertImages, parseJsonFile, pickFiles, validateImport, type ImportData } from '../io/files';
 import { formatHash, FROM_FILE_KEY, newSession, resolveKey, validBoardId } from '../collab/session';
-import { hasManualRouting } from '../model/geom';
+import { hasManualRouting, MAX_ZOOM, MIN_ZOOM } from '../model/geom';
 import { extractEmbedded } from '../collab/persist';
 import * as Y from 'yjs';
 import { Board, newId } from '../model/board';
@@ -235,8 +235,8 @@ export function registerActions(ctx: Ctx): void {
   // ---------- Ansicht ----------
   const zoomBy = (f: number) => app.animateCam({ ...zoomCenter(f) }, 160);
   const zoomCenter = (f: number) => {
-    const c = app.cam;
-    const z = Math.min(8, Math.max(0.05, c.z * f));
+    const c = app.goal ?? app.cam;
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, c.z * f));
     const cx = app.viewW / 2, cy = app.viewH / 2;
     return { x: cx - ((cx - c.x) / c.z) * z, y: cy - ((cy - c.y) / c.z) * z, z };
   };
@@ -245,7 +245,7 @@ export function registerActions(ctx: Ctx): void {
   add({ id: 'view.fit', label: 'Alles zeigen', group: 'Ansicht', kbd: 'Shift+1', icon: 'fit', run: () => app.fitAll() });
   add({
     id: 'view.zoom100', label: 'Zoom auf 100 %', group: 'Ansicht', kbd: 'Shift+0',
-    run: () => app.animateCam(zoomCenter(1 / app.cam.z), 200),
+    run: () => app.animateCam(zoomCenter(1 / (app.goal ?? app.cam).z), 200),
   });
   add({
     id: 'view.zoomSelection', label: 'Auf Auswahl zoomen', group: 'Ansicht', kbd: 'Shift+2',

@@ -13,6 +13,8 @@ export class App {
   readonly state = new AppState();
   private readonly camListeners = new Set<Listener>();
   private anim = 0;
+  /** Ziel eines laufenden Kameraflugs, sonst die Kamera: Grundlage für weitere Zoomschritte. */
+  goal?: Cam;
   /** Id des Objekts, dessen Text gerade bearbeitet wird. */
   editingId: string | null = null;
   /** Läuft gerade eine Zeigeraktion (Ziehen, Rahmen, Zeichnen)? */
@@ -74,6 +76,7 @@ export class App {
       const cx = this.viewW / 2, cy = this.viewH / 2;
       cam = { x: cx - ((cx - cam.x) / cam.z) * z, y: cy - ((cy - cam.y) / cam.z) * z, z };
     }
+    if (!fromAnim) this.goal = cam;
     this.renderer.setCam(cam);
     this.camListeners.forEach(l => l());
   }
@@ -86,6 +89,7 @@ export class App {
   animateCam(target: Cam, ms = 320): void {
     cancelAnimationFrame(this.anim);
     const from = { ...this.cam };
+    this.goal = target;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 1;
     const t0 = performance.now();
     const step = () => {

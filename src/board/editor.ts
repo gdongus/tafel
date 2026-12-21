@@ -106,7 +106,7 @@ export class Editor {
     this.el.style.display = o.type === 'frame' ? 'block' : 'flex';
     this.app.renderer.setHidden(id + ':text', true);
     this.position();
-    this.unsub.push(this.app.onCam(() => this.position()));
+    this.unsub.push(this.app.onCam(() => this.position()), this.app.theme.onChange(() => this.position()));
     this.unsub.push(this.app.board.onChange(ch => {
       if (!this.id) return;
       if (!this.app.board.has(this.id)) this.stop();

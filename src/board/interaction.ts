@@ -74,6 +74,8 @@ export class Interaction {
   private lastClick = { t: 0, x: 0, y: 0 };
   /** Die laufende Geste hat eine Benutzeraktion im Board begonnen (ein Undo-Schritt). */
   private dragAction = false;
+  /** Undo-Schritte vor der laufenden Geste. */
+  private undoBefore = 0;
 
   constructor(private readonly app: App, private readonly el: HTMLElement) {
     el.addEventListener('pointerdown', e => this.down(e));
@@ -90,6 +92,12 @@ export class Interaction {
     el.addEventListener('dblclick', e => this.dblclick(e));
     el.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('keydown', e => {
+      // Escape bricht eine laufende Geste ab; die Tastenkürzel sehen das Ereignis dann nicht mehr.
+      if (e.key === 'Escape' && this.drag && this.drag.kind !== 'pan' && this.drag.kind !== 'pinch') {
+        e.preventDefault();
+        this.revertDrag();
+        if (app.state.tool !== 'select') app.state.setTool('select');
+      }
       if (!this.isTyping(e) && (e.key === 'Tab' || e.key.startsWith('Arrow'))) {
         this.kbdPlus = true;
         this.updatePlusNear(this.lastPointer);
@@ -124,6 +132,8 @@ export class Interaction {
         this.pendingLine = null;
         if (this.drag?.kind === 'line') this.cancelDrag();
       }
+      // Eine begonnene Form oder ein Strich gehört zum Werkzeug, mit dem sie begonnen wurde.
+      if (this.drag?.kind === 'create' || this.drag?.kind === 'pen') this.cancelDrag();
       this.updateCursor();
       app.renderer.requestRender();
     });
@@ -170,6 +180,7 @@ export class Interaction {
     if (this.dragAction) return;
     this.dragAction = true;
     this.app.board.beginAction();
+    this.undoBefore = this.app.board.undo.undoStack.length;
   }
 
   /** Beendet die Undo-Aktion dieser Geste; danach ist die Geste ein Undo-Schritt. */
@@ -727,6 +738,22 @@ export class Interaction {
     this.guides.update(performance.now());
     this.app.renderer.requestRender();
     this.endDragAction();
+  }
+
+  /** Bricht die Geste ab und stellt Objekte und Auswahl von vorher wieder her. */
+  private revertDrag(): void {
+    const { board, state } = this.app;
+    const own = this.dragAction;
+    this.pending = null;
+    this.cancelDrag();
+    if (own && board.undo.undoStack.length > this.undoBefore) {
+      board.undo.undo();
+      board.undo.clear(false);
+    }
+    this.app.interacting = false;
+    this.el.classList.remove('is-dragging');
+    state.select(this.selBefore);
+    state.emit('selection');
   }
 
   private startMomentum(samples: Array<{ t: number; x: number; y: number }>): void {
