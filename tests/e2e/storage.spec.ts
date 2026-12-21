@@ -97,3 +97,56 @@ test.describe('Storage_When_deleting_this_board_from_the_device', () => {
     await expect.poll(async () => (await byType(page, 'note')).map(n => n.text)).toEqual(['Bleibt hier']);
   });
 });
+
+test.describe('Storage_When_saving_stops_working_later', () => {
+  test('then_a_full_storage_is_reported', async ({ page }) => {
+    await open(page, { local: false, hash: '#b=fullstorage1&k=secretkey999' });
+    await createNote(page, 500, 400, 'Gespeichert');
+    await expect(page.locator('[data-status] .txt')).not.toHaveText('Nicht gespeichert');
+    await page.evaluate(() => {
+      const add = IDBObjectStore.prototype.add;
+      IDBObjectStore.prototype.add = function (...args) {
+        const request = add.apply(this, args);
+        this.transaction.abort();
+        return request;
+      };
+    });
+    await createNote(page, 800, 400, 'Zu viel');
+    await expect(page.locator('[data-status] .txt')).toHaveText('Nicht gespeichert');
+    await expect(page.locator('.toast', { hasText: 'Speichern im Browser nicht möglich' })).toBeVisible();
+  });
+
+  test('then_a_second_tab_keeps_its_content_and_warns_when_the_board_is_deleted', async ({ context }) => {
+    const hash = '#b=twotabdelete1&k=secretkey999';
+    const a = await context.newPage(), b = await context.newPage();
+    const errors: string[] = [];
+    b.on('pageerror', e => errors.push(e.message));
+    await open(a, { local: false, hash });
+    await createNote(a, 500, 400, 'Vorher');
+    await a.waitForTimeout(500);
+    await open(b, { local: false, hash });
+    await expect.poll(async () => (await byType(b, 'note')).length).toBe(1);
+
+    await a.bringToFront();
+    await a.locator('.topleft [data-menu]').click();
+    await a.getByRole('menuitem', { name: 'Von diesem Gerät löschen …', exact: true }).click();
+    await a.locator('[aria-label="Board löschen"]').getByRole('button', { name: 'Löschen' }).click();
+    await a.waitForURL(url => !url.toString().includes('twotabdelete1'));
+
+    await b.bringToFront();
+    await expect(b.locator('[data-status] .txt')).toHaveText('Nicht gespeichert');
+    await expect(b.locator('.toast', { hasText: 'Speichern im Browser nicht möglich' })).toBeVisible();
+    await createNote(b, 900, 600, 'Nachher');
+    expect((await byType(b, 'note')).map(n => n.text).sort()).toEqual(['Nachher', 'Vorher']);
+    expect(errors).toEqual([]);
+  });
+
+  test('then_a_blocked_database_is_reported', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'indexedDB', { value: { open: () => ({}), deleteDatabase: () => ({}) }, configurable: true });
+    });
+    await page.goto('/?sig=#b=blockedstore1&k=secretkey999');
+    await ready(page);
+    await expect(page.locator('[data-status] .txt')).toHaveText('Nicht gespeichert', { timeout: 13_000 });
+  });
+});

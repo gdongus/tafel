@@ -49,7 +49,17 @@ export function persist(doc: Y.Doc, s: Session): BoardStore {
   const connect = () => {
     if (typeof indexedDB === 'undefined') throw new Error('IndexedDB nicht verfügbar');
     const storage = new IndexeddbPersistence(`tafel-${s.boardId}`, doc);
-    storage._db.catch(() => setState('session'));
+    storage._db.then(db => {
+      // Speicher voll oder Schreibfehler: y-indexeddb meldet einen abgebrochenen Schreibvorgang nicht.
+      db.addEventListener('abort', () => setState('session'));
+      // Ein anderer Tab löscht das Board. Hier geht es ohne Speicher weiter.
+      db.addEventListener('versionchange', () => {
+        void storage.destroy();
+        setState('session');
+      });
+    }, () => setState('session'));
+    // Eine blockierte Datenbank meldet weder Erfolg noch Fehler.
+    setTimeout(() => state === 'loading' && setState('session'), 10_000);
     storage.whenSynced.then(() => setState('saved'), () => setState('session'));
     return storage;
   };
