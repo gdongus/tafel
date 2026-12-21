@@ -1,6 +1,6 @@
 import { worldToScreen } from '../model/geom';
 import type { CommentObj } from '../model/types';
-import { closePopover, esc, html, initials, openPopover } from './dom';
+import { closePopover, esc, html, initials, openPopover, placePopover } from './dom';
 import type { Ctx } from './ctx';
 import { icon } from './icons';
 
@@ -77,7 +77,10 @@ export function openCommentPopover(ctx: Ctx, id: string): void {
   };
   render();
   const off = app.board.onChange(changed => {
-    if (changed.has(id)) render();
+    if (changed.has(id)) {
+      render();
+      placePopover();
+    }
   });
   openPopover(ctx.root, el, { x: r.left + p.x + 18, y: r.top + p.y - 10 }, {
     side: 'right',

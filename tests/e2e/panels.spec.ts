@@ -93,3 +93,49 @@ test('Arrange_When_only_connectors_are_selected_then_alignment_is_not_offered', 
   });
   expect(enabled).toEqual([false, false, true]);
 });
+
+test('Comment_When_a_thread_grows_at_the_lower_edge_then_its_buttons_stay_reachable', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('c');
+  await page.mouse.click(500, 740);
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.type(`Antwort ${i}`);
+    await page.keyboard.press('Enter');
+  }
+  // A real click at the visible place. Playwright's own click would scroll the clipped header into view.
+  const box = (await page.locator('.comment-pop [data-resolve]').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(async () => (await byType(page, 'comment'))[0].resolved).toBe(true);
+});
+
+test('Frame_When_drawing_it_inside_another_frame_then_it_lies_above_the_outer_one', async ({ page }) => {
+  await open(page);
+  const draw = async (x0: number, y0: number, x1: number, y1: number) => {
+    await page.keyboard.press('f');
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x1, y1, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.press('Escape');
+  };
+  await draw(300, 200, 900, 650);
+  await draw(450, 300, 750, 550);
+  await draw(200, 120, 1100, 740);
+  expect(await page.evaluate(() => window.tafel.board.all().map((o: { title: string }) => o.title))).toEqual(['Frame 3', 'Frame 1', 'Frame 2']);
+});
+
+test('Palette_When_pressing_Tab_then_the_search_field_keeps_the_arrow_keys', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).not.toBe('option');
+});
+
+test('Focus_When_the_system_uses_high_contrast_then_the_ring_is_an_outline', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page);
+  await page.keyboard.press('Tab');
+  const style = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+  expect(style).toBe('solid');
+});

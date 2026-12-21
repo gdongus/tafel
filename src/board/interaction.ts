@@ -4,7 +4,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
-import { edgeAnchor, offsetAnchor, type Anchor, anchorFor, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { contains, edgeAnchor, offsetAnchor, type Anchor, anchorFor, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -817,8 +817,9 @@ export class Interaction {
     const o = dragged ? { ...base, ...r } : { ...base, x: d.start.x - base.w / 2, y: d.start.y - base.h / 2 };
     const id = app.board.create(o as NewObj);
     if (tool === 'frame') {
-      // Frame unter vorhandene Objekte legen, die er umschließt.
-      app.board.update(id, { z: app.board.minZ() - 1 });
+      // Frame unter vorhandene Objekte legen, die er umschließt, aber über den Frame, in dem er liegt.
+      const outer = app.board.all().filter(f => f.type === 'frame' && f.id !== id && contains(f, o as Rect));
+      app.board.update(id, { z: outer.length ? outer[outer.length - 1].z + 0.5 : app.board.minZ() - 1 });
     }
     this.afterCreate(id, tool === 'shape' && !app.state.sticky);
   }

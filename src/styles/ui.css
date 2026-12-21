@@ -551,3 +551,6 @@ button.scheme-picker::after { content: '▾'; }
 @media (min-width: 520px) and (max-width: 640px) and (max-height: 500px) {
   .empty-hint .templates { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* Kontrastmodus des Systems: Schatten entfallen, der Fokusring wird zur Umrandung. */
+@media (forced-colors: active) { :focus-visible { outline: 2px solid !important; } }

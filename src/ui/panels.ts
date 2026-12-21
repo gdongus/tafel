@@ -230,7 +230,7 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
       return;
     }
     results.forEach((r, i) => {
-      const b = html<HTMLButtonElement>(`<button type="button" id="palette-opt-${i}" class="menu-item${i === active ? ' active' : ''}" role="option" aria-selected="${i === active}"${r.sr ? ` aria-label="${esc(r.sr)}"` : ''}>
+      const b = html<HTMLButtonElement>(`<button type="button" id="palette-opt-${i}" tabindex="-1" class="menu-item${i === active ? ' active' : ''}" role="option" aria-selected="${i === active}"${r.sr ? ` aria-label="${esc(r.sr)}"` : ''}>
         ${icon(r.icon, 'sm')}<span class="grow">${esc(r.label)}</span>${r.kbd ? `<kbd>${esc(keys(r.kbd))}</kbd>` : r.sub ? `<span class="sub">${esc(r.sub)}</span>` : ''}</button>`);
       b.onpointermove = () => {
         if (active === i) return;

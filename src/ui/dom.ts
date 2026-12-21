@@ -106,6 +106,9 @@ export function closePopover(): void {
   c.onClose?.();
 }
 
+/** Setzt das offene Popover neu, wenn sein Inhalt gewachsen ist. */
+export const placePopover = () => current?.position();
+
 export function popoverOpen(): boolean {
   return !!current;
 }
