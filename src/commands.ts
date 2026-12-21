@@ -1,6 +1,6 @@
 import type { App } from './app';
 import { newId } from './model/board';
-import { objBounds, union } from './model/geom';
+import { objBounds, resolveEnds, union } from './model/geom';
 import type { Line, NewObj, Note, Obj, Pen, Rect } from './model/types';
 
 export const NOTE_SIZE = 128;
@@ -102,8 +102,11 @@ export function cloneObjects(app: App, objs: Obj[], dx: number, dy: number): str
     for (const o of sorted) {
       if (o.type !== 'line') continue;
       const nid = idMap.get(o.id)!;
+      // A line copied without either end would lie exactly on the original: keep its place, drop the bindings.
+      const bound = idMap.has(o.from.id!) || idMap.has(o.to.id!);
+      const { a, b } = resolveEnds(o, id => app.board.get(id));
       const remap = (e: Line['from']) => (e.id && idMap.has(e.id) ? { ...e, id: idMap.get(e.id), x: e.x + dx, y: e.y + dy } : { x: e.x + dx, y: e.y + dy, ...(e.id && !idMap.has(e.id) ? { id: e.id } : {}) });
-      app.board.update(nid, { from: remap(o.from), to: remap(o.to), ...mapLinePoints(o, (x, y) => [x + dx, y + dy]) } as Partial<Line>);
+      app.board.update(nid, { from: remap(bound ? o.from : { x: a.x, y: a.y }), to: remap(bound ? o.to : { x: b.x, y: b.y }), ...mapLinePoints(o, (x, y) => [x + dx, y + dy]) } as Partial<Line>);
     }
   });
   return created;

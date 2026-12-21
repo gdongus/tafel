@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { byType, lineEnds, objects, open, toScreen, type Obj } from './helpers';
+import { byType, lineEnds, mod, objects, open, toScreen, type Obj } from './helpers';
 
 type End = { id?: string; x: number; y: number; ax?: number; ay?: number };
 type LineObj = Obj & { from: End; to: End; style: string; waypoints?: number[]; ctrl?: number[]; label?: string; labelAt?: number[] };
@@ -523,3 +523,37 @@ test('Connectors_When_a_sticker_snaps_flush_with_a_rectangle_then_the_line_stays
   await expect.poll(async () => (await objects(page)).find(o => o.id === ids.stamp)?.x).toBe(560);
   expect(await linePointsOf(page, line.id)).toEqual(original);
 });
+
+for (const way of ['duplicating', 'pasting'] as const) {
+  test(`Connectors_When_${way}_only_a_bound_line_then_the_copy_is_free_and_does_not_hide_on_the_original`, async ({ page }) => {
+    await open(page);
+    const id = await page.evaluate(() => {
+      const { board, app } = window.tafel;
+      const note = { type: 'note', y: 200, w: 128, h: 128, color: 'yellow', text: '', fontSize: 0, align: 'left', author: '' };
+      const a = board.create({ ...note, x: 200 }), b = board.create({ ...note, x: 600 });
+      const line = board.create({ type: 'line', x: 0, y: 0, w: 0, h: 0, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+        from: { id: a, x: 0, y: 0, ax: 1, ay: .5 }, to: { id: b, x: 0, y: 0, ax: 0, ay: .5 } });
+      app.state.select([line]);
+      return line;
+    });
+    const before = await lineEnds(page, id);
+    if (way === 'duplicating') await page.keyboard.press(`${mod}+d`);
+    else {
+      await page.keyboard.press(`${mod}+c`);
+      await page.mouse.move(700, 600);
+      await page.keyboard.press(`${mod}+v`);
+    }
+    await expect.poll(async () => (await byType(page, 'line')).length).toBe(2);
+    const copy = (await byType(page, 'line')).find(l => l.id !== id)!;
+    const after = await lineEnds(page, copy.id);
+    expect((copy.from as { id?: string }).id).toBeUndefined();
+    expect((copy.to as { id?: string }).id).toBeUndefined();
+    expect(after.b.x - after.a.x).toBeCloseTo(before.b.x - before.a.x);
+    if (way === 'duplicating') expect(after.a).toEqual({ x: before.a.x + 24, y: before.a.y + 24 });
+    else {
+      const middle = await toScreen(page, (after.a.x + after.b.x) / 2, (after.a.y + after.b.y) / 2);
+      expect(middle.x).toBeCloseTo(700, 0);
+      expect(middle.y).toBeCloseTo(600, 0);
+    }
+  });
+}
