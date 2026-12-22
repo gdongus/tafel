@@ -4,7 +4,30 @@ import { clamp, contains, flattenCurve, routedPoints, intersects, roundRadius, l
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
 import { labelLayout, layoutText, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from './text';
 import { frameTitles } from './hit';
+import { GifDecoder, gifInfo, MAX_GIF_PIXELS } from './gif';
 import type { Theme } from './theme';
+
+/** Laufender GIF-Kanal: ein Decoder wird von allen Objekten mit gleicher Quelle geteilt. */
+interface GifChannel {
+  dec: GifDecoder;
+  rgba: Uint8ClampedArray;
+  version: number;
+  delayMs: number;
+  due: number;
+  timer: number;
+  subs: Set<string>;
+  animated: boolean;
+  broken: boolean;
+}
+
+/** Canvas eines Bildobjekts mit animierter GIF-Quelle. */
+interface GifSlot {
+  src: string;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  tex: Texture;
+  version: number;
+}
 
 interface Node {
   id: string;
@@ -12,6 +35,8 @@ interface Node {
   bounds: Rect;
   type: Obj['type'];
   text?: Text;
+  /** Hinweis auf abgeschnittenen Text (nur Anzeige, nie im Export). */
+  hint?: Graphics;
   /** Schriftgröße in Weltpunkten, für Detailstufen beim Herauszoomen. */
   fontSize: number;
   /** Lineare Abhängigkeiten: Linien, die an diesem Objekt hängen. */
@@ -51,6 +76,11 @@ export class Renderer {
   private readonly hidden = new Set<string>();
   private readonly lifted = new Set<string>();
   private readonly images = new Map<string, Texture>();
+  private readonly gifChannels = new Map<string, GifChannel>();
+  private readonly gifSlots = new Map<string, GifSlot>();
+  private gifMotion: MediaQueryList | null = null;
+  private readonly onGifVisibility = (): void => this.evaluateGifs();
+  private readonly onGifMotion = (): void => this.evaluateGifs();
   private readonly noteContexts = new Map<string, GraphicsContext>();
   private readonly styles = new Map<string, TextStyle>();
   private readonly pendingText = new Set<Node>();
@@ -131,6 +161,9 @@ export class Renderer {
       old.forEach(c => c.destroy());
       this.requestRender(true);
     });
+    document.addEventListener('visibilitychange', this.onGifVisibility);
+    this.gifMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.gifMotion.addEventListener?.('change', this.onGifMotion);
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(this.host);
     this.resize();
@@ -296,6 +329,7 @@ export class Renderer {
     for (const n of this.nodes.values()) {
       const vis = !this.hidden.has(n.id) && intersects(n.bounds, view);
       n.c.visible = vis;
+      if (n.hint) n.hint.visible = !this.hidden.has(n.id + ':text');
       if (vis && n.text) {
         const want = n.fontSize * cam.z >= 3.5 && !this.hidden.has(n.id + ':text');
         if (want && !n.textShown) {
@@ -313,6 +347,7 @@ export class Renderer {
       }
     }
     if (stale) this.pumpRes();
+    this.evaluateGifs();
   }
 
   private scheduleTextRes(): void {
@@ -396,6 +431,7 @@ export class Renderer {
       label.text = String(notes.size);
     }
     // Sichtbarkeit der geänderten Objekte setzt upsert selbst; kein Durchlauf über alle nötig.
+    this.evaluateGifs();
     this.requestRender();
   }
 
@@ -424,6 +460,7 @@ export class Renderer {
       tex.destroy(true);
       this.images.delete(id);
     }
+    this.releaseGifSlot(id);
     this.unindex(id);
   }
 
@@ -506,6 +543,7 @@ export class Renderer {
     n.shapeSig = shapeSig;
     n.c.removeChildren().forEach(ch => ch.destroy({ children: true }));
     n.text = undefined;
+    n.hint = undefined;
     n.counterScale = undefined;
     n.titleMetrics = undefined;
     n.c.zIndex = o.z;
@@ -567,7 +605,23 @@ export class Renderer {
     }
   }
 
-  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string, balance = false, letterSpacing = 0): { t: Text; size: number; height: number } {
+  /** Pille mit drei Punkten unten mittig, wenn Text abgeschnitten ist; nur Anzeige. */
+  private overflowHint(n: Node, o: Note | Shape, textColor: number, fill: { color: number; alpha: number } | null): void {
+    const w = 28, h = 14;
+    const x = Math.max(0, Math.min(o.w / 2 - w / 2, Math.max(0, o.w - w)));
+    const y = Math.max(0, o.h - h - 4);
+    const g = new Graphics();
+    g.roundRect(x, y, w, h, 7).fill(fill ?? this.theme.rgba('--surface'));
+    g.stroke({ width: 1, color: textColor, alpha: 0.35 });
+    for (const dx of [8, 14, 20]) g.circle(x + dx, y + h / 2, 2.2).fill(textColor);
+    g.label = 'overflow-hint';
+    g.eventMode = 'none';
+    g.visible = !this.hidden.has(o.id + ':text');
+    n.hint = g;
+    n.c.addChild(g);
+  }
+
+  private makeText(text: string, boxW: number, boxH: number, fontSize: number, color: number, weight: number, align: 'left' | 'center' | 'right', family: string, balance = false, letterSpacing = 0): { t: Text; size: number; height: number; clipped: boolean } {
     const lay = layoutText(text, Math.max(boxW, 4), Math.max(boxH, 4), fontSize, family, weight, balance, letterSpacing);
     // Gleiche Schriftstile teilen sich ein TextStyle-Objekt (weniger Speicher bei vielen Notizen).
     // Pixis Typen erlauben nur Hunderterschritte, Canvas unterstützt auch 350.
@@ -579,7 +633,7 @@ export class Renderer {
       this.styles.set(key, style);
     }
     const t = new Text({ text: lay.lines.join('\n'), resolution: this.textRes, style });
-    return { t, size: lay.fontSize, height: lay.height };
+    return { t, size: lay.fontSize, height: lay.height, clipped: lay.clipped ?? false };
   }
 
   /**
@@ -625,10 +679,11 @@ export class Renderer {
       n.c.scale.set(1.025);
     }
     const family = this.theme.font('--font-note');
-    const { t, size, height } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color(this.theme.paperText(o.color)), NOTE_WEIGHT, o.align, family, true, noteSpacing(o.text));
+    const { t, size, height, clipped } = this.makeText(o.text, o.w - NOTE_PAD * 2, o.h - NOTE_PAD * 2, o.fontSize, this.theme.color(this.theme.paperText(o.color)), NOTE_WEIGHT, o.align, family, true, noteSpacing(o.text));
     t.anchor.set(o.align === 'left' ? 0 : o.align === 'right' ? 1 : 0.5, 0);
     t.position.set(o.align === 'left' ? NOTE_PAD : o.align === 'right' ? o.w - NOTE_PAD : o.w / 2, o.align === 'left' ? NOTE_PAD : Math.max(NOTE_PAD, (o.h - height) / 2));
     this.addLabel(n, t, size, { x: NOTE_PAD, y: NOTE_PAD, w: o.w - NOTE_PAD * 2, h: o.h - NOTE_PAD * 2 });
+    if (clipped && o.text.trim()) this.overflowHint(n, o, this.theme.color(this.theme.paperText(o.color)), this.theme.rgba(`--note-${o.color}`));
     if (o.votes?.length) {
       const r = 13;
       const badge = new Graphics().circle(o.w - 6, 6, r).fill(this.theme.rgba('--accent'));
@@ -663,10 +718,11 @@ export class Renderer {
       const box = shapeTextBox(o.kind, o.w, o.h);
       const family = this.theme.font('--font-note');
       const color = o.fill === 'none' || o.fill === 'white' ? this.theme.color('--text') : this.theme.color(this.theme.paperText(o.fill));
-      const { t, size, height } = this.makeText(o.text, box.w, box.h, o.fontSize, color, NOTE_WEIGHT, 'center', family, false, noteSpacing(o.text));
+      const { t, size, height, clipped } = this.makeText(o.text, box.w, box.h, o.fontSize, color, NOTE_WEIGHT, 'center', family, false, noteSpacing(o.text));
       t.anchor.set(0.5, 0);
       t.position.set(box.x + box.w / 2, box.y + Math.max(0, (box.h - height) / 2));
       this.addLabel(n, t, size, box);
+      if (clipped && o.text.trim()) this.overflowHint(n, o, color, this.fillOf(o.fill));
     }
   }
 
@@ -779,11 +835,46 @@ export class Renderer {
     n.counterScale = cs;
   }
 
+  private imageSprite(n: Node, o: ImageObj, tex: Texture): void {
+    const s = new Sprite(tex);
+    s.width = o.w;
+    s.height = o.h;
+    n.c.addChild(s);
+  }
+
   private drawImage(n: Node, o: ImageObj): void {
     // Nur eigene Bilder laden (Data-URL aus dem Einfügen oder Blob der Seite selbst).
     if (!o.src.startsWith('data:image/') && !o.src.startsWith('blob:')) {
       n.c.addChild(new Graphics().rect(0, 0, o.w, o.h).fill(this.theme.rgba('--surface-hover')));
       return;
+    }
+    if (o.src.startsWith('data:image/gif')) {
+      const slot = this.gifSlots.get(o.id);
+      if (slot && slot.src === o.src && this.gifChannels.has(o.src)) {
+        this.imageSprite(n, o, slot.tex);
+        this.evaluateGifs();
+        return;
+      }
+      if (slot) this.releaseGifSlot(o.id);
+      const imgTex = this.images.get(o.id);
+      if (imgTex && (imgTex as Texture & { _src?: number })._src === o.src.length) {
+        this.imageSprite(n, o, imgTex);
+        return;
+      }
+      const ch = this.gifChannel(o.src);
+      if (ch) {
+        const canvas = document.createElement('canvas');
+        canvas.width = ch.dec.width;
+        canvas.height = ch.dec.height;
+        const slot2: GifSlot = { src: o.src, canvas, ctx: canvas.getContext('2d')!, tex: Texture.from(canvas), version: -1 };
+        this.gifSlots.set(o.id, slot2);
+        ch.subs.add(o.id);
+        this.paintGifSlot(o.id);
+        this.imageSprite(n, o, slot2.tex);
+        this.evaluateGifs();
+        return;
+      }
+      // Defektes GIF: gleicher Weg wie ein Standbild (Browser zeigt Frame 1 oder Platzhalter).
     }
     let tex = this.images.get(o.id);
     if (!tex || (tex as Texture & { _src?: number })._src !== o.src.length) {
@@ -804,10 +895,129 @@ export class Renderer {
       n.c.addChild(ph);
       return;
     }
-    const s = new Sprite(tex);
-    s.width = o.w;
-    s.height = o.h;
-    n.c.addChild(s);
+    this.imageSprite(n, o, tex);
+  }
+
+  /** Bytes einer GIF-Data-URL; null, wenn sie nicht als Base64 vorliegt. */
+  private gifChannel(src: string): GifChannel | null {
+    let ch = this.gifChannels.get(src);
+    if (ch) return ch.broken ? null : ch;
+    const comma = src.indexOf(',');
+    if (comma < 0 || !src.slice(0, comma).includes('base64')) return null;
+    let bytes: Uint8Array;
+    try {
+      const bin = atob(src.slice(comma + 1));
+      bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    } catch {
+      return null;
+    }
+    const info = gifInfo(bytes);
+    if (info && info.width * info.height > MAX_GIF_PIXELS) return null;
+    const dec = new GifDecoder(bytes);
+    const first = dec.next();
+    if (!first) return null;
+    ch = { dec, rgba: first.rgba, version: 0, delayMs: first.delayMs, due: 0, timer: 0, subs: new Set(), animated: dec.frames > 1, broken: false };
+    this.gifChannels.set(src, ch);
+    return ch;
+  }
+
+  private paintGifSlot(id: string): void {
+    const slot = this.gifSlots.get(id);
+    const ch = slot ? this.gifChannels.get(slot.src) : undefined;
+    if (!slot || !ch) return;
+    const img = slot.ctx.createImageData(ch.dec.width, ch.dec.height);
+    img.data.set(ch.rgba);
+    slot.ctx.putImageData(img, 0, 0);
+    slot.tex.source.update();
+    slot.version = ch.version;
+  }
+
+  private gifPaused(): boolean {
+    return document.visibilityState !== 'visible' || !!this.gifMotion?.matches;
+  }
+
+  private gifEligible(id: string): boolean {
+    const o = this.board.get(id);
+    if (!o || o.type !== 'image' || !this.gifSlots.has(id) || this.hidden.has(id)) return false;
+    if (o.w * this.cam.z < 16) return false;
+    return intersects({ x: o.x, y: o.y, w: o.w, h: o.h }, viewRect(this.cam, this.width || 1, this.height || 1));
+  }
+
+  private disarmGif(ch: GifChannel): void {
+    if (ch.timer) clearTimeout(ch.timer);
+    ch.timer = 0;
+    ch.due = 0;
+  }
+
+  private armGif(ch: GifChannel): void {
+    if (ch.timer || ch.broken || !ch.animated) return;
+    const now = performance.now();
+    if (!ch.due) ch.due = now + ch.delayMs;
+    ch.timer = window.setTimeout(() => {
+      ch.timer = 0;
+      ch.due = 0;
+      this.tickGif(ch);
+    }, Math.max(0, ch.due - now));
+  }
+
+  private tickGif(ch: GifChannel): void {
+    if (ch.broken || !ch.animated || this.gifPaused()) return;
+    let any = false;
+    for (const id of ch.subs) if (this.gifEligible(id)) { any = true; break; }
+    if (!any) return;
+    const f = ch.dec.next();
+    if (!f) {
+      ch.broken = true;
+      ch.animated = false;
+      return;
+    }
+    ch.version++;
+    ch.delayMs = f.delayMs;
+    for (const id of ch.subs) if (this.gifEligible(id)) this.paintGifSlot(id);
+    this.requestRender();
+    this.armGif(ch);
+  }
+
+  /** Nur sichtbare GIFs spielen; ohne sichtbare GIF läuft kein Timer und kein Bild. */
+  private evaluateGifs(): void {
+    if (!this.gifChannels.size) return;
+    const paused = this.gifPaused();
+    let painted = false;
+    for (const ch of this.gifChannels.values()) {
+      if (paused || ch.broken || !ch.animated) {
+        this.disarmGif(ch);
+        continue;
+      }
+      let any = false;
+      for (const id of ch.subs) {
+        if (!this.gifEligible(id)) continue;
+        any = true;
+        if (this.gifSlots.get(id)?.version !== ch.version) {
+          this.paintGifSlot(id);
+          painted = true;
+        }
+      }
+      if (any) this.armGif(ch);
+      else this.disarmGif(ch);
+    }
+    if (painted) this.requestRender();
+  }
+
+  private releaseGifSlot(id: string): void {
+    const slot = this.gifSlots.get(id);
+    if (!slot) return;
+    this.gifSlots.delete(id);
+    const ch = this.gifChannels.get(slot.src);
+    if (ch) {
+      ch.subs.delete(id);
+      if (!ch.subs.size) {
+        this.disarmGif(ch);
+        this.gifChannels.delete(slot.src);
+      }
+    }
+    slot.tex.destroy(true);
+    slot.canvas.width = 0;
+    slot.canvas.height = 0;
   }
 
   private drawComment(n: Node, o: CommentObj): void {
@@ -894,6 +1104,7 @@ export class Renderer {
     this.hidden.clear();
     for (const n of this.nodes.values()) {
       n.c.visible = intersects(n.bounds, area) && (!onlyIds || onlyIds.has(n.id));
+      if (n.hint) n.hint.visible = false;
       if (n.counterScale) n.counterScale.scale.set(Math.min(1 / scale, n.titleMetrics?.limit ?? Infinity));
       if (n.text) {
         n.text.visible = true;
@@ -927,6 +1138,7 @@ export class Renderer {
     this.app.stage.addChildAt(this.world, 1);
     this.grid.visible = prevGrid;
     for (const id of saveHidden) this.hidden.add(id);
+    for (const n of this.nodes.values()) if (n.hint) n.hint.visible = !saveHidden.has(n.id + ':text');
     this.cam = { x: NaN, y: NaN, z: NaN };
     this.setCam(prev);
     this.applyTextRes();
@@ -935,6 +1147,11 @@ export class Renderer {
   }
 
   destroy(): void {
+    document.removeEventListener('visibilitychange', this.onGifVisibility);
+    this.gifMotion?.removeEventListener('change', this.onGifMotion);
+    for (const ch of this.gifChannels.values()) this.disarmGif(ch);
+    this.gifChannels.clear();
+    this.gifSlots.clear();
     this.app.destroy(true, { children: true, texture: true });
   }
 }

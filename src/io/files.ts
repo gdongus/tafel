@@ -10,6 +10,7 @@ import { buildPdf } from './pdf';
 import { adaptSlide, buildPptx, collectPrims, presentationScale, realText, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
 import { validateObjects, validateUpdate } from './validate';
 import { toast } from '../ui/dom';
+import { gifInfo, MAX_GIF_PIXELS } from '../board/gif';
 
 /** Ursprüngliches HTML der App, beim Start festgehalten (für „Als HTML-Datei speichern“). */
 let originalHtml = '';
@@ -387,8 +388,24 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
 
 // ---------- Bilder einfügen ----------
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x4000) s += String.fromCharCode(...bytes.subarray(i, i + 0x4000));
+  return btoa(s);
+}
+
 /** Verkleinert ein Bild und gibt eine Data-URL zurück (damit das Board schlank bleibt). */
 export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src: string; w: number; h: number }> {
+  // Animierte GIFs bleiben original erhalten (Wiedergabe in renderer.ts).
+  const probe = new Uint8Array(await file.slice(0, 6).arrayBuffer());
+  if (probe[0] === 71 && probe[1] === 73 && probe[2] === 70 && probe[3] === 56) {
+    const gifBytes = new Uint8Array(await file.arrayBuffer());
+    const info = gifInfo(gifBytes);
+    if (info && info.frames > 1 && info.width * info.height <= MAX_GIF_PIXELS && gifBytes.length <= 2 * 1024 * 1024) {
+      return { src: `data:image/gif;base64,${bytesToBase64(gifBytes)}`, w: info.width, h: info.height };
+    }
+    if (info && info.frames > 1 && gifBytes.length > 2 * 1024 * 1024) toast('GIF ist zu groß und wird als Standbild eingefügt');
+  }
   // createImageBitmap cannot decode SVG files.
   const bmp = new Image();
   bmp.src = URL.createObjectURL(file);

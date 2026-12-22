@@ -716,4 +716,21 @@ test('Presentation_When_swiping_again_during_the_slide_change_then_the_next_slid
   await expect(title).toContainText('2 / 3');
   await t.swipe([300, 300], [120, 300]);
   await expect(title).toContainText('3 / 3');
+
+test('Mobile_When_tapping_the_overflow_hint_then_the_note_is_selected', async ({ page }) => {
+  await open(page);
+  const id = await page.evaluate(() => {
+    const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void; viewW: number; viewH: number } } }).tafel;
+    const noteId = t.board.create({
+      type: 'note', x: -90, y: -55, w: 180, h: 110, color: 'yellow', fontSize: 16, align: 'left',
+      text: 'Eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn',
+    });
+    t.app.setCam({ x: t.app.viewW / 2, y: t.app.viewH / 2, z: 1 });
+    return noteId;
+  });
+  const [note] = await byType(page, 'note');
+  const hintPoint = await center(page, { ...note, x: note.x + note.w / 2, y: note.y + note.h - 11, w: 0, h: 0 });
+  const t = await touchApi(page);
+  await t.tap([hintPoint.x, hintPoint.y]);
+  expect(await selection(page)).toEqual([id]);
 });

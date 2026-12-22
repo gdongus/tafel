@@ -43,6 +43,13 @@ export interface Layout {
   fontSize: number;
   lineHeight: number;
   height: number;
+  /** Höhe oder eine Zeile passt nicht in die Box (auch bei Autogröße am Minimum). */
+  clipped?: boolean;
+}
+
+/** Ob Höhe oder Zeilenbreite die Box überschreiten. */
+export function textClipped(lines: string[], height: number, boxW: number, boxH: number, measure: Measure, fontSize: number): boolean {
+  return height > boxH || lines.some(l => l && measure(l, fontSize) > boxW + 0.5);
 }
 
 const layoutCache = new Map<string, Layout>();
@@ -78,7 +85,8 @@ export function layoutText(text: string, boxW: number, boxH: number, fontSize: n
     for (const para of text.split('\n')) lines.push(...avoidWidow(wrap(para, size, boxW, m), para, size, boxW, m));
   }
   const lineHeight = Math.round(size * LINE_HEIGHT);
-  const res = { lines, fontSize: size, lineHeight, height: lines.length * lineHeight };
+  const height = lines.length * lineHeight;
+  const res = { lines, fontSize: size, lineHeight, height, clipped: textClipped(lines, height, boxW, boxH, m, size) };
   if (layoutCache.size > 5_000) layoutCache.clear();
   layoutCache.set(key, res);
   return res;
