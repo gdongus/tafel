@@ -1,5 +1,5 @@
-import { labelSizes } from '../model/geom';
-import type { Obj, TextObj } from '../model/types';
+import { labelSizes, textRects } from '../model/geom';
+import type { Obj, Rect, TextObj } from '../model/types';
 import type { Theme } from './theme';
 import { CanvasTextMetrics } from 'pixi.js';
 import { autoFontMax, fitFontSize, LINE_HEIGHT, wrap, type Measure } from '../model/textfit';
@@ -92,12 +92,28 @@ export function labelLayout(text: string, theme: Theme): Layout {
   return layoutText(text, 180, 100000, 14, theme.font('--font-ui'), 400);
 }
 
+/** Visible text rectangle: widest measured line (+4 wide), real height, placed by alignment. */
+export function visibleTextRect(o: TextObj, lay: Layout, measure: Measure): Rect {
+  const w = lay.lines.reduce((m, l) => Math.max(m, measure(l, lay.fontSize)), 0) + 4;
+  const x = o.align === 'right' ? o.x + o.w - w : o.align === 'center' ? o.x + (o.w - w) / 2 : o.x;
+  return { x, y: o.y, w, h: lay.height };
+}
+
 // Measure connector labels without writing back into Yjs.
 export function layoutObject(o: Obj, theme: Theme): Obj {
   if (o.type === 'line' && o.label) {
     const { lines, height } = labelLayout(o.label, theme);
     const measure = measurer(theme.font('--font-ui'), 400);
     labelSizes.set(o, { w: lines.reduce((w, l) => Math.max(w, measure(l, 14)), 0) + 16, h: height + 8 });
+  }
+  if (o.type === 'text') {
+    if (!o.text?.trim()) textRects.delete(o);
+    else {
+      const family = theme.font(o.heading ? '--font-display' : '--font-ui');
+      const weight = o.bold ? 700 : 400;
+      const lay = layoutText(o.text, Math.max(o.w, 4), 100000, o.fontSize, family, weight);
+      textRects.set(o, visibleTextRect(o, lay, measurer(family, weight)));
+    }
   }
   return o;
 }

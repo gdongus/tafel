@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { byType, center, open } from './helpers';
+import { byType, center, lineEnds, open } from './helpers';
 
 // Läuft in den Projekten „iphone“ und „android“ (Touch, schmaler Bildschirm).
 
@@ -299,6 +299,31 @@ test('Mobile_When_tapping_arrow_ends_then_only_the_second_tap_creates_a_line', a
   await page.touchscreen.tap(270, 230);
   expect(await byType(page, 'line')).toHaveLength(1);
   await expect(page.locator('[data-tool="select"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Mobile_When_tapping_between_short_text_and_a_note_then_the_line_docks_at_the_glyphs', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const t = (window as unknown as { tafel: { board: { create(o: object): string }; app: { setCam(c: object): void } } }).tafel;
+    t.app.setCam({ x: 0, y: 0, z: 1 });
+    t.board.create({ type: 'text', x: 70, y: 170, w: 260, h: 29, text: 'Hi', fontSize: 22, bold: false, color: 'dark', align: 'left' });
+    t.board.create({ type: 'note', x: 300, y: 150, w: 90, h: 90, color: 'yellow', text: '', fontSize: 0, align: 'center' });
+  });
+  await page.locator('.toolbar [data-tool="line"]').tap();
+  await page.locator('.flyout[aria-label="Linien"] button').first().tap();
+  const touch = await touchApi(page);
+  await freeCanvas(page, 95, 184);
+  await touch.tap([95, 184]);
+  expect(await byType(page, 'line')).toHaveLength(0);
+  await freeCanvas(page, 345, 195);
+  await touch.tap([345, 195]);
+  await expect.poll(async () => (await byType(page, 'line')).length).toBe(1);
+  const [line] = await byType(page, 'line');
+  const ends = await lineEnds(page, line.id);
+  // Visible glyphs end far left of the 260-wide box (whose right edge is at 330).
+  expect(ends.a.x).toBeGreaterThan(85);
+  expect(ends.a.x).toBeLessThan(140);
+  expect(ends.a.y).toBeCloseTo(184.5, 0);
 });
 
 test('Mobile_When_choosing_a_custom_color_then_tapping_the_square_and_sliders_updates_the_note', async ({ page }) => {

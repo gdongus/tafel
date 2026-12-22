@@ -1,7 +1,7 @@
 import { NOTE_GAP } from '../commands';
 import type { App } from '../app';
 import { diffRange, mergeText } from '../model/board';
-import { labelPosOf, shapeTextBox, worldToScreen } from '../model/geom';
+import { labelOnOf, labelPosOf, shapeTextBox, validLabelOn, worldToScreen } from '../model/geom';
 import type { Line, Note, TextObj } from '../model/types';
 import { labelLayout, textHeight, layoutText, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from './text';
 
@@ -188,10 +188,13 @@ export class Editor {
       let patch: Partial<Note> | Partial<Line> = o.type === 'frame' ? { title: merged } as object : { text: merged };
       if (o.type === 'line') {
         patch = { label: merged.trim() ? merged : undefined };
-        if (!merged.trim()) patch.labelAt = undefined;
-        else if (!o.labelAt) {
+        if (!merged.trim()) {
+          patch.labelAt = undefined;
+          patch.labelOn = undefined;
+        } else if (!validLabelOn(o.labelOn)) {
           const lp = labelPosOf(o, id => this.app.board.get(id));
           patch.labelAt = [lp.x, lp.y];
+          patch.labelOn = labelOnOf(o, id => this.app.board.get(id), lp);
         }
       }
       if (o.type === 'text') {

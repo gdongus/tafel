@@ -96,6 +96,8 @@ export interface Line extends Base {
   label?: string;
   /** Mitte der Beschriftung in Weltkoordinaten [x, y]; fehlt = Mitte der Linie. */
   labelAt?: number[];
+  /** Lage auf der Linie: [Anteil 0…1 der Länge, Versatz x, Versatz y] vom nächsten Linienpunkt. */
+  labelOn?: number[];
 }
 
 export interface Pen extends Base {

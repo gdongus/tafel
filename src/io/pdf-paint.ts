@@ -4,7 +4,7 @@ import { trimEnds } from '../board/renderer';
 // clipped to the export area, so everything here uses plain world coordinates.
 import type { App } from '../app';
 import { labelLayout, layoutText, measurer, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from '../board/text';
-import { contains, intersects, labelPosOf, objBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
+import { contains, intersects, labelPosOn, objBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Pen, Rect, Shape, Stamp, TextAlign, TextObj } from '../model/types';
 import type { PdfPen } from './pdf';
 
@@ -203,7 +203,7 @@ export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPe
       cap(true, o.endCap);
     }
     if (o.label?.trim()) {
-      const lp = labelPosOf(o, get);
+      const lp = labelPosOn(o, flat);
       const lay = labelLayout(o.label, theme);
       const measure = measurer(theme.font('--font-ui'), 400);
       const tw = widest(lay.lines, measure, 14), th = lay.height;

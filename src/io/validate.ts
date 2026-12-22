@@ -50,6 +50,9 @@ function validateObject(o: unknown): void {
     }
     if (o.ctrl !== undefined && (o.ctrl as unknown[]).length % 6 !== 4) fail('Punkte falsch: ctrl');
     if (o.labelAt !== undefined && (o.labelAt as unknown[]).length !== 2) fail('Punkte falsch: labelAt');
+    if (o.labelOn !== undefined && (!Array.isArray(o.labelOn) || o.labelOn.length !== 3 ||
+      o.labelOn.some(n => typeof n !== 'number' || !Number.isFinite(n)) ||
+      (o.labelOn[0] as number) < 0 || (o.labelOn[0] as number) > 1)) fail('Punkte falsch: labelOn');
     for (const end of ['from', 'to']) {
       const e = o[end];
       if (!isObj(e)) fail('Objekt falsch');

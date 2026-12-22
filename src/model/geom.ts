@@ -99,6 +99,18 @@ function toAnchor(o: Rect, p: { x: number; y: number }): Anchor {
 
 const isEllipse = (o: Obj) => o.type === 'shape' && o.kind === 'ellipse';
 
+/** Visible text rectangles filled by layout (like labelSizes); docking only, never selection/hit. */
+export const textRects = new WeakMap<Obj, Rect>();
+
+/** Rectangle that anchors dock on: the visible text rect for text, else the box. */
+export function dockRect(o: Obj): Rect {
+  if (o.type === 'text' && o.text?.trim()) {
+    const r = textRects.get(o);
+    if (r && r.w > 0 && r.h > 0 && Number.isFinite(r.x + r.y + r.w + r.h)) return r;
+  }
+  return o;
+}
+
 type Point = { x: number; y: number };
 
 export const roundRadius = (o: Rect) => Math.min(16, o.w / 4, o.h / 4);
@@ -131,8 +143,9 @@ function nearestPolygonEdge(o: Rect, p: Point, poly: number[]) {
 
 // Project historical box anchors onto the visible contour at read time.
 export function anchorPoint(o: Obj, e: Anchor): Point {
-  const c = center(o);
-  const p = { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h };
+  const r = dockRect(o);
+  const c = center(r);
+  const p = { x: r.x + e.ax * r.w, y: r.y + e.ay * r.h };
   if (o.type !== 'shape' || (e.ax === .5 && e.ay === .5)) return p;
   if (isEllipse(o)) return edgePoint(o, p.x, p.y, true);
   if (o.kind === 'round') {
@@ -167,6 +180,7 @@ export function sideAnchor(o: Rect, toward: { x: number; y: number }): Anchor {
 
 /** Punkt am Rand, wenn `p` höchstens `tol` vom Rand entfernt ist; nahe einer Seitenmitte rastet er dort ein. */
 export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): Anchor | null {
+  const r = dockRect(o);
   let q: { x: number; y: number };
   const poly = o.type === 'shape' && shapePolygon(o.kind, o.w, o.h);
   if (poly) q = nearestPolygonEdge(o, p, poly);
@@ -175,12 +189,12 @@ export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): An
     if (p.x === c.x && p.y === c.y) return null;
     q = edgePoint(o, p.x, p.y, true);
   } else {
-    const x1 = o.x + o.w, y1 = o.y + o.h;
-    if (p.x > o.x && p.x < x1 && p.y > o.y && p.y < y1) {
-      const d = [p.x - o.x, x1 - p.x, p.y - o.y, y1 - p.y];
+    const x1 = r.x + r.w, y1 = r.y + r.h;
+    if (p.x > r.x && p.x < x1 && p.y > r.y && p.y < y1) {
+      const d = [p.x - r.x, x1 - p.x, p.y - r.y, y1 - p.y];
       const m = Math.min(...d);
-      q = m === d[0] ? { x: o.x, y: p.y } : m === d[1] ? { x: x1, y: p.y } : m === d[2] ? { x: p.x, y: o.y } : { x: p.x, y: y1 };
-    } else q = { x: clamp(p.x, o.x, x1), y: clamp(p.y, o.y, y1) };
+      q = m === d[0] ? { x: r.x, y: p.y } : m === d[1] ? { x: x1, y: p.y } : m === d[2] ? { x: p.x, y: r.y } : { x: p.x, y: y1 };
+    } else q = { x: clamp(p.x, r.x, x1), y: clamp(p.y, r.y, y1) };
   }
   if (o.type === 'shape' && o.kind === 'round') {
     const r = roundRadius(o);
@@ -189,9 +203,9 @@ export function edgeAnchor(o: Obj, p: { x: number; y: number }, tol: number): An
   if (Math.hypot(p.x - q.x, p.y - q.y) > tol) return null;
   for (const anchor of [{ ax: .5, ay: 0 }, { ax: 1, ay: .5 }, { ax: .5, ay: 1 }, { ax: 0, ay: .5 }]) {
     const m = anchorPoint(o, anchor);
-    if (Math.hypot(q.x - m.x, q.y - m.y) <= Math.min(tol, o.w / 8, o.h / 8)) return anchor;
+    if (Math.hypot(q.x - m.x, q.y - m.y) <= Math.min(tol, r.w / 8, r.h / 8)) return anchor;
   }
-  return toAnchor(o, q);
+  return toAnchor(r, q);
 }
 
 /** Anker für einen Endpunkt: genau am Rand, wenn dort losgelassen, sonst automatisch die Mitte (.5,.5). */
@@ -200,13 +214,14 @@ export function anchorFor(o: Obj, p: { x: number; y: number }, tol: number): Anc
 }
 
 function legacyAnchor(o: Obj, toward: Point): Anchor {
-  const r = { x: o.x - GAP, y: o.y - GAP, w: o.w + GAP * 2, h: o.h + GAP * 2 };
+  const base = dockRect(o);
+  const r = { x: base.x - GAP, y: base.y - GAP, w: base.w + GAP * 2, h: base.h + GAP * 2 };
   const p = edgePoint(r, toward.x, toward.y, isEllipse(o));
   const c = center(r);
   const onEdge = Math.abs(p.x - c.x) / r.w > Math.abs(p.y - c.y) / r.h
-    ? { x: p.x > c.x ? o.x + o.w : o.x, y: p.y }
-    : { x: p.x, y: p.y > c.y ? o.y + o.h : o.y };
-  return toAnchor(o, onEdge);
+    ? { x: p.x > c.x ? base.x + base.w : base.x, y: p.y }
+    : { x: p.x, y: p.y > c.y ? base.y + base.h : base.y };
+  return toAnchor(base, onEdge);
 }
 
 function endpointTarget(e: Endpoint, get: Lookup): Point {
@@ -236,7 +251,7 @@ export function offsetAnchor(o: Obj, anchor: Anchor, gap: number) {
   if (poly && cutsPolygon(poly, p.x - o.x, p.y - o.y, horizontal, Math.sign(horizontal ? nx : ny) * Infinity)) horizontal = !horizontal;
   const sign = Math.sign(horizontal ? nx : ny);
   return { x: p.x + (horizontal ? sign * gap : 0), y: p.y + (horizontal ? 0 : sign * gap),
-    side: horizontal ? 'h' as const : 'v' as const, sign, box: o };
+    side: horizontal ? 'h' as const : 'v' as const, sign, box: dockRect(o) };
 }
 
 /** Löst die Endpunkte einer Linie auf. Gebundene Endpunkte mit Anker bleiben an ihrem Punkt des Objekts;
@@ -247,7 +262,7 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
     const o = e.id ? get(e.id) : undefined;
     if (!o) return { x: e.x, y: e.y, side: null as null | 'h' | 'v' };
     const saved = e.ax !== undefined && e.ay !== undefined ? e as Anchor : legacyAnchor(o, toward);
-    const anchor = saved.ax === .5 && saved.ay === .5 ? sideAnchor(o, toward) : saved;
+    const anchor = saved.ax === .5 && saved.ay === .5 ? sideAnchor(dockRect(o), toward) : saved;
     return offsetAnchor(o, anchor, GAP);
   };
   const aEnd = attach(line.from, b), bEnd = attach(line.to, a);
@@ -258,8 +273,11 @@ export function resolveEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup) {
   // rendering only; the stored pins stay untouched and return once separated.
   // Include boundary contact: a pin on the facing edge would enter the
   // other object immediately. Probe just inside its bounds for shaped edges.
-  const inside = (o: Obj, p: Point) => p.x >= o.x && p.x <= o.x + o.w && p.y >= o.y && p.y <= o.y + o.h &&
-    (o.type !== 'shape' || contour(o)({ x: clamp(p.x, o.x + 1e-6, o.x + o.w - 1e-6), y: clamp(p.y, o.y + 1e-6, o.y + o.h - 1e-6) }));
+  const inside = (o: Obj, p: Point) => {
+    const r = dockRect(o);
+    return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h &&
+      (o.type !== 'shape' || contour(o)({ x: clamp(p.x, r.x + 1e-6, r.x + r.w - 1e-6), y: clamp(p.y, r.y + 1e-6, r.y + r.h - 1e-6) }));
+  };
   const blockedA = inside(ob, aEnd), blockedB = inside(oa, bEnd);
   // Ends closer than both gaps coincide or cross unless they truly face.
   type End = typeof aEnd;
@@ -297,6 +315,113 @@ export function pinEnds(line: Pick<Line, 'from' | 'to'>, get: Lookup): Pick<Line
   return { from: pin(line.from, b), to: pin(line.to, a) };
 }
 
+function effectiveDock(e: Endpoint, o: Obj, toward: Point): Anchor {
+  const saved = e.ax !== undefined && e.ay !== undefined ? e as Anchor : legacyAnchor(o, toward);
+  return saved.ax === .5 && saved.ay === .5 ? sideAnchor(dockRect(o), toward) : saved;
+}
+
+/** Anchor shifted `off` world units along the docked side, or null if that leaves the straight side. */
+function shiftedAnchor(o: Obj, anchor: Anchor, off: number): Anchor | null {
+  const r = dockRect(o);
+  const onV = anchor.ax === 0 || anchor.ax === 1;
+  const onH = anchor.ay === 0 || anchor.ay === 1;
+  const inset = o.type === 'shape' && o.kind === 'round' ? roundRadius(o) + 12 : 12;
+  if (onV && !onH && r.h > 0) {
+    const y = (anchor.ay * r.h) + off;
+    return y >= inset && y <= r.h - inset ? { ax: anchor.ax, ay: round4(y / r.h) } : null;
+  }
+  if (onH && !onV && r.w > 0) {
+    const x = (anchor.ax * r.w) + off;
+    return x >= inset && x <= r.w - inset ? { ax: round4(x / r.w), ay: anchor.ay } : null;
+  }
+  if (onV || onH || o.type !== 'shape') return null;
+  // Interior contour pin: slide along the polygon edge or ellipse tangent.
+  const p = anchorPoint(o, anchor);
+  let tangent: Point | null = null;
+  let ends: [Point, Point] | null = null;
+  const poly = shapePolygon(o.kind, o.w, o.h);
+  if (poly) {
+    let best = Infinity;
+    for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+      const a = { x: o.x + poly[j], y: o.y + poly[j + 1] };
+      const b2 = { x: o.x + poly[i], y: o.y + poly[i + 1] };
+      const dx = b2.x - a.x, dy = b2.y - a.y;
+      const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const d = Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+      if (d < best) {
+        best = d;
+        const len = Math.hypot(dx, dy) || 1;
+        tangent = { x: dx / len, y: dy / len };
+        ends = [a, b2];
+      }
+    }
+  } else if (isEllipse(o)) {
+    const c = center(o);
+    const gx = (p.x - c.x) / ((o.w / 2) ** 2 || 1), gy = (p.y - c.y) / ((o.h / 2) ** 2 || 1);
+    const len = Math.hypot(gx, gy) || 1;
+    tangent = { x: -gy / len, y: gx / len };
+  }
+  if (!tangent) return null;
+  const q = { x: p.x + tangent.x * off, y: p.y + tangent.y * off };
+  if (ends && (Math.hypot(q.x - ends[0].x, q.y - ends[0].y) < 12 || Math.hypot(q.x - ends[1].x, q.y - ends[1].y) < 12)) return null;
+  if (q.x < o.x || q.x > o.x + o.w || q.y < o.y || q.y > o.y + o.h) return null;
+  return toAnchor(o, q);
+}
+
+/**
+ * New connector joining the same pair as an existing one at the same points:
+ * shifted ends (smallest free multiple of 16, alternating), else null (leave it).
+ */
+export function shiftedParallelEnds(line: Pick<Line, 'from' | 'to'>, others: readonly Line[], get: Lookup): Pick<Line, 'from' | 'to'> | null {
+  if (!line.from.id || !line.to.id || line.from.id === line.to.id) return null;
+  const oa = get(line.from.id), ob = get(line.to.id);
+  if (!oa || !ob) return null;
+  const selfId = (line as Partial<Line>).id;
+  const dockOf = (e: Endpoint, o: Obj, other: Endpoint) => {
+    const anchor = effectiveDock(e, o, endpointTarget(other, get));
+    return { anchor, point: anchorPoint(o, anchor) };
+  };
+  const fromDock = dockOf(line.from, oa, line.to);
+  const toDock = dockOf(line.to, ob, line.from);
+  let parallel = false;
+  for (const other of others) {
+    if (selfId && other.id === selfId) continue;
+    const oA = [other.from, other.to].find(e => e.id === line.from.id);
+    const oB = [other.from, other.to].find(e => e.id === line.to.id);
+    if (!oA || !oB || oA === oB) continue;
+    const dA = dockOf(oA, oa, oB).point;
+    const dB = dockOf(oB, ob, oA).point;
+    if (Math.hypot(dA.x - fromDock.point.x, dA.y - fromDock.point.y) < 10 &&
+        Math.hypot(dB.x - toDock.point.x, dB.y - toDock.point.y) < 10) {
+      parallel = true;
+      break;
+    }
+  }
+  if (!parallel) return null;
+  const occupied = (o: Obj, pt: Point) => {
+    for (const other of others) {
+      if (selfId && other.id === selfId) continue;
+      for (const e of [other.from, other.to]) {
+        if (e.id !== o.id) continue;
+        const d = dockOf(e, o, e === other.from ? other.to : other.from).point;
+        if (Math.hypot(d.x - pt.x, d.y - pt.y) < 10) return true;
+      }
+    }
+    return false;
+  };
+  const maxOff = Math.max(dockRect(oa).w, dockRect(oa).h, dockRect(ob).w, dockRect(ob).h);
+  for (let k = 1; k * 16 <= maxOff; k++) {
+    for (const off of [16 * k, -16 * k]) {
+      const fa = shiftedAnchor(oa, fromDock.anchor, off);
+      const ta = fa && shiftedAnchor(ob, toDock.anchor, off);
+      if (!fa || !ta) continue;
+      if (occupied(oa, anchorPoint(oa, fa)) || occupied(ob, anchorPoint(ob, ta))) continue;
+      return { from: { ...line.from, ...fa }, to: { ...line.to, ...ta } };
+    }
+  }
+  return null;
+}
+
 const finitePairs = (pts: number[] | undefined): number[] | null =>
   Array.isArray(pts) && pts.length >= 2 && pts.length % 2 === 0 && pts.every(Number.isFinite) ? pts : null;
 
@@ -313,8 +438,9 @@ export function dockedEnds(line: Route, get: Lookup) {
   const left = get(line.from.id), right = get(line.to.id);
   if (!left || !right) return;
   const y = line.waypoints[1];
-  const below = y > Math.max(left.y + left.h, right.y + right.h) + GAP * 2;
-  if (!below && y >= Math.min(left.y, right.y) - GAP * 2) return;
+  const L = dockRect(left), R = dockRect(right);
+  const below = y > Math.max(L.y + L.h, R.y + R.h) + GAP * 2;
+  if (!below && y >= Math.min(L.y, R.y) - GAP * 2) return;
   const pin = { ax: 0.5, ay: below ? 1 : 0 };
   return { from: { ...line.from, ...pin }, to: { ...line.to, ...pin } };
 }
@@ -358,11 +484,66 @@ export function curveMidpoint(p: number[]): Point {
   return { x: a * p[0] + b * p[2] + c * p[4] + d * p[6], y: a * p[1] + b * p[3] + c * p[5] + d * p[7] };
 }
 
-/** Mögliche Mitte der Beschriftung: explizite Position oder Mitte der Linie. */
-export function labelPosOf(line: Route & Pick<Line, 'labelAt'>, get: Lookup): { x: number; y: number } {
+export function validLabelOn(v: unknown): boolean {
+  return Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n));
+}
+
+/** Point at fraction t of the total length of an already flattened path. */
+function pathPointAt(pts: number[], t: number): Point {
+  if (pts.length < 2) return { x: pts[0] ?? 0, y: pts[1] ?? 0 };
+  let total = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) total += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+  let left = clamp(t, 0, 1) * total;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const len = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+    if (left <= len && len > 0) return { x: pts[i] + (pts[i + 2] - pts[i]) * left / len, y: pts[i + 1] + (pts[i + 3] - pts[i + 1]) * left / len };
+    left -= len;
+  }
+  return { x: pts[pts.length - 2], y: pts[pts.length - 1] };
+}
+
+/** Label centre on an already flattened path: labelOn wins, then labelAt, then the middle. */
+export function labelPosOn(line: Pick<Line, 'labelAt' | 'labelOn'>, pts: number[]): { x: number; y: number } {
+  if (validLabelOn(line.labelOn)) {
+    const p = pathPointAt(pts, line.labelOn![0]);
+    return { x: p.x + line.labelOn![1], y: p.y + line.labelOn![2] };
+  }
   const at = finitePairs(line.labelAt);
   if (at) return { x: at[0], y: at[1] };
-  return polyMidpoint(polyOf(line, get));
+  return polyMidpoint(pts);
+}
+
+/** Mögliche Mitte der Beschriftung: Lage auf der Linie, explizite Position oder Linienmitte. */
+export function labelPosOf(line: Route & Pick<Line, 'labelAt' | 'labelOn'>, get: Lookup): { x: number; y: number } {
+  return labelPosOn(line, polyOf(line, get));
+}
+
+/** [t, dx, dy] for a label centre on the current (flattened) route; default: labelAt or path middle. */
+export function labelOnOf(line: Route & Pick<Line, 'labelAt' | 'labelOn'>, get: Lookup, at?: { x: number; y: number }): number[] {
+  const pts = polyOf(line, get);
+  const known = finitePairs(line.labelAt);
+  const centre = at ?? (known ? { x: known[0], y: known[1] } : polyMidpoint(pts));
+  const seg = segmentAt(pts, centre.x, centre.y);
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  if (!seg || pts.length < 4) return [0.5, r6(centre.x - (pts[0] ?? 0)), r6(centre.y - (pts[1] ?? 0))];
+  let total = 0, before = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const len = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+    if (i / 2 < seg.seg) before += len;
+    total += len;
+  }
+  const i = seg.seg * 2;
+  const segLen = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+  const t = total ? (before + seg.t * segLen) / total : 0;
+  return [r6(clamp(t, 0, 1)), r6(centre.x - (pts[i] + (pts[i + 2] - pts[i]) * seg.t)), r6(centre.y - (pts[i + 1] + (pts[i + 3] - pts[i + 1]) * seg.t))];
+}
+
+/** Pin labelOn for a labelled line that has none (older boards); null when not needed. */
+export function pinLabel(line: Route & Pick<Line, 'label' | 'labelAt' | 'labelOn'>, get: Lookup): number[] | null {
+  if (validLabelOn(line.labelOn)) return null;
+  if (!line.label?.trim() && !finitePairs(line.labelAt)) return null;
+  if ((line.from.id && !get(line.from.id)) || (line.to.id && !get(line.to.id))) return null;
+  return labelOnOf(line, get);
 }
 
 /** Nächstes Segment einer offenen Polylinie zu einem Punkt (Index, Lage und Abstand). */
@@ -668,7 +849,7 @@ export function routedPoints(line: Route, get: Lookup, flatten = false): number[
   const path = curve && (flatten || check) ? flattenCurve(raw) : raw;
   if (check && [line.from, line.to].some((e, i) => {
     const box = e.id && get(e.id);
-    return box && (crossesBox(path, box) || (!curve && crossedLeg(path, i ? path.length - 4 : 0)));
+    return box && (crossesBox(path, dockRect(box)) || (!curve && crossedLeg(path, i ? path.length - 4 : 0)));
   })) {
     const { a, b } = resolveEnds(dockedEnds(line, get) ?? line, get);
     const detour = routePoints(a, b, curve ? 'curve' : 'elbow', line.width);
@@ -890,7 +1071,7 @@ export function objBounds(o: Obj, get: Lookup): Rect {
     const pts = polyOf(o, get);
     const b = polyBounds(pts, o.width + 6);
     if (o.label?.trim()) {
-      const lp = labelPosOf(o, get);
+      const lp = labelPosOn(o, pts);
       const { w, h } = labelSizes.get(o) ?? { w: 140, h: 32 };
       const lb = { x: lp.x - w / 2, y: lp.y - h / 2, w, h };
       return { x: Math.min(b.x, lb.x), y: Math.min(b.y, lb.y), w: Math.max(b.x + b.w, lb.x + lb.w) - Math.min(b.x, lb.x), h: Math.max(b.y + b.h, lb.y + lb.h) - Math.min(b.y, lb.y) };

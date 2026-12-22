@@ -1,6 +1,6 @@
-import { union, contains, flattenCurve, intersects, labelPosOf, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox } from '../model/geom';
+import { union, contains, flattenCurve, intersects, labelPosOn, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox, textRects } from '../model/geom';
 import type { Frame, Cap, Fill, InkColor, Obj, Rect, TextAlign } from '../model/types';
-import { layoutText, measurer, NOTE_PAD, noteSpacing, NOTE_WEIGHT, type Layout } from '../board/text';
+import { layoutText, measurer, visibleTextRect, NOTE_PAD, noteSpacing, NOTE_WEIGHT, type Layout } from '../board/text';
 
 /** PowerPoint export (steps 1-4 of docs/powerpoint.md): native shapes + text,
  *  one full-slide SVG picture per slide (asvg:svgBlip) with a real PNG fallback.
@@ -198,7 +198,8 @@ export function adaptSlide(objects: Obj[], area: Rect, aspect: number, frame?: F
   const items = objects.map((o): Obj => {
     if (o.type === 'frame') return { ...point(o), w: o.w * (1 + dx), h: (o.id === frame?.id ? h + y - top : o.h) * (1 + dy) };
     if (o.type === 'line') return { ...o, from: point(o.from), to: point(o.to),
-      ctrl: points(o.ctrl), waypoints: points(o.waypoints), labelAt: points(o.labelAt) };
+      ctrl: points(o.ctrl), waypoints: points(o.waypoints), labelAt: points(o.labelAt),
+      ...(o.labelOn ? { labelOn: [o.labelOn[0], o.labelOn[1] * (1 + dx), o.labelOn[2] * (1 + dy)] } : {}) };
     const b = o.group ? groups.get(o.group)! : o;
     return { ...o, x: o.x + (b.x + b.w / 2 - x) * dx, y: o.y + (b.y + b.h / 2 - top) * dy };
   });
@@ -301,6 +302,14 @@ export function collectPrims(
   text: PptxText = realText,
   clips?: Map<string, Rect> | null,
 ): Prim[] {
+  // Dock text-bound ends at the same visible rect the board uses (adapted copies included).
+  for (const o of objs) {
+    if (o.type !== 'text' || !o.text?.trim()) continue;
+    const fam = o.heading ? '--font-display' : '--font-ui';
+    const weight = o.bold ? 700 : 400;
+    const lay = text.layout(o.text, Math.max(o.w, 4), 100000, o.fontSize, theme.font(fam), weight);
+    textRects.set(o, visibleTextRect(o, lay, text.measure(theme.font(fam), weight)));
+  }
   const prims: Prim[] = [];
   const col = (name: string): Col => { const r = theme.rgba(name); return { c: r.color, a: r.alpha }; };
   const ink = (c: InkColor): Col => col('--ink-' + c);
@@ -410,7 +419,7 @@ export function collectPrims(
         capPrim(true, o.endCap);
       }
       if (o.label?.trim()) {
-        const lp = labelPosOf(o, get);
+        const lp = labelPosOn(o, flat);
         const lay = text.layout(o.label, 180, 100000, 14, theme.font('--font-ui'), 400);
         const meas = text.measure(theme.font('--font-ui'), 400);
         const tw = lay.lines.reduce((mm, l) => Math.max(mm, meas(l, 14)), 0);

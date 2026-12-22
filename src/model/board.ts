@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { pinEnds } from './geom';
+import { pinEnds, pinLabel, shiftedParallelEnds, validLabelOn } from './geom';
 import type { CommentEntry, Line, NewObj, Obj } from './types';
 
 /** Objekttypen mit Textfeld (`text` zusätzlich als `Y.Text` unter `t`). */
@@ -60,7 +60,10 @@ export class Board {
   private checkPin(id: string): void {
     const o = this.cache.get(id);
     if (o?.type !== 'line') return;
-    if ((!o.from.id || o.from.ax !== undefined) && (!o.to.id || o.to.ax !== undefined)) return;
+    const needsPin = !((!o.from.id || o.from.ax !== undefined) && (!o.to.id || o.to.ax !== undefined));
+    const hasAt = Array.isArray(o.labelAt) && o.labelAt.length === 2 && o.labelAt.every(n => typeof n === 'number' && Number.isFinite(n));
+    const needsLabel = (!!o.label?.trim() || hasAt) && !validLabelOn(o.labelOn);
+    if (!needsPin && !needsLabel) return;
     this.unpinned.add(id);
     if (this.pinScheduled) return;
     this.pinScheduled = true;
@@ -72,8 +75,16 @@ export class Board {
         for (const lid of ids) {
           const line = this.cache.get(lid);
           if (line?.type !== 'line') continue;
+          const patch: Partial<Line> = {};
+          let cand: Line = line;
           const pinned = pinEnds(line, i => this.cache.get(i));
-          if (pinned) this.update(lid, pinned as Partial<Line>, PIN);
+          if (pinned) {
+            Object.assign(patch, pinned);
+            cand = { ...line, ...pinned };
+          }
+          const on = pinLabel(cand, i => this.cache.get(i));
+          if (on) patch.labelOn = on;
+          if (Object.keys(patch).length) this.update(lid, patch, PIN);
         }
       }, PIN);
     });
@@ -227,9 +238,21 @@ export class Board {
     this.doc.transact(fn, origin);
   }
 
+  /** Legt eine neu gezogene Verbindung an; liegt dort schon eine, weicht sie zur Seite aus. */
+  connect(o: NewObj): string {
+    const get = (id: string) => this.get(id);
+    const line = { ...o, ...pinEnds(o as Line, get) } as Line;
+    const shifted = shiftedParallelEnds(line, this.all().filter(x => x.type === 'line') as Line[], get);
+    return this.create({ ...line, ...shifted } as NewObj);
+  }
+
   create(o: NewObj, origin: unknown = LOCAL): string {
     // Neue Linien bekommen feste Anker dort, wo sie gerade andocken.
-    if (o.type === 'line') o = { ...o, ...pinEnds(o as Line, id => this.get(id)) };
+    if (o.type === 'line') {
+      o = { ...o, ...pinEnds(o as Line, id => this.get(id)) };
+      const on = pinLabel(o as Line, id => this.get(id));
+      if (on) o = { ...o, labelOn: on };
+    }
     const id = newId();
     const z = o.z ?? this.maxZ() + 1;
     this.transact(() => {

@@ -1,6 +1,6 @@
 import type { App } from './app';
 import { newId } from './model/board';
-import { contains, objBounds, resolveEnds, union } from './model/geom';
+import { anchorPoint, contains, labelOnOf, objBounds, resolveEnds, union, validLabelOn } from './model/geom';
 import type { Endpoint, Line, NewObj, Note, Obj, Pen, Rect } from './model/types';
 
 export const NOTE_SIZE = 128;
@@ -64,7 +64,7 @@ export function connectObjects(app: App, fromId: string, toId: string): string {
   const a = app.board.get(fromId), b = app.board.get(toId);
   if (!a || !b || a.id === b.id) return '';
   const end = (o: Obj): Endpoint => ({ id: o.id, x: o.x + o.w / 2, y: o.y + o.h / 2, ax: 0.5, ay: 0.5 });
-  const id = app.board.action(() => app.board.create({
+  const id = app.board.action(() => app.board.connect({
     type: 'line', x: 0, y: 0, w: 0, h: 0, from: end(a), to: end(b),
     style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
   }));
@@ -99,6 +99,14 @@ export function mapLinePoints(o: Line, fn: (x: number, y: number) => [number, nu
   if (o.waypoints) p.waypoints = map(o.waypoints);
   if (o.ctrl) p.ctrl = map(o.ctrl);
   if (o.labelAt) p.labelAt = map(o.labelAt);
+  if (validLabelOn(o.labelOn)) {
+    // Affine probe: a translation keeps the offset, a scaling scales it; t never changes.
+    const base = fn(0, 0), ux = fn(1, 0), uy = fn(0, 1);
+    const [t, dx, dy] = o.labelOn as number[];
+    p.labelOn = [t,
+      (ux[0] - base[0]) * dx + (uy[0] - base[0]) * dy,
+      (ux[1] - base[1]) * dx + (uy[1] - base[1]) * dy];
+  }
   return p;
 }
 
@@ -107,7 +115,12 @@ export function resetRouting(app: App): void {
   const lines = app.selected().filter(o => o.type === 'line' && !o.locked);
   if (!lines.length) return;
   app.board.action(() => app.board.transact(() => {
-    for (const o of lines) if (o.type === 'line') app.board.update(o.id, { waypoints: undefined, autoDock: undefined, ctrl: undefined, labelAt: undefined } as Partial<Line>);
+    for (const o of lines) if (o.type === 'line') {
+      const auto = { waypoints: undefined, autoDock: undefined, ctrl: undefined, labelAt: undefined, labelOn: undefined };
+      // Im selben Schritt neu verankern: Ein späteres Nachtragen käme dem Rückgängigmachen in die Quere.
+      const on = o.label?.trim() ? labelOnOf({ ...o, ...auto }, id => app.board.get(id)) : undefined;
+      app.board.update(o.id, { ...auto, labelOn: on } as Partial<Line>);
+    }
   }));
 }
 
@@ -115,7 +128,7 @@ function freeEnd(app: App, l: Line, end: 'from' | 'to') {
   const e = l[end];
   const o = app.board.get(e.id!);
   if (!o) return { x: e.x, y: e.y };
-  return e.ax !== undefined && e.ay !== undefined ? { x: o.x + e.ax * o.w, y: o.y + e.ay * o.h } : { x: o.x + o.w / 2, y: o.y + o.h / 2 };
+  return e.ax !== undefined && e.ay !== undefined ? anchorPoint(o, { ax: e.ax, ay: e.ay }) : anchorPoint(o, { ax: 0.5, ay: 0.5 });
 }
 
 /** Kopiert Objekte als neue Objekte (versetzt); Linien zwischen kopierten Objekten bleiben verbunden. */

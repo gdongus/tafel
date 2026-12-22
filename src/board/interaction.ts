@@ -4,7 +4,7 @@ import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
 import { cloneObjects, createAt, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
-import { contains, edgeAnchor, offsetAnchor, type Anchor, anchorFor, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
+import { contains, dockRect, edgeAnchor, offsetAnchor, shiftedParallelEnds, type Anchor, anchorFor, clamp, curveMidpoint, dockedEnds, flattenCurve, labelOnOf, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
 
@@ -26,7 +26,7 @@ type Drag =
   | { kind: 'resize'; handle: Handle; box: Rect; orig: Map<string, Obj>; keepAspect: boolean }
   | { kind: 'create'; start: { x: number; y: number }; cur: { x: number; y: number } }
   | { kind: 'line'; from: Endpoint; cur: { x: number; y: number }; target: Obj | null; moved: boolean }
-  | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null; cur?: { x: number; y: number } }
+  | { kind: 'endpoint'; id: string; end: 'from' | 'to'; target: Obj | null; orig: Line; cur?: { x: number; y: number } }
   | { kind: 'segdrag'; id: string; original: Line; seg: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
   | { kind: 'wptdrag'; id: string; index: number; grab: { x: number; y: number }; startPts: number[]; startWpts: number[]; moved: boolean }
   | { kind: 'curvedrag'; id: string; grab: { x: number; y: number }; startCtrl: number[]; chord?: number[]; moved: boolean }
@@ -290,7 +290,7 @@ export class Interaction {
       const end = this.endpointAt(sel[0], s);
       if (end) {
         this.beginDragAction();
-        this.drag = { kind: 'endpoint', id: sel[0].id, end, target: null };
+        this.drag = { kind: 'endpoint', id: sel[0].id, end, target: null, orig: sel[0] };
         app.state.emit('drag');
         return;
       }
@@ -488,7 +488,10 @@ export class Interaction {
         const ep: Endpoint = d.target ? this.bind(d.target, w) : { x: w.x, y: w.y };
         const pins = dockedEnds(line, id => app.board.get(id));
         const fixed = line.autoDock ? { ...pins, autoDock: undefined, waypoints: routedPoints(line, id => app.board.get(id)).slice(2, -2) } : {};
-        this.schedule(() => app.board.update(d.id, { ...fixed, [d.end]: ep } as Partial<Line>));
+        // Shift against the drag-start ends so repeated moves stay at the same slot.
+        const shifted = ep.id ? shiftedParallelEnds({ ...d.orig, ...fixed, [d.end]: ep },
+          app.board.all().filter(x => x.type === 'line' && x.id !== d.id) as Line[], i => app.board.get(i)) : null;
+        this.schedule(() => app.board.update(d.id, shifted ? { ...fixed, ...shifted } : { ...fixed, [d.end]: ep } as Partial<Line>));
         app.renderer.requestRender();
         return;
       }
@@ -553,7 +556,11 @@ export class Interaction {
         const delta = { x: w.x - d.grab.x, y: w.y - d.grab.y };
         if (Math.hypot(delta.x, delta.y) > 0.01) {
           d.moved = true;
-          this.schedule(() => app.board.update(d.id, { labelAt: [d.startAt.x + delta.x, d.startAt.y + delta.y] } as Partial<Line>));
+          const at = { x: d.startAt.x + delta.x, y: d.startAt.y + delta.y };
+          const patch: Partial<Line> = { labelAt: [at.x, at.y] };
+          const line = app.board.get(d.id);
+          if (line?.type === 'line') patch.labelOn = labelOnOf(line, i => app.board.get(i), at);
+          this.schedule(() => app.board.update(d.id, patch));
           app.renderer.requestRender();
         }
         return;
@@ -866,7 +873,7 @@ export class Interaction {
       }
       return;
     }
-    const id = app.board.create({
+    const id = app.board.connect({
       type: 'line', x: 0, y: 0, w: 0, h: 0, ...this.lineGeometry(d),
       startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
     });
@@ -1215,7 +1222,9 @@ export class Interaction {
     if (!o || o.locked || o.type === 'line' || o.type === 'pen' || o.type === 'comment' || o.type === 'frame' || app.editingId) return [];
     const p0 = worldToScreen(app.cam, o.x, o.y), p1 = worldToScreen(app.cam, o.x + o.w, o.y + o.h);
     if (p1.x - p0.x < 24 || p1.y - p0.y < 24) return [];
-    const cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2;
+    const r = dockRect(o);
+    const rp0 = worldToScreen(app.cam, r.x, r.y), rp1 = worldToScreen(app.cam, r.x + r.w, r.y + r.h);
+    const cx = (rp0.x + rp1.x) / 2, cy = (rp0.y + rp1.y) / 2;
     const points = DOT_ANCHORS.slice(0, 4).map((anchor, side) => {
       const p = offsetAnchor(o, anchor, DOT_OFFSET / this.z);
       return { id: o.id, side, ...worldToScreen(app.cam, p.x, p.y) };
