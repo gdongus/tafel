@@ -502,20 +502,62 @@ function pathPointAt(pts: number[], t: number): Point {
   return { x: pts[pts.length - 2], y: pts[pts.length - 1] };
 }
 
+/**
+ * A label sitting on a short line would hide its arrowhead or nearly all of it. Move it beside the path,
+ * preferably clear of the connected objects. Rendering only: the stored place returns once the line is longer.
+ */
+function besideShortLine(line: Line, pts: number[], p: Point, get: Lookup): Point {
+  const size = labelSizes.get(line);
+  if (!size || pts.length < 4) return p;
+  const { w, h } = size, tip = 7 + line.width * 2.6;
+  let total = 0, covered = 0, first = Infinity, last = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const [ax, ay, bx, by] = pts.slice(i, i + 4), len = Math.hypot(bx - ax, by - ay);
+    // Part of this segment under the label box (Liang-Barsky).
+    let t0 = 0, t1 = 1;
+    for (const [d, lo, hi] of [[bx - ax, p.x - w / 2 - ax, p.x + w / 2 - ax], [by - ay, p.y - h / 2 - ay, p.y + h / 2 - ay]]) {
+      if (d) {
+        t0 = Math.max(t0, Math.min(lo / d, hi / d));
+        t1 = Math.min(t1, Math.max(lo / d, hi / d));
+      } else if (lo > 0 || hi < 0) t1 = -1;
+    }
+    if (t1 > t0) {
+      covered += (t1 - t0) * len;
+      first = Math.min(first, total + t0 * len);
+      last = total + t1 * len;
+    }
+    total += len;
+  }
+  if (!covered || covered <= total * .7 && (line.startCap === 'none' || first >= tip) && (line.endCap === 'none' || total - last >= tip)) return p;
+  const path = polyBounds(pts, line.width / 2 + tip / 2 + 2);
+  const ends = [line.from.id, line.to.id].flatMap(id => { const o = id && get(id); return o ? [dockRect(o)] : []; });
+  const hull = union([path, ...ends])!;
+  const all = { x: hull.x - 4, y: hull.y - 4, w: hull.w + 8, h: hull.h + 8 };
+  const c = center(path);
+  const sides = (r: Rect) => [{ x: c.x, y: r.y - h / 2 }, { x: r.x + r.w + w / 2, y: c.y }, { x: c.x, y: r.y + r.h + h / 2 }, { x: r.x - w / 2, y: c.y }];
+  const cost = (q: Point) => ends.reduce((sum, r) => sum +
+    Math.max(0, Math.min(q.x + w / 2, r.x + r.w) - Math.max(q.x - w / 2, r.x)) * Math.max(0, Math.min(q.y + h / 2, r.y + r.h) - Math.max(q.y - h / 2, r.y)), 0) * 1000 +
+    Math.hypot(q.x - p.x, q.y - p.y);
+  return [...sides(path), ...sides(all)].reduce((best, q) => cost(q) < cost(best) - 1e-6 ? q : best);
+}
+
 /** Label centre on an already flattened path: labelOn wins, then labelAt, then the middle. */
-export function labelPosOn(line: Pick<Line, 'labelAt' | 'labelOn'>, pts: number[]): { x: number; y: number } {
+export function labelPosOn(line: Pick<Line, 'labelAt' | 'labelOn'>, pts: number[], get?: Lookup): { x: number; y: number } {
   if (validLabelOn(line.labelOn)) {
-    const p = pathPointAt(pts, line.labelOn![0]);
-    return { x: p.x + line.labelOn![1], y: p.y + line.labelOn![2] };
+    const [t, dx, dy] = line.labelOn!;
+    const p = pathPointAt(pts, t), q = { x: p.x + dx, y: p.y + dy };
+    // Only labels on the line move aside, never one that somebody placed next to it.
+    return get && Math.hypot(dx, dy) < 1 ? besideShortLine(line as Line, pts, q, get) : q;
   }
   const at = finitePairs(line.labelAt);
   if (at) return { x: at[0], y: at[1] };
-  return polyMidpoint(pts);
+  const mid = polyMidpoint(pts);
+  return get ? besideShortLine(line as Line, pts, mid, get) : mid;
 }
 
 /** Mögliche Mitte der Beschriftung: Lage auf der Linie, explizite Position oder Linienmitte. */
 export function labelPosOf(line: Route & Pick<Line, 'labelAt' | 'labelOn'>, get: Lookup): { x: number; y: number } {
-  return labelPosOn(line, polyOf(line, get));
+  return labelPosOn(line, polyOf(line, get), get);
 }
 
 /** [t, dx, dy] for a label centre on the current (flattened) route; default: labelAt or path middle. */
@@ -1071,7 +1113,7 @@ export function objBounds(o: Obj, get: Lookup): Rect {
     const pts = polyOf(o, get);
     const b = polyBounds(pts, o.width + 6);
     if (o.label?.trim()) {
-      const lp = labelPosOn(o, pts);
+      const lp = labelPosOn(o, pts, get);
       const { w, h } = labelSizes.get(o) ?? { w: 140, h: 32 };
       const lb = { x: lp.x - w / 2, y: lp.y - h / 2, w, h };
       return { x: Math.min(b.x, lb.x), y: Math.min(b.y, lb.y), w: Math.max(b.x + b.w, lb.x + lb.w) - Math.min(b.x, lb.x), h: Math.max(b.y + b.h, lb.y + lb.h) - Math.min(b.y, lb.y) };

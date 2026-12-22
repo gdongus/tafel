@@ -192,9 +192,11 @@ export class Editor {
           patch.labelAt = undefined;
           patch.labelOn = undefined;
         } else if (!validLabelOn(o.labelOn)) {
-          const lp = labelPosOf(o, id => this.app.board.get(id));
+          // Gespeichert wird der Platz auf der Linie; auf kurzen Linien weicht nur die Anzeige aus.
+          const get = (id: string) => this.app.board.get(id);
+          patch.labelOn = labelOnOf(o, get);
+          const lp = labelPosOf({ ...o, labelOn: patch.labelOn }, get);
           patch.labelAt = [lp.x, lp.y];
-          patch.labelOn = labelOnOf(o, id => this.app.board.get(id), lp);
         }
       }
       if (o.type === 'text') {

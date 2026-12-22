@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { Board } from '../../src/model/board';
 import { mapLinePoints } from '../../src/commands';
-import { labelOnOf, labelPosOf, linePoints, offsetAnchor, polyOf, textRects, dockRect } from '../../src/model/geom';
+import { labelOnOf, labelPosOf, labelSizes, linePoints, offsetAnchor, polyOf, textRects, dockRect } from '../../src/model/geom';
 import { validateObjects } from '../../src/io/validate';
 import { adaptSlide, collectPrims } from '../../src/io/pptx';
 import type { Obj, TextObj } from '../../src/model/types';
@@ -283,5 +283,44 @@ describe('TextDock_When_text_is_short_in_a_wide_box', () => {
     // 'Hi' at 22px measures 26.4, +4 = 30.4 wide; the line starts 6 units out.
     expect(conn?.a.x).toBeCloseTo(36.4);
     expect(conn?.a.y).toBeCloseTo(14.5);
+  });
+});
+
+describe('Label_When_the_line_is_too_short_for_it', () => {
+  const setup = (gap: number, patch = {}) => {
+    const objs: Record<string, Obj> = { a: note('a', 0, 0), b: note('b', 100 + gap, 0) };
+    const get = (id: string) => objs[id];
+    const line = {
+      id: 'l', type: 'line', x: 0, y: 0, w: 0, h: 0, z: 2, style: 'straight', width: 2, color: 'dark', dashed: false,
+      startCap: 'none', endCap: 'arrow', label: 'führt zu', labelOn: [0.5, 0, 0],
+      from: { id: 'a', x: 0, y: 0, ax: 1, ay: 0.5 }, to: { id: 'b', x: 0, y: 0, ax: 0, ay: 0.5 }, ...patch,
+    } as Extract<Obj, { type: 'line' }>;
+    labelSizes.set(line, { w: 66, h: 26 });
+    return { line, get, objs };
+  };
+
+  it('then_it_moves_beside_the_line_and_keeps_the_arrowhead_free', () => {
+    const { line, get } = setup(80);
+    const p = labelPosOf(line, get);
+    expect(p.x).toBeCloseTo(140, 5);
+    expect(Math.abs(p.y - 50) - 13).toBeGreaterThanOrEqual(6);
+    // Clear of both notes.
+    expect(p.x - 33).toBeGreaterThanOrEqual(100);
+    expect(p.x + 33).toBeLessThanOrEqual(180);
+  });
+
+  it('then_it_stays_on_a_line_with_enough_room', () => {
+    const { line, get } = setup(200);
+    expect(labelPosOf(line, get)).toEqual({ x: 200, y: 50 });
+  });
+
+  it('then_a_place_chosen_by_hand_is_kept', () => {
+    const { line, get } = setup(80, { labelOn: [0.5, 0, 5] });
+    expect(labelPosOf(line, get)).toEqual({ x: 140, y: 55 });
+  });
+
+  it('then_the_stored_place_on_the_line_is_unchanged', () => {
+    const { line, get } = setup(80, { labelOn: undefined });
+    expect(labelOnOf(line, get)).toEqual([0.5, 0, 0]);
   });
 });

@@ -203,7 +203,7 @@ export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPe
       cap(true, o.endCap);
     }
     if (o.label?.trim()) {
-      const lp = labelPosOn(o, flat);
+      const lp = labelPosOn(o, flat, get);
       const lay = labelLayout(o.label, theme);
       const measure = measurer(theme.font('--font-ui'), 400);
       const tw = widest(lay.lines, measure, 14), th = lay.height;

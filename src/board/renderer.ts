@@ -748,7 +748,7 @@ export class Renderer {
     drawCap(g, path, true, o.endCap, o.width, color);
     n.c.addChild(g);
     if (o.label?.trim()) {
-      const lp = labelPosOn(o, poly);
+      const lp = labelPosOn(o, poly, id => this.board.get(id));
       const layout = labelLayout(o.label, this.theme);
       const t = new Text({ text: layout.lines.join('\n'), resolution: this.textRes, style: { fontFamily: this.theme.font('--font-ui'), fontSize: 14, lineHeight: layout.lineHeight, align: 'center', fill: this.theme.color('--text') } });
       t.anchor.set(0.5);

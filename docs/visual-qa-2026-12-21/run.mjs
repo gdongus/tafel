@@ -979,6 +979,9 @@ async function INIT_FN() {
           const pts = style === 'curve' ? (polyFlat || flattenPath(rawLine || [], 'curve')) : (rawLine || []);
           lp = polyMidpoint(pts);
         }
+        // Once drawn, the real place counts: labels move beside lines that are too short for them.
+        const drawn = renderer.nodes.get(info.lineId)?.text;
+        if (drawn) lp = { x: drawn.x, y: drawn.y };
         labelPos = lp;
         if (lp && Number.isFinite(lp.x) && Number.isFinite(lp.y)) {
           labelBox = { x: lp.x - li.w / 2 - 8, y: lp.y - li.h / 2 - 4, w: li.w + 16, h: li.h + 8 };
@@ -1487,19 +1490,23 @@ async function INIT_FN() {
   async function runCell(spec, cell) {
     state.currentCase = spec.id;
     const info = createSpecObjects(spec);
-    const pre = computeGeometry(spec, info);
+    let pre = computeGeometry(spec, info);
     const inner = { x: cell.x + 5, y: cell.y + 25, w: cell.w - 10, h: cell.h - 30 };
-    const fit = Math.min(inner.w / pre.bbox.w, inner.h / pre.bbox.h);
-    const zoom = Math.min(1.25, fit);
-    const cx = pre.bbox.x + pre.bbox.w / 2;
-    const cy = pre.bbox.y + pre.bbox.h / 2;
-    const cam = {
-      x: inner.x + inner.w / 2 - cx * zoom,
-      y: inner.y + inner.h / 2 - cy * zoom,
-      z: zoom,
+    let zoom, cam, settled;
+    const show = async () => {
+      zoom = Math.min(1.25, inner.w / pre.bbox.w, inner.h / pre.bbox.h);
+      cam = {
+        x: inner.x + inner.w / 2 - (pre.bbox.x + pre.bbox.w / 2) * zoom,
+        y: inner.y + inner.h / 2 - (pre.bbox.y + pre.bbox.h / 2) * zoom,
+        z: zoom,
+      };
+      app.setCam(cam);
+      settled = await settle(info.roles.map(r => r.id), info.imageIds);
     };
-    app.setCam(cam);
-    const settled = await settle(info.roles.map(r => r.id), info.imageIds);
+    await show();
+    const planned = pre.labelPos;
+    pre = computeGeometry(spec, info);
+    if (planned && Math.hypot(planned.x - pre.labelPos.x, planned.y - pre.labelPos.y) > 0.5) await show();
     const flags = checkCase(spec, info, pre);
     if (!settled) state.errors.push({ case: spec.id, type: 'unsettled', message: 'rendering did not settle' });
     const errs = takeErrors(spec.id);
@@ -1520,9 +1527,10 @@ async function INIT_FN() {
   }
 
   async function finishSingle(cam, zoom) {
-    const { spec, info, pre } = state.active;
+    const { spec, info } = state.active;
     app.setCam(cam);
     const settled = await settle(info.roles.map(r => r.id), info.imageIds);
+    const pre = computeGeometry(spec, info);
     const flags = checkCase(spec, info, pre);
     if (!settled) state.errors.push({ case: spec.id, type: 'unsettled', message: 'rendering did not settle' });
     const errs = takeErrors(spec.id);

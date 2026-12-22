@@ -61,7 +61,7 @@ export function hitObj(board: Board, o: Obj, x: number, y: number, z: number, to
       const pts = polyOf(o, id => board.get(id));
       if (distToPoly(x, y, pts) <= Math.max(tol, o.width / 2 + 3 / z)) return true;
       if (o.label?.trim()) {
-        const lp = labelPosOn(o, pts);
+        const lp = labelPosOn(o, pts, id => board.get(id));
         return insideLabel(o, x - lp.x, y - lp.y) || Math.hypot(x - lp.x, y - lp.y) <= 20 / z;
       }
       return false;

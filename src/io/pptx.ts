@@ -1,4 +1,4 @@
-import { union, contains, flattenCurve, intersects, labelPosOn, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox, textRects } from '../model/geom';
+import { union, contains, flattenCurve, intersects, labelPosOn, labelSizes, objBounds, polyBounds, polyOf, roundRadius, routedPoints, shapePolygon, shapeTextBox, textRects } from '../model/geom';
 import type { Frame, Cap, Fill, InkColor, Obj, Rect, TextAlign } from '../model/types';
 import { layoutText, measurer, visibleTextRect, NOTE_PAD, noteSpacing, NOTE_WEIGHT, type Layout } from '../board/text';
 
@@ -419,11 +419,13 @@ export function collectPrims(
         capPrim(true, o.endCap);
       }
       if (o.label?.trim()) {
-        const lp = labelPosOn(o, flat);
         const lay = text.layout(o.label, 180, 100000, 14, theme.font('--font-ui'), 400);
         const meas = text.measure(theme.font('--font-ui'), 400);
         const tw = lay.lines.reduce((mm, l) => Math.max(mm, meas(l, 14)), 0);
         const th = lay.height;
+        // Copies for the slide layout have no measured size yet.
+        labelSizes.set(o, { w: tw + 16, h: th + 8 });
+        const lp = labelPosOn(o, flat, get);
         rounded(lp.x - tw / 2 - 8, lp.y - th / 2 - 4, tw + 16, th + 8, 6, solid(theme.color('--surface'), 0.94), solid(stroke.c, stroke.a * 0.35), 1);
         txt({ x: lp.x - tw / 2, y: lp.y - th / 2, w: tw, h: th }, lay.lines, 14, lay.lineHeight, 'center', solid(theme.color('--text')), false, 'ui');
       }
