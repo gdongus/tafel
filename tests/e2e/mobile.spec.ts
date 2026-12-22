@@ -716,6 +716,7 @@ test('Presentation_When_swiping_again_during_the_slide_change_then_the_next_slid
   await expect(title).toContainText('2 / 3');
   await t.swipe([300, 300], [120, 300]);
   await expect(title).toContainText('3 / 3');
+});
 
 test('Mobile_When_tapping_the_overflow_hint_then_the_note_is_selected', async ({ page }) => {
   await open(page);
