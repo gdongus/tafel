@@ -49,19 +49,23 @@ test.describe('Export_When_saving_the_board', () => {
     expect(html.indexOf('<!--LICENSES')).toBeGreaterThanOrEqual(0);
     expect(html.indexOf('<!--LICENSES')).toBeLessThan(300);
     expect(html.indexOf('charset')).toBeLessThan(200);
-    expect(html).toContain('pixi.js');
-    // Store each license text once to keep exports compact.
-    const block = html.slice(html.indexOf('<!--LICENSES'), html.indexOf('-->', html.indexOf('<!--LICENSES')));
-    expect(block.length).toBeLessThan(11000);
-    // Include license terms for libraries bundled with simple-peer.
-    for (const name of ['simple-peer', 'buffer', 'readable-stream', 'events (Browserify)', 'err-code']) expect(block).toContain(name);
-    expect(block).not.toContain('License: ');
+    // The notices themselves travel compressed; the comment says where to read them.
+    expect(html.slice(0, 500)).toContain('choose Licenses in the board menu');
     // Datei in einem frischen Browser öffnen: das Board ist enthalten
     const ctx = await browser.newContext();
     const p2 = await ctx.newPage();
     await p2.goto(`file://${path}?sig=`);
     await p2.waitForFunction(() => (window as unknown as { tafel?: unknown }).tafel);
     await expect.poll(async () => (await byType(p2, 'note')).map(n => n.text)).toEqual(['In der Datei']);
+    // Every bundled library is named in the exported copy, each license text only once.
+    await p2.locator('.topleft [data-menu]').click();
+    await p2.getByRole('menuitem', { name: 'Licenses' }).click();
+    const block = (await p2.locator('.dialog.licenses pre').textContent())!.split('Roboto 350 and 700')[0];
+    expect(block.length).toBeLessThan(11000);
+    for (const name of ['tafel 0', 'pixi.js', 'earcut', 'eventemitter3', 'yjs', 'lib0', 'y-webrtc', 'y-indexeddb', 'y-protocols']) expect(block).toContain(name);
+    expect(block.match(/Permission is hereby granted/g)).toHaveLength(1);
+    expect(block).not.toContain('License: ');
+    await p2.locator('.dialog.licenses').getByRole('button', { name: 'Close' }).click();
     // Aus der geöffneten Datei erneut speichern: beide Stände bleiben erhalten
     await createNote(p2, 300, 300, 'Zweiter Stand');
     const dl2 = await exportAs(p2, 'HTML');
@@ -87,7 +91,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_the_app_code_is_compressed_and_the_page_still_starts', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(380 * 1024);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(320 * 1024);
     expect(text).toContain('id="tafel-app"');
     expect(text).not.toContain('<script type="module"');
     await open(page);
@@ -99,7 +103,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_styles_and_code_travel_compressed_and_the_charset_comes_first', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(380 * 1024);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(320 * 1024);
     expect(text).not.toContain('<style');
     expect(text.indexOf('charset')).toBeLessThan(200);
     await open(page);
@@ -129,7 +133,7 @@ test.describe('Export_When_saving_a_small_board', () => {
     expect(html).not.toContain('data-boot');
     expect(html).not.toContain('id="tafel-run"');
     expect(html.split('<!--LICENSES').length - 1).toBe(1);
-    expect(bytes.length).toBeLessThan(380 * 1024);
+    expect(bytes.length).toBeLessThan(320 * 1024);
   });
 });
 

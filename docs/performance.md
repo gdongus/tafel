@@ -77,3 +77,17 @@ The file stores the style elements and application code in a single payload sepa
 | Replace zlib level 9 with 15 iterations of Zopfli (`@gfx/zopfli`, build only) | 11 kB |
 
 Zopfli added about 3.5 seconds to the build, increasing total time from 1.4 to 4.9 seconds. At startup the browser decompresses the payload with `DecompressionStream`, inserts the styles into `<head>` and executes the code. GitHub Pages already compresses transfers, so load times changed little. With 4× CPU throttling, the median time until `window.tafel` appeared across five runs per version fell from 1.47 to 1.33 seconds. Run-to-run variation in the GPU-less container exceeded that difference.
+
+### December 22, 2026
+
+Three changes reduced `dist/index.html` from 378 kB to 295 kB. The limit is now 320 KiB.
+
+| Change | Approximate savings |
+|---|---|
+| Pack the payload with LZMA (`lzma1`, build only) instead of gzip, and the fonts as raw data within it | 45 kB |
+| Replace `simple-peer` with `src/collab/rtc-peer.ts` | 30 kB |
+| Move the license notices into the payload | 7 kB |
+
+Browsers have no built-in LZMA support, so the file carries its own decoder (`src/boot/lzma.ts`). Unpacking takes about 75 ms on the test machine. With 4× CPU throttling, the median time until `window.tafel` appeared across seven runs per version rose from 1.8 to 2.0 seconds.
+
+`rtc-peer.ts` uses the same signaling messages as `simple-peer`, so boards exported with older versions still connect. It also fixes calls that cross: when two browsers called each other at the same moment, `simple-peer` reported a connection but delivered no data.

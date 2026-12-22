@@ -24,9 +24,9 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@gfx/zopfli": "1.0.15",
     "@playwright/test": "1.63.0",
     "fake-indexeddb": "^6.2.9",
+    "lzma1": "0.8.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4",

@@ -91,10 +91,9 @@ export function openForeignBoard(ctx: Ctx): Promise<'own' | 'insert' | null> {
 
 // ---------- Licenses ----------
 
-/** The build inserts bundled library notices as a comment in the document head. */
+/** The build ships the notices of the bundled libraries in the compressed payload. */
 export function openLicenses(ctx: Ctx): void {
-  let text = 'Library notices are available in the production build.';
-  for (const n of [...document.childNodes, ...document.head.childNodes]) if (n.nodeType === Node.COMMENT_NODE && n.nodeValue?.startsWith('LICENSES')) text = n.nodeValue.slice(9);
+  const text = window.tafelBoot?.licenses ?? 'Library notices are available in the production build.';
   const el = html(`<div class="dialog licenses" lang="en" role="dialog" aria-label="Licenses"><header><h2>Licenses</h2>
     <button type="button" class="btn-icon" aria-label="Close">${icon('x')}</button></header><div class="body"><pre></pre></div></div>`);
   el.querySelector('pre')!.textContent = text + '\n\nRoboto 350 and 700\n' + robotoLicense;

@@ -57,7 +57,7 @@ pnpm exec vitest run
 pnpm exec playwright test --project=chromium --project=iphone --project=android
 ```
 
-To customize the appearance, edit the colors, fonts and spacing in `src/styles/theme.css` and run `pnpm build`. The built file contains the compressed theme. The size limit for `dist/index.html` is 380 KiB (389,120 bytes).
+To customize the appearance, edit the colors, fonts and spacing in `src/styles/theme.css` and run `pnpm build`. The built file contains the compressed theme. The size limit for `dist/index.html` is 320 KiB (327,680 bytes).
 
 ## Documentation
 
@@ -84,7 +84,7 @@ tafel is available under the [MIT License](LICENSE), copyright (c) 2026 tafel au
 
 ## Third-party licenses
 
-The build places the MIT, BSD-3-Clause and ISC notices for bundled libraries in an HTML comment immediately after the character encoding declaration. This includes dependencies bundled inside `simple-peer`. Libraries with identical license text share a single copy of that text. The block is about 10 kB and travels with every HTML export.
+The build collects the MIT, BSD-3-Clause and ISC notices of the bundled libraries. They travel compressed with the app code in every HTML export, and a comment at the top of the file says where to read them. Libraries with identical license text share a single copy of that text.
 
 Notes and shapes use an embedded subset of Roboto 350 under the [SIL Open Font License 1.1](src/fonts/OFL.txt). It includes printable ASCII, German umlauts, ß, the euro sign and selected punctuation. System fonts cover other characters and the rest of the interface. The icons are original artwork.
 

@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipAsync } from '@gfx/zopfli';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { compress } from 'lzma1';
 import { defineConfig, minifySync, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { decode, encode } from './src/boot/base122.ts';
+import { lzma } from './src/boot/lzma.ts';
 import { licenseProblem } from './vite.license.ts';
 
 /**
@@ -76,29 +79,8 @@ function pixiWebglOnly(): Plugin {
 }
 
 /**
- * Prebuilt bundles include dependencies that do not appear as separate modules.
- * simple-peer also ships Browserify shims for events and process without installing them.
- */
-const PREBUILT: Record<string, Array<{ name: string; license: string; notice: string }>> = {
-  'simple-peer': [
-    { name: 'events (Browserify)', license: 'MIT', notice: 'Copyright Joyent, Inc. and other Node contributors.' },
-    { name: 'process (Browserify)', license: 'MIT', notice: 'Copyright (c) 2013 Roman Shtylman <shtylman@gmail.com>' },
-  ],
-};
-
-/** Collect the package and its runtime dependencies from the pnpm layout. */
-function withDependencies(dir: string, seen: Set<string>): void {
-  const real = realpathSync(dir);
-  if (seen.has(real)) return;
-  seen.add(real);
-  const pkg = JSON.parse(readFileSync(join(real, 'package.json'), 'utf8')) as { name: string; dependencies?: Record<string, string> };
-  const base = join(real, ...pkg.name.split('/').map(() => '..'));
-  for (const dep of Object.keys(pkg.dependencies ?? {})) withDependencies(join(base, dep), seen);
-}
-
-/**
- * Keep notices for MIT, BSD and ISC libraries after the charset declaration.
- * The Licenses dialog and exported boards both read this comment.
+ * Collect the notices of the MIT, BSD and ISC libraries in a comment after the charset declaration.
+ * compressApp moves its text into the payload, where the Licenses dialog reads it.
  */
 function licenseNotice(): Plugin {
   const dirs = new Set<string>();
@@ -123,11 +105,7 @@ function licenseNotice(): Plugin {
         // Start with the project MIT license, then collect the libraries.
         all.add(realpathSync('.'));
         for (const dir of dirs) {
-          const name = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string }).name;
-          if (PREBUILT[name]) {
-            withDependencies(dir, all);
-            extras.push(...PREBUILT[name]);
-          } else all.add(realpathSync(dir));
+          all.add(realpathSync(dir));
         }
         for (const dir of all) {
           const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string; author?: string | { name: string } };
@@ -174,23 +152,24 @@ function licenseNotice(): Plugin {
 }
 
 /**
- * Nutzlast gzip-komprimiert (Base122, src/boot/base122.ts) statt als Klartext in der Datei:
- * Das schrumpft die Datei und jeden exportierten Board-Stand um mehr als die Hälfte. Die
- * Nutzlast beginnt mit den <style>-Elementen der Seite (je mit data-boot markiert), dann
- * ein NUL-Trenner, dann der App-Code. Ein kleiner Bootstrap entpackt die Nutzlast beim Start
- * (DecompressionStream), setzt die Styles ans Ende des <head> und führt den Code danach als
- * Modul #tafel-run aus (wie zuvor das verzögerte Modulskript). Der HTML-Export lässt
- * #tafel-run und [data-boot] weg (src/io/files.ts), damit Code und CSS nicht doppelt in
- * exportierte Boards gelangen. decode wird per decode.toString() eingebettet, damit genau
- * die getestete Funktion in der Datei läuft. Komprimiert wird mit Zopfli (@gfx/zopfli,
- * Apache-2.0, nur Build-Zeit, nicht in der Datei) statt zlib Stufe 9: 15 Iterationen
- * sparen rund 11 kB und kosten rund 3,5 s Build-Zeit (gemessen).
- * Ohne DecompressionStream zeigt der Bootstrap stattdessen eine Meldung in #app.
+ * Die Nutzlast steht LZMA-komprimiert (src/boot/lzma.ts) und als Text kodiert (Base122, src/boot/base122.ts)
+ * in der Datei. Das schrumpft die Datei und jeden exportierten Board-Stand auf weniger als ein Drittel.
+ * Die Nutzlast besteht aus fünf Teilen, deren Längen in Byte in data-parts stehen: <style>-Elemente der Seite
+ * (je mit data-boot markiert), Lizenztexte, App-Code, Roboto 350 und Roboto 700. Ein kleiner Bootstrap entpackt
+ * sie beim Start, setzt die Styles ans Ende des <head>, legt Lizenzen und Schriften in window.tafelBoot ab und
+ * führt den Code als Modul #tafel-run aus (wie zuvor das verzögerte Modulskript). Der HTML-Export lässt
+ * #tafel-run und [data-boot] weg (src/io/files.ts), damit Code und CSS nicht doppelt in exportierte Boards
+ * gelangen. decode und lzma werden per toString() eingebettet, damit genau die getesteten Funktionen in der
+ * Datei laufen. Der Packer lzma1 (MIT oder Apache-2.0) läuft nur beim Build.
+ * Browser ohne DecompressionStream sind zu alt für den Rest der App und bekommen eine Meldung in #app.
  * Der Hook muss nach viteSingleFile laufen: Es setzt den Code erst in generateBundle (post)
  * in die Datei, in transformIndexHtml stünde nur der leere Platzhalter mit src.
  */
+const LZMA = { lc: 3, lp: 0, pb: 0 };
+/** An .lzma file starts with 13 bytes of parameters and length, which the bootstrap already knows. */
+const LZMA_HEADER = 13;
 function compressApp(): Plugin {
-  const source = `!function(){${decode.toString()}if(typeof DecompressionStream=='undefined'){addEventListener('DOMContentLoaded',()=>{var m=document.getElementById('app');m.style.padding='24px';m.textContent='Bitte öffne tafel in einem aktuellen Browser.'});return}var a=decode(document.getElementById('tafel-app').textContent);new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(c){var at=c.indexOf('\\u0000');if(at>=0){document.head.insertAdjacentHTML('beforeend',c.slice(0,at));c=c.slice(at+1)}var r=function(){var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=c;document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()})}();`;
+  const source = `!function(){${decode.toString()};${lzma.toString()};if(typeof DecompressionStream=='undefined'){addEventListener('DOMContentLoaded',()=>{var m=document.getElementById('app');m.style.padding='24px';m.textContent='Bitte öffne tafel in einem aktuellen Browser.'});return}var e=document.getElementById('tafel-app'),n=e.dataset.parts.split(',').map(Number),u=lzma(decode(e.textContent),n.reduce((a,b)=>a+b),${LZMA.lc},${LZMA.lp},${LZMA.pb}),at=0,p=n.map(k=>u.slice(at,at+=k)),t=b=>new TextDecoder().decode(b);document.head.insertAdjacentHTML('beforeend',t(p[0]));window.tafelBoot={licenses:t(p[1]),fonts:p.slice(3)};var r=()=>{var s=document.createElement('script');s.type='module';s.id='tafel-run';s.textContent=t(p[2]);document.head.append(s)};document.readyState=='loading'?addEventListener('DOMContentLoaded',r):r()}();`;
   const bootstrap = `<script>${minifySync('boot.js', source).code}</script>`;
   return {
     name: 'tafel-compress-app',
@@ -198,22 +177,30 @@ function compressApp(): Plugin {
     enforce: 'post',
     generateBundle: {
       order: 'post',
-      async handler(_options, bundle) {
+      handler(_options, bundle) {
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== 'asset' || !chunk.fileName.endsWith('.html')) continue;
-          const html = String(chunk.source);
-          // Styles aus der Seite in die Nutzlast vor den Code legen (s. Kommentar oben).
+          // Styles und Lizenztexte aus der Seite in die Nutzlast legen (s. Kommentar oben).
           const styles: string[] = [];
-          const page = html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, s => {
+          let licenses = '';
+          const page = String(chunk.source).replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, s => {
             styles.push(s.replace('<style', '<style data-boot'));
             return '';
+          }).replace(/<!--LICENSES\n([\s\S]*?)\n-->/, (_, text: string) => {
+            licenses = text;
+            return '<!--LICENSES: tafel and its libraries are under the MIT, BSD-3-Clause and ISC licenses, Roboto under the OFL. All notices are in this file: open it and choose Licenses in the board menu.-->';
           });
+          if (!licenses) throw new Error('tafel-compress-app: license notices missing');
           const matches = [...page.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)];
           if (matches.length !== 1) throw new Error(`tafel-compress-app: genau ein Inline-Modulskript erwartet, ${matches.length} gefunden`);
           if (!matches[0][1].trim()) throw new Error('tafel-compress-app: Inline-Modulskript ist leer – hat viteSingleFile den Code noch nicht eingesetzt?');
           const m = matches[0];
-          const coded = encode(await gzipAsync(Buffer.from(styles.join('') + '\u0000' + m[1], 'utf8'), { numiterations: 15, blocksplittingmax: 0 }));
-          const replacement = `<script type="application/octet-stream" id="tafel-app">${coded}</script>\n${bootstrap}`;
+          const parts = [
+            ...[styles.join(''), licenses, m[1]].map(s => Buffer.from(s, 'utf8')),
+            ...[350, 700].map(w => gunzipSync(readFileSync(`src/fonts/roboto-${w}.ttf.gz`))),
+          ];
+          const packed = compress(Buffer.concat(parts), { level: 9, niceLen: 273, depth: 1000, ...LZMA }).subarray(LZMA_HEADER);
+          const replacement = `<script type="application/octet-stream" id="tafel-app" data-parts="${parts.map(p => p.length)}">${encode(packed)}</script>\n${bootstrap}`;
           const at = m.index ?? 0;
           chunk.source = page.slice(0, at) + replacement + page.slice(at + m[0].length);
         }
@@ -225,6 +212,8 @@ function compressApp(): Plugin {
 // Vite dient nur als Packer: alles landet in einer einzigen dist/index.html.
 export default defineConfig({
   base: './',
+  // y-webrtc imports simple-peer; tafel ships its own small replacement.
+  resolve: { alias: { 'simple-peer/simplepeer.min.js': fileURLToPath(new URL('./src/collab/rtc-peer.ts', import.meta.url)) } },
   plugins: [pixiWebglOnly(), csp(), themeBlock(), viteSingleFile({ removeViteModuleLoader: true }), licenseNotice(), compressApp()],
   build: {
     target: 'es2022',
