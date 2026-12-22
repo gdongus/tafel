@@ -327,10 +327,22 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
       const head = title ? title.height * Math.min(1, title.limit) : 36;
       // PowerPoint retains objects outside the slide. Filter before embedding any media or text.
       const only = new Set([f.id]);
+      const clips = new Map<string, Rect>();
+      const rect: Rect = { x: f.x, y: f.y, w: f.w, h: f.h };
       for (const o of objects) {
-        if (o.type !== 'frame' && contains(f, objBounds(o, id => app.board.get(id)))) only.add(o.id);
+        if (o.type === 'frame') continue;
+        const b = objBounds(o, id => app.board.get(id));
+        if (contains(f, b)) only.add(o.id);
+        else if (vector ? intersects(b, f) : o.type !== 'line' && intersects({ x: b.x + b.w / 2, y: b.y + b.h / 2, w: 0, h: 0 }, f)) {
+          // The picture clips at the frame edge like the PDF. Editable shapes cannot be clipped, so
+          // they come along whole, but only on the slide that holds their centre.
+          only.add(o.id);
+          clips.set(o.id, rect);
+        }
       }
-      specs.push({ area: { x: f.x, y: f.y - head, w: f.w, h: f.h + head }, only, frame: f });
+      // An editable connector between two objects of this slide belongs to it, even if it bulges out.
+      for (const o of objects) if (o.type === 'line' && o.from.id && o.to.id && only.has(o.from.id) && only.has(o.to.id)) only.add(o.id);
+      specs.push({ area: { x: f.x, y: f.y - head, w: f.w, h: f.h + head }, only, frame: f, clips });
     });
   } else {
     if (scope === 'selection' && !app.state.selection.size) return 0;

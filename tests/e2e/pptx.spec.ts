@@ -85,6 +85,31 @@ test.describe('Pptx_When_exporting_frames', () => {
     expect(slideText(entries, 2)).not.toContain('BetaInhalt');
   });
 
+  test('then_overhanging_notes_and_their_connectors_are_on_the_slide', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const t = (window as unknown as { tafel: { board: { create(o: unknown): string } } }).tafel;
+      const note = (x: number, y: number, text: string) => t.board.create({ type: 'note', x, y, w: 120, h: 120, color: 'yellow', text, fontSize: 16, align: 'center' });
+      t.board.create({ type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Erster', fill: 'white' });
+      t.board.create({ type: 'frame', x: 460, y: 0, w: 400, h: 300, title: 'Zweiter', fill: 'white' });
+      const inside = note(40, 60, 'Innen'), over = note(330, 60, 'Ueberstehend');
+      const other = note(600, 60, 'Nebenan');
+      const line = (from: string, to: string, label: string) => t.board.create({ type: 'line', from: { id: from, x: 0, y: 0, ax: .5, ay: .5 }, to: { id: to, x: 0, y: 0, ax: .5, ay: .5 }, x: 0, y: 0, w: 0, h: 0, style: 'straight', startCap: 'none', endCap: 'arrow', color: 'dark', width: 2, label });
+      line(inside, over, 'dabei');
+      line(over, other, 'dazwischen');
+    });
+    const { entries } = await exportPptx(page, { scope: 'Frames als Folien' });
+    for (const text of ['Innen', 'Ueberstehend', 'dabei']) expect(slideText(entries, 1)).toContain(text);
+    for (const text of ['Nebenan', 'dazwischen']) expect(slideText(entries, 1)).not.toContain(text);
+    expect(slideText(entries, 2)).toContain('Nebenan');
+    expect(slideText(entries, 2)).not.toContain('Ueberstehend');
+    // The picture export cuts them at the frame edge like the PDF does.
+    const vector = await exportPptx(page, { scope: 'Frames als Folien', vector: true });
+    const svg = vector.entries.get('ppt/media/slide1.svg')!.toString('utf8');
+    expect(svg).toContain('Ueberstehend');
+    expect(svg).toContain('clip');
+  });
+
   test('then_editable_and_vector_exports_use_the_same_proportional_fit', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
