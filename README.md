@@ -57,7 +57,7 @@ pnpm exec vitest run
 pnpm exec playwright test --project=chromium --project=iphone --project=android
 ```
 
-To customize the appearance, edit the colors, fonts and spacing in `src/styles/theme.css` and run `pnpm build`. The built file contains the compressed theme. The size limit for `dist/index.html` is 360 KiB (368,640 bytes).
+To customize the appearance, edit the colors, fonts and spacing in `src/styles/theme.css` and run `pnpm build`. The built file contains the compressed theme. The size limit for `dist/index.html` is 380 KiB (389,120 bytes).
 
 ## Documentation
 

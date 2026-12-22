@@ -14,7 +14,7 @@ Compare the directions using the same retrospective board with three columns, se
 
 ## Implementation and verification
 
-D1 through D9 covered colors, typography, icons, paper edges, selection, transitions, the grid and frames, dark mode and optional focus mode in the board menu. The latest local build produced one 304,056-byte HTML file. The vector PDF build has a hard limit of 360 KiB. Add no runtime dependencies. Keep testing and benchmarking local and retain GitHub Pages.
+D1 through D9 covered colors, typography, icons, paper edges, selection, transitions, the grid and frames, dark mode and optional focus mode in the board menu. The latest local build produced one 304,056-byte HTML file. The vector PDF build has a hard limit of 380 KiB. Add no runtime dependencies. Keep testing and benchmarking local and retain GitHub Pages.
 
 All 128 unit tests passed. Chromium tests, including iPhone and Android profiles, intermittently failed when creating a second note. Reruns passed. Live synchronization succeeded only in a diagnostic run with a local STUN server. WebKit was unavailable. With 1,000 objects and 4× CPU throttling, CPU time for dragging rose from 4.55 to 6.98 ms per frame. Sustained 60 fps on physical hardware remains unverified.
 

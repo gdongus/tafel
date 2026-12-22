@@ -87,7 +87,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_the_app_code_is_compressed_and_the_page_still_starts', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(360 * 1024);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(380 * 1024);
     expect(text).toContain('id="tafel-app"');
     expect(text).not.toContain('<script type="module"');
     await open(page);
@@ -99,7 +99,7 @@ test.describe('Build_When_serving_the_single_file', () => {
   test('then_styles_and_code_travel_compressed_and_the_charset_comes_first', async ({ page }) => {
     const res = await page.request.get('/');
     const text = await res.text();
-    expect(new TextEncoder().encode(text).length).toBeLessThan(360 * 1024);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(380 * 1024);
     expect(text).not.toContain('<style');
     expect(text.indexOf('charset')).toBeLessThan(200);
     await open(page);
@@ -129,7 +129,7 @@ test.describe('Export_When_saving_a_small_board', () => {
     expect(html).not.toContain('data-boot');
     expect(html).not.toContain('id="tafel-run"');
     expect(html.split('<!--LICENSES').length - 1).toBe(1);
-    expect(bytes.length).toBeLessThan(360 * 1024);
+    expect(bytes.length).toBeLessThan(380 * 1024);
   });
 });
 

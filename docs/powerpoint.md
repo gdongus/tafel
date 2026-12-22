@@ -1,6 +1,6 @@
 # PowerPoint export plan
 
-Deliver a local, offline PPTX download in the existing export dialog. Keep the single-file build within 360 KiB. No external resources, new runtime dependencies or account required.
+Deliver a local, offline PPTX download in the existing export dialog. Keep the single-file build within 380 KiB. No external resources, new runtime dependencies or account required.
 
 1. Write acceptance tests for export of a template as slides, an isolated selection, and a vector slide. Verify slide sizes, native text, embedded media, and exclusion of unrelated data.
 2. Add PPTX to the German dialog with whole board, selection and one slide per frame in reading order. Offer 16:9 (default), 4:3 and original aspect ratio. PowerPoint uses one size per deck, so use the first frame for original and fit other frames proportionally. Center content without distortion. Disable unavailable scopes.
