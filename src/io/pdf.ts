@@ -51,7 +51,7 @@ async function raster(src: string, aspect: number, color: number, bold?: boolean
   return ctx.getImageData(0, 0, c.width, c.height);
 }
 
-export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null, title: string): Promise<Blob> {
+export async function buildPdf(app: App, areas: Rect[], only: Set<string> | Array<Set<string> | null> | null, title: string, clipsList?: Array<Map<string, Rect> | null>): Promise<Blob> {
   const objects: BlobPart[] = [];
   const add = (data: BlobPart) => objects.push(data);
   // Image IDs are reserved while painting. Their binary data is filled in after decoding.
@@ -81,7 +81,7 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
   const faces = new Map<string, number>();
   const images = new Map<string, number>();
   const pages = [];
-  for (const area of areas) {
+  for (const [page, area] of areas.entries()) {
     const [w, h] = area.w >= area.h ? [842, 595] : [595, 842];
     const scale = Math.min(w / area.w, h / area.h);
     const ops: string[] = [];
@@ -148,7 +148,7 @@ export async function buildPdf(app: App, areas: Rect[], only: Set<string> | null
     raw(`q ${scale} 0 0 ${-scale} ${(w - area.w * scale) / 2 - area.x * scale} ${(h + area.h * scale) / 2 + area.y * scale} cm`);
     pen.color(app.theme.color('--canvas'));
     raw(`${area.x} ${area.y} ${area.w} ${area.h} re W f`);
-    paint(app, area, only, pen);
+    paint(app, area, Array.isArray(only) ? only[page] : only, pen, clipsList?.[page] ?? null);
     raw('Q');
     const refs = [];
     for (const [key, { src, aspect, color, bold }] of pending) {

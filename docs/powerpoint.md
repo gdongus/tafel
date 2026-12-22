@@ -10,7 +10,7 @@ Deliver a local, offline PPTX download in the existing export dialog. Keep the s
 
 ## Using the export
 
-Choose **Exportieren → PPTX**. Use **Ganzes Board** for an overview or **Auswahl** for selected items. **Frames als Folien** creates slides in reading order. Place objects fully inside each frame, including connector bounds. Items that cross a frame edge are excluded in this mode. For an overview that includes cross-frame connections, use the whole board.
+Choose **Exportieren → PPTX**. Use **Ganzes Board** for an overview or **Auswahl** for selected items. **Frames als Folien** creates slides in reading order. Place objects fully inside each frame, including connector bounds. Items that cross a frame edge are excluded in this mode. For an overview that includes cross-frame connections, use the whole board. In a selection that contains a frame, objects overlapping the frame are included instead: the picture (vector) export clips them at the frame edge, while the editable export includes them whole, because editable shapes cannot be clipped.
 
 - **Bearbeitbar** exports native PowerPoint text, shapes, images and paths. Notes and labeled shapes are grouped so you can move them together. Select the text within the group to edit it. Connector paths retain their geometry and do not automatically follow moved shapes.
 - **Vektorgrafik** creates one SVG picture per slide with a PNG fallback. Photos remain raster images. Some viewers use the fallback or substitute fonts. The slides are static and contain no live collaboration link.

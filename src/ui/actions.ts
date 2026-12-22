@@ -138,8 +138,8 @@ export function registerActions(ctx: Ctx): void {
   const { app } = ctx;
   const add = (a: Action) => ctx.actions.set(a.id, a);
   const hasSel = () => app.state.selection.size > 0;
-  const multi = () => app.state.selection.size > 1;
   const movable = () => app.selected().filter(o => o.type !== 'line' && !o.locked).length;
+  const unlocked = () => app.selected().some(o => !o.locked);
 
   // ---------- Werkzeuge ----------
   for (const [tool, label, kbd, ic] of TOOLS) {
@@ -174,7 +174,7 @@ export function registerActions(ctx: Ctx): void {
   add({ id: 'edit.undo', label: 'Rückgängig', group: 'Bearbeiten', kbd: 'Mod+Z', icon: 'undo', run: () => app.board.undo.undo(), enabled: () => app.board.undo.canUndo() });
   add({ id: 'edit.redo', label: 'Wiederholen', group: 'Bearbeiten', kbd: 'Shift+Mod+Z', alt: ['Mod+Y'], icon: 'redo', run: () => app.board.undo.redo(), enabled: () => app.board.undo.canRedo() });
   add({ id: 'edit.copy', label: 'Kopieren', group: 'Bearbeiten', kbd: 'Mod+C', icon: 'copy', run: () => void cmd.copySelection(app), enabled: hasSel });
-  add({ id: 'edit.cut', label: 'Ausschneiden', group: 'Bearbeiten', kbd: 'Mod+X', run: () => void cmd.copySelection(app, true), enabled: hasSel });
+  add({ id: 'edit.cut', label: 'Ausschneiden', group: 'Bearbeiten', kbd: 'Mod+X', run: () => void cmd.copySelection(app, true), enabled: unlocked });
   add({
     id: 'edit.paste', label: 'Einfügen', group: 'Bearbeiten', kbd: 'Mod+V',
     run: async () => {
@@ -188,7 +188,7 @@ export function registerActions(ctx: Ctx): void {
     },
   });
   add({ id: 'edit.duplicate', label: 'Duplizieren', group: 'Bearbeiten', kbd: 'Mod+D', icon: 'copy', run: () => cmd.duplicateSelection(app), enabled: hasSel });
-  add({ id: 'edit.delete', label: 'Löschen', group: 'Bearbeiten', kbd: 'Delete', alt: ['Backspace'], icon: 'trash', run: () => cmd.deleteSelection(app), enabled: hasSel });
+  add({ id: 'edit.delete', label: 'Löschen', group: 'Bearbeiten', kbd: 'Delete', alt: ['Backspace'], icon: 'trash', run: () => cmd.deleteSelection(app), enabled: unlocked });
   add({ id: 'edit.selectAll', label: 'Alles auswählen', group: 'Bearbeiten', kbd: 'Mod+A', run: () => cmd.selectAll(app) });
   add({
     id: 'edit.text', label: 'Text bearbeiten', group: 'Bearbeiten', kbd: 'Enter', hidden: true,
@@ -216,10 +216,10 @@ export function registerActions(ctx: Ctx): void {
   });
 
   // ---------- Anordnen ----------
-  add({ id: 'arrange.front', label: 'Nach vorne', group: 'Anordnen', kbd: 'Mod+]', alt: ['PageUp'], icon: 'front', run: () => cmd.bringToFront(app), enabled: hasSel });
-  add({ id: 'arrange.back', label: 'Nach hinten', group: 'Anordnen', kbd: 'Mod+[', alt: ['PageDown'], icon: 'back', run: () => cmd.sendToBack(app), enabled: hasSel });
-  add({ id: 'arrange.group', label: 'Gruppieren', group: 'Anordnen', kbd: 'Mod+G', icon: 'group', run: () => cmd.group(app), enabled: multi });
-  add({ id: 'arrange.ungroup', label: 'Gruppierung aufheben', group: 'Anordnen', kbd: 'Shift+Mod+G', icon: 'ungroup', run: () => cmd.ungroup(app), enabled: () => app.selected().some(o => o.group) });
+  add({ id: 'arrange.front', label: 'Nach vorne', group: 'Anordnen', kbd: 'Mod+]', alt: ['PageUp'], icon: 'front', run: () => cmd.bringToFront(app), enabled: unlocked });
+  add({ id: 'arrange.back', label: 'Nach hinten', group: 'Anordnen', kbd: 'Mod+[', alt: ['PageDown'], icon: 'back', run: () => cmd.sendToBack(app), enabled: unlocked });
+  add({ id: 'arrange.group', label: 'Gruppieren', group: 'Anordnen', kbd: 'Mod+G', icon: 'group', run: () => cmd.group(app), enabled: () => app.selected().filter(o => !o.locked).length >= 2 });
+  add({ id: 'arrange.ungroup', label: 'Gruppierung aufheben', group: 'Anordnen', kbd: 'Shift+Mod+G', icon: 'ungroup', run: () => cmd.ungroup(app), enabled: () => app.selected().some(o => o.group && !o.locked) });
   add({ id: 'arrange.lock', label: 'Sperren / Entsperren', group: 'Anordnen', kbd: 'Shift+Mod+L', icon: 'lock', run: () => cmd.toggleLock(app), enabled: hasSel });
   const aligns: Array<[cmd.AlignKind, string, string, string]> = [
     ['left', 'Links ausrichten', 'Alt+A', 'alignLeft'],
@@ -283,7 +283,7 @@ export function registerActions(ctx: Ctx): void {
   // ---------- Zusammenarbeit ----------
   add({ id: 'collab.share', label: 'Teilen …', group: 'Zusammenarbeit', icon: 'share', run: () => openShare(ctx) });
   add({ id: 'collab.timer', label: 'Timer', group: 'Zusammenarbeit', icon: 'timer', run: () => openTimer(ctx) });
-  add({ id: 'collab.vote', label: 'Stimme für Notiz', group: 'Zusammenarbeit', icon: 'vote', run: () => cmd.toggleVote(app, ctx.user.id), enabled: () => app.selected().some(o => o.type === 'note') });
+  add({ id: 'collab.vote', label: 'Stimme für Notiz', group: 'Zusammenarbeit', icon: 'vote', run: () => cmd.toggleVote(app, ctx.user.id), enabled: () => app.selected().some(o => o.type === 'note' && !o.locked) });
 
   // ---------- Hilfe ----------
   add({ id: 'help.palette', label: 'Befehle', group: 'Hilfe', kbd: 'Mod+K', icon: 'search', run: () => openPalette(ctx, ''), hidden: true });

@@ -190,13 +190,15 @@ export function rememberClip(data: string): void {
 // ---------- Anordnen ----------
 
 export function bringToFront(app: App): void {
-  const objs = app.selected().sort((a, b) => a.z - b.z);
+  const objs = app.selected().filter(o => !o.locked).sort((a, b) => a.z - b.z);
+  if (!objs.length) return;
   let z = app.board.maxZ();
   app.board.transact(() => objs.forEach(o => app.board.update(o.id, { z: ++z })));
 }
 
 export function sendToBack(app: App): void {
-  const objs = app.selected().sort((a, b) => b.z - a.z);
+  const objs = app.selected().filter(o => !o.locked).sort((a, b) => b.z - a.z);
+  if (!objs.length) return;
   let z = app.board.minZ();
   app.board.transact(() => objs.forEach(o => app.board.update(o.id, { z: --z })));
 }
@@ -209,7 +211,7 @@ export function toggleLock(app: App): void {
 }
 
 export function group(app: App): void {
-  const objs = app.selected();
+  const objs = app.selected().filter(o => !o.locked);
   if (objs.length < 2) return;
   const g = newId();
   app.board.transact(() => objs.forEach(o => app.board.update(o.id, { group: g })));
@@ -217,7 +219,7 @@ export function group(app: App): void {
 }
 
 export function ungroup(app: App): void {
-  app.board.transact(() => app.selected().forEach(o => app.board.update(o.id, { group: undefined })));
+  app.board.transact(() => app.selected().filter(o => !o.locked).forEach(o => app.board.update(o.id, { group: undefined })));
   app.state.emit('selection');
 }
 
@@ -301,7 +303,7 @@ function stripId<T extends { id?: string }>(e: T, id?: string): T {
 }
 
 export function toggleVote(app: App, voter: string): void {
-  const notes = app.selected().filter((o): o is Note => o.type === 'note');
+  const notes = app.selected().filter((o): o is Note => o.type === 'note' && !o.locked);
   app.board.transact(() => {
     for (const n of notes) app.board.toggleVote(n.id, voter);
   });

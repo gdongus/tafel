@@ -3,11 +3,11 @@ import { frameTitles } from '../board/hit';
 import type { App } from '../app';
 import { EMBED_ID, fromBase64, toBase64, type Embedded } from '../collab/persist';
 import type { Session } from '../collab/session';
-import { contains, objBounds, union } from '../model/geom';
+import { contains, intersects, objBounds, union } from '../model/geom';
 import { newId, type Board } from '../model/board';
 import type { Endpoint, Frame, Line, Obj, Rect } from '../model/types';
 import { buildPdf } from './pdf';
-import { adaptSlide, buildPptx, collectPrims, presentationScale, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
+import { adaptSlide, buildPptx, collectPrims, presentationScale, realText, slideSizeEmu, type PptxRatio, type PptxScope, type PptxSlideIn } from './pptx';
 import { validateObjects, validateUpdate } from './validate';
 import { toast } from '../ui/dom';
 
@@ -162,34 +162,65 @@ export function exportHtml(app: App, session: Session | null, withKey = false): 
 
 const MAX_PX = 4096;
 
+export interface SelectionExport {
+  ids: Set<string>;
+  /** Nur über den Frame hinausragende, erst durch den Frame hinzugekommene Objekte: an dieser Fläche beschneiden. */
+  clips: Map<string, Rect>;
+}
+
 /**
- * Objekte eines Auswahl-Exports: die Auswahl selbst, dazu der Inhalt gewählter Frames
- * (dieselbe Regel wie beim Verschieben eines Frames: vollständig darin enthalten,
- * außer Linien und gesperrten Objekten) und Linien, deren beide Enden in der
- * so erweiterten Menge liegen.
+ * Objekte eines Auswahl-Exports: die Auswahl selbst, dazu alles, was einen gewählten
+ * Frame berührt (außer Linien und gesperrten Objekten; hinausragende Stücke werden
+ * am Frame-Rand beschnitten) und Linien, deren beide Enden in der so erweiterten
+ * Menge liegen. Explizit Gewähltes wird nie beschnitten. Das Verschieben eines
+ * Frames behält seine strengere Regel (interaction.ts).
  */
-export function exportSelectionIds(app: App): Set<string> {
+export function selectionExport(app: App): SelectionExport {
   const ids = new Set<string>();
+  const clips = new Map<string, Rect>();
   const sel = app.selected();
-  for (const o of sel) ids.add(o.id);
-  for (const f of sel) {
-    if (f.type !== 'frame') continue;
-    for (const o of app.board.all()) {
-      if (ids.has(o.id) || o.locked || o.type === 'line') continue;
-      const b = objBounds(o, id => app.board.get(id));
-      if (b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h) ids.add(o.id);
-    }
+  const explicit = new Set<string>();
+  for (const o of sel) { ids.add(o.id); explicit.add(o.id); }
+  const frames = sel.filter(o => o.type === 'frame');
+  for (const o of app.board.all()) {
+    if (ids.has(o.id) || o.locked || o.type === 'line') continue;
+    const b = objBounds(o, id => app.board.get(id));
+    const hits = frames.filter(f => intersects(b, f));
+    if (!hits.length) continue;
+    ids.add(o.id);
+    if (!hits.some(f => contains(f, b))) clips.set(o.id, union(hits)!);
   }
   for (const o of app.board.all()) {
-    if (o.type === 'line' && !ids.has(o.id) && o.from.id && o.to.id && ids.has(o.from.id) && ids.has(o.to.id)) ids.add(o.id);
+    if (o.type !== 'line' || ids.has(o.id) || !o.from.id || !o.to.id || !ids.has(o.from.id) || !ids.has(o.to.id)) continue;
+    ids.add(o.id);
+    const endClips = [clips.get(o.from.id), clips.get(o.to.id)].filter(Boolean) as Rect[];
+    if (endClips.length && !explicit.has(o.id)) clips.set(o.id, union(endClips)!);
   }
-  return ids;
+  return { ids, clips };
+}
+
+export function exportSelectionIds(app: App): Set<string> {
+  return selectionExport(app).ids;
+}
+
+function intersectRect(a: Rect, b: Rect): Rect {
+  const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+  return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y };
 }
 
 export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
-  const only = selectionFor(app, scope);
+  const sel = scope === 'selection' && app.state.selection.size ? selectionExport(app) : null;
+  const only = sel ? sel.ids : selectionFor(app, scope);
   const objs = only ? app.board.all().filter(o => only.has(o.id)) : app.board.all();
-  const b = union(objs.map(o => objBounds(o, id => app.board.get(id))));
+  // Beschnittene Objekte zählen nur mit ihrem Stück innerhalb des Frames.
+  const bounds = objs.map(o => {
+    const b = objBounds(o, id => app.board.get(id));
+    const clip = sel?.clips.get(o.id);
+    if (!clip) return b;
+    const part = intersectRect(b, clip);
+    return part.w > 0 && part.h > 0 ? part : null;
+  }).filter(b => b !== null);
+  const b = union(bounds);
   if (!b) return null;
   const pad = 32;
   // Frame-Titel stehen über dem Frame
@@ -201,13 +232,17 @@ export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
   return { x: b.x - pad, y: b.y - pad - top, w: b.w + pad * 2, h: b.h + pad * 2 + top };
 }
 
-function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null, cropToArea = false): HTMLCanvasElement {
+function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null, cropToArea = false, clips?: Map<string, Rect> | null): HTMLCanvasElement {
   const s = Math.min(scale, MAX_PX / area.w, MAX_PX / area.h);
-  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null, onlyIds, cropToArea);
+  return app.renderer.exportCanvas(area, s, background ? '--canvas' : null, onlyIds, cropToArea, clips);
 }
 
 function selectionFor(app: App, scope: 'all' | 'selection'): Set<string> | null {
   return scope === 'selection' && app.state.selection.size ? exportSelectionIds(app) : null;
+}
+
+function selectionClips(app: App, scope: 'all' | 'selection'): Map<string, Rect> | null {
+  return scope === 'selection' && app.state.selection.size ? selectionExport(app).clips : null;
 }
 
 function toBlob(c: HTMLCanvasElement, type: string, q?: number): Promise<Blob> {
@@ -217,25 +252,51 @@ function toBlob(c: HTMLCanvasElement, type: string, q?: number): Promise<Blob> {
 export async function exportImage(app: App, format: 'png' | 'jpeg', scope: 'all' | 'selection', scale = 2, transparent = false): Promise<boolean> {
   const area = exportArea(app, scope);
   if (!area) return false;
-  const canvas = renderArea(app, area, scale, format === 'jpeg' || !transparent, selectionFor(app, scope));
+  const canvas = renderArea(app, area, scale, format === 'jpeg' || !transparent, selectionFor(app, scope), false, selectionClips(app, scope));
   const blob = await toBlob(canvas, `image/${format}`, 0.92);
   download(blob, `${safeName(boardName(app))}.${format === 'jpeg' ? 'jpg' : 'png'}`);
   return true;
+}
+
+/** Höhe des Frame-Titels über dem Frame in Board-Einheiten (wie exportArea). */
+function frameTitleHead(f: Frame): number {
+  const title = frameTitles.get(f);
+  return title ? title.height * Math.min(1, title.limit) : 36;
 }
 
 /** PDF: eine Seite pro Frame (in Leserichtung); ohne Frames eine Seite mit dem ganzen Board. */
 export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames'): Promise<number> {
   const frames = app.board.all().filter((o): o is Frame => o.type === 'frame');
   const areas: Rect[] = [];
+  const onlyList: Array<Set<string> | null> = [];
+  const clipsList: Array<Map<string, Rect> | null> = [];
   if (scope === 'frames' && frames.length) {
-    frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => areas.push({ x: f.x, y: f.y, w: f.w, h: f.h }));
+    frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => {
+      // Titel über dem Frame: Seite um Titelhöhe plus kleinen Abstand nach oben erweitern.
+      const head = f.title ? frameTitleHead(f) + 8 : 0;
+      areas.push({ x: f.x, y: f.y - head, w: f.w, h: f.h + head });
+      // Nur den Frame und was ihn berührt; Nachbarn im Titelstreifen kommen nicht mit.
+      const only = new Set<string>([f.id]);
+      const clips = new Map<string, Rect>();
+      const rect: Rect = { x: f.x, y: f.y, w: f.w, h: f.h };
+      for (const o of app.board.all()) {
+        if (o.id === f.id) continue;
+        const b = o.type === 'comment' ? { x: o.x, y: o.y - 32, w: 32, h: 32 } : objBounds(o, id => app.board.get(id));
+        if (!intersects(b, rect)) continue;
+        only.add(o.id);
+        if (!contains(rect, b)) clips.set(o.id, rect);
+      }
+      onlyList.push(only);
+      clipsList.push(clips.size ? clips : null);
+    });
   } else {
     const a = exportArea(app, scope === 'selection' ? 'selection' : 'all');
     if (a) areas.push(a);
+    onlyList.push(scope === 'frames' ? null : selectionFor(app, scope === 'selection' ? 'selection' : 'all'));
+    clipsList.push(scope === 'selection' ? selectionClips(app, 'selection') : null);
   }
   if (!areas.length) return 0;
-  const onlyIds = scope === 'frames' ? null : selectionFor(app, scope === 'selection' ? 'selection' : 'all');
-  const pdf = await buildPdf(app, areas, onlyIds, boardName(app));
+  const pdf = await buildPdf(app, areas, onlyList, boardName(app), clipsList);
   download(pdf, `${safeName(boardName(app))}.pdf`);
   return areas.length;
 }
@@ -257,7 +318,7 @@ function blobToDataUrl(b: Blob): Promise<string> {
 export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, vector = false, adapt = false): Promise<number> {
   const objects = app.board.all();
   const frames = objects.filter((o): o is Frame => o.type === 'frame');
-  const specs: Array<{ area: Rect; only: Set<string> | null; frame?: Frame }> = [];
+  const specs: Array<{ area: Rect; only: Set<string> | null; frame?: Frame; clips?: Map<string, Rect> | null }> = [];
   if (scope === 'frames') {
     if (!frames.length) return 0;
     frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => {
@@ -274,7 +335,7 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
     if (scope === 'selection' && !app.state.selection.size) return 0;
     const area = exportArea(app, scope);
     if (!area) return 0;
-    specs.push({ area, only: selectionFor(app, scope) });
+    specs.push({ area, only: selectionFor(app, scope), clips: selectionClips(app, scope) });
   }
   const size = slideSizeEmu(ratio, specs[0].area);
   // blob: images exist only in this session; embed them as data URLs instead.
@@ -310,10 +371,11 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
     }
     const area = layout?.area ?? spec.area;
     const mapped = layout && new Map(layout.items.map(o => [o.id, o]));
-    const prims = collectPrims(layout?.items ?? resolved, area, spec.only, id => mapped?.get(id) ?? app.board.get(id), app.theme);
+    // Nur der Bildweg (Vektorgrafik) schneidet ab; bearbeitbare Objekte bleiben ganz.
+    const prims = collectPrims(layout?.items ?? resolved, area, spec.only, id => mapped?.get(id) ?? app.board.get(id), app.theme, realText, vector ? spec.clips ?? null : null);
     let png: Uint8Array | undefined;
     if (vector) {
-      const canvas = renderArea(app, spec.area, Math.min(2, 1920 / Math.max(spec.area.w, spec.area.h)), true, spec.only, true);
+      const canvas = renderArea(app, spec.area, Math.min(2, 1920 / Math.max(spec.area.w, spec.area.h)), true, spec.only, true, spec.clips ?? null);
       png = new Uint8Array(await (await toBlob(canvas, 'image/png')).arrayBuffer());
     }
     slides.push({ area, prims, png, bg: { c: bg.color, a: bg.alpha } });
@@ -348,6 +410,25 @@ export async function imageToDataUrl(file: Blob, maxSide = 1600): Promise<{ src:
   return { src, w, h };
 }
 
+/** Positionen eines Bildrasters um `at`: ceil(sqrt(n)) Spalten, 24er-Abstand, Zeilen so hoch wie ihr höchstes Bild. */
+export function imageGridPositions(sizes: Array<{ w: number; h: number }>, at: { x: number; y: number }): Array<{ x: number; y: number }> {
+  if (sizes.length === 1) return [{ x: at.x - sizes[0].w / 2, y: at.y - sizes[0].h / 2 }];
+  const gap = 24;
+  const cols = Math.ceil(Math.sqrt(sizes.length));
+  const rows = Math.ceil(sizes.length / cols);
+  const colW = Array.from({ length: cols }, (_, c) => Math.max(...sizes.filter((_, i) => i % cols === c).map(s => s.w)));
+  const rowH = Array.from({ length: rows }, (_, r) => Math.max(...sizes.slice(r * cols, (r + 1) * cols).map(s => s.h)));
+  const totalW = colW.reduce((a, b) => a + b, 0) + gap * (cols - 1);
+  const totalH = rowH.reduce((a, b) => a + b, 0) + gap * (rows - 1);
+  const colX: number[] = [];
+  let x = at.x - totalW / 2;
+  for (const w of colW) { colX.push(x); x += w + gap; }
+  const rowY: number[] = [];
+  let y = at.y - totalH / 2;
+  for (const h of rowH) { rowY.push(y); y += h + gap; }
+  return sizes.map((_, i) => ({ x: colX[i % cols], y: rowY[Math.floor(i / cols)] }));
+}
+
 export async function insertImages(app: App, files: Blob[], at: { x: number; y: number }): Promise<string[]> {
   // Erst lesen, dann einfügen: Was währenddessen passiert, gehört nicht zu diesem Undo-Schritt.
   const images: Array<{ src: string; w: number; h: number }> = [];
@@ -358,13 +439,14 @@ export async function insertImages(app: App, files: Blob[], at: { x: number; y: 
   }
   return app.board.action(() => {
     const ids: string[] = [];
-    let offset = 0;
-    for (const { src, w, h } of images) {
+    const scaled = images.map(({ w, h }) => {
       const scale = Math.min(1, 480 / Math.max(w, h));
-      const ww = w * scale, hh = h * scale;
-      ids.push(app.board.create({ type: 'image', x: at.x - ww / 2 + offset, y: at.y - hh / 2 + offset, w: ww, h: hh, src }));
-      offset += 24;
-    }
+      return { w: w * scale, h: h * scale };
+    });
+    const positions = imageGridPositions(scaled, at);
+    images.forEach(({ src }, i) => {
+      ids.push(app.board.create({ type: 'image', x: positions[i].x, y: positions[i].y, w: scaled[i].w, h: scaled[i].h, src }));
+    });
     if (ids.length) app.state.select(ids);
     return ids;
   });

@@ -883,7 +883,7 @@ export class Renderer {
   }
 
   /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). `onlyIds` begrenzt auf diese Objekte (Auswahl-Export); `cropToArea` erzwingt die Bereichsgrenzen. */
-  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null, cropToArea = false): HTMLCanvasElement {
+  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null, cropToArea = false, clips?: Map<string, Rect> | null): HTMLCanvasElement {
     const prev = { ...this.cam };
     const prevGrid = this.grid.visible;
     this.grid.visible = false;
@@ -901,12 +901,27 @@ export class Renderer {
         n.text.resolution = Math.min(4, Math.max(1, scale * 1.5));
       }
     }
+    // Über den Frame hinausragende Export-Objekte an der Frame-Kante abschneiden.
+    const masks: Array<{ n: Node; mask: Graphics; prev: unknown }> = [];
+    if (clips) for (const [id, clip] of clips) {
+      const n = this.nodes.get(id);
+      if (!n) continue;
+      const mask = new Graphics().rect(clip.x - n.c.x, clip.y - n.c.y, clip.w, clip.h).fill(0xffffff);
+      n.c.addChild(mask);
+      masks.push({ n, mask, prev: n.c.mask });
+      n.c.mask = mask;
+    }
     const container = new Container();
     const bg = new Graphics().rect(0, 0, area.w * scale, area.h * scale);
     if (background) bg.fill(this.theme.rgba(background));
     container.addChild(bg, this.world);
     const frame = cropToArea ? new Rectangle(0, 0, area.w * scale, area.h * scale) : undefined;
     const canvas = this.app.renderer.extract.canvas({ target: container, frame, antialias: true, resolution: 1, clearColor: [0, 0, 0, 0] }) as HTMLCanvasElement;
+    for (const { n, mask, prev } of masks) {
+      n.c.mask = prev as typeof n.c.mask;
+      n.c.removeChild(mask);
+      mask.destroy();
+    }
     container.removeChild(this.world);
     container.destroy({ children: true });
     this.app.stage.addChildAt(this.world, 1);

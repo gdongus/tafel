@@ -38,7 +38,7 @@ export type Prim = (
   | { k: 'conn'; a: { x: number; y: number }; b: { x: number; y: number }; stroke: Col; sw: number; dash?: boolean; head?: Cap; tail?: Cap; only?: 'svg' | 'pptx' }
   | { k: 'text'; box: Rect; lines: string[]; size: number; lh: number; align: TextAlign; color: Col; bold: boolean; font: 'note' | 'ui' | 'display'; spacing?: number; only?: 'svg' | 'pptx' }
   | { k: 'img'; box: Rect; src: string; only?: 'svg' | 'pptx' }
-) & { group?: Rect; card?: Rect };
+) & { group?: Rect; card?: Rect; clip?: Rect };
 
 type PathPrim = Extract<Prim, { k: 'path' }>;
 
@@ -299,6 +299,7 @@ export function collectPrims(
   get: (id: string) => Obj | undefined,
   theme: PptxTheme,
   text: PptxText = realText,
+  clips?: Map<string, Rect> | null,
 ): Prim[] {
   const prims: Prim[] = [];
   const col = (name: string): Col => { const r = theme.rgba(name); return { c: r.color, a: r.alpha }; };
@@ -483,6 +484,8 @@ export function collectPrims(
     if ((o.type === 'note' || o.type === 'shape') && prims.length > start + 1) {
       for (let i = start; i < prims.length; i++) prims[i].group = bounds;
     }
+    const clip = clips?.get(o.id);
+    if (clip) for (let i = start; i < prims.length; i++) prims[i].clip = clip;
   }
   return prims;
 }
@@ -521,28 +524,44 @@ export function primsToSvg(prims: Prim[], area: Rect, bg: Col): string {
     if (open && !stroke) s += ' stroke="none"';
     return s;
   };
+  const clipIds = new Map<string, string>();
+  const clipRects: Rect[] = [];
+  for (const p of prims) {
+    if (!p.clip) continue;
+    const key = `${p.clip.x},${p.clip.y},${p.clip.w},${p.clip.h}`;
+    if (!clipIds.has(key)) { clipIds.set(key, `cp${clipRects.length}`); clipRects.push(p.clip); }
+  }
   let body = `<rect x="${f3(area.x)}" y="${f3(area.y)}" width="${f3(area.w)}" height="${f3(area.h)}" fill="${hex6(bg.c)}"${bg.a < 1 ? ` fill-opacity="${f3(bg.a)}"` : ''}/>`;
+  if (clipRects.length) {
+    body += `<defs>${clipRects.map((r, i) => `<clipPath id="cp${i}"><rect x="${f3(r.x)}" y="${f3(r.y)}" width="${f3(r.w)}" height="${f3(r.h)}"/></clipPath>`).join('')}</defs>`;
+  }
   for (const p of prims) {
     if (p.only === 'pptx') continue;
+    let el = '';
     if (p.k === 'img') {
-      body += `<image xlink:href="${escA(p.src)}" x="${f3(p.box.x)}" y="${f3(p.box.y)}" width="${f3(p.box.w)}" height="${f3(p.box.h)}" preserveAspectRatio="none"/>`;
+      el = `<image xlink:href="${escA(p.src)}" x="${f3(p.box.x)}" y="${f3(p.box.y)}" width="${f3(p.box.w)}" height="${f3(p.box.h)}" preserveAspectRatio="none"/>`;
     } else if (p.k === 'text') {
       const anchor = p.align === 'center' ? 'middle' : p.align === 'right' ? 'end' : 'start';
       const x = p.align === 'center' ? p.box.x + p.box.w / 2 : p.align === 'right' ? p.box.x + p.box.w : p.box.x;
-      body += `<text font-family="${FONT_FAMILY[p.font]}" font-size="${f3(p.size)}"${p.bold ? ' font-weight="700"' : ''}${p.spacing ? ` letter-spacing="${f3(p.spacing)}"` : ''} fill="${hex6(p.color.c)}"${p.color.a < 1 ? ` fill-opacity="${f3(p.color.a)}"` : ''} text-anchor="${anchor}">` +
+      el = `<text font-family="${FONT_FAMILY[p.font]}" font-size="${f3(p.size)}"${p.bold ? ' font-weight="700"' : ''}${p.spacing ? ` letter-spacing="${f3(p.spacing)}"` : ''} fill="${hex6(p.color.c)}"${p.color.a < 1 ? ` fill-opacity="${f3(p.color.a)}"` : ''} text-anchor="${anchor}">` +
         p.lines.map((l, i) => `<tspan x="${f3(x)}" y="${f3(p.box.y + p.size + i * p.lh)}">${esc(l)}</tspan>`).join('') + '</text>';
     } else if (p.k === 'conn') {
-      body += `<path d="M${f3(p.a.x)} ${f3(p.a.y)}L${f3(p.b.x)} ${f3(p.b.y)}"${paintAttrs(null, p.stroke, p.sw, p.dash, true)}/>`;
+      el = `<path d="M${f3(p.a.x)} ${f3(p.a.y)}L${f3(p.b.x)} ${f3(p.b.y)}"${paintAttrs(null, p.stroke, p.sw, p.dash, true)}/>`;
     } else if (p.prst === 'ellipse') {
-      body += `<ellipse cx="${f3(p.box.x + p.box.w / 2)}" cy="${f3(p.box.y + p.box.h / 2)}" rx="${f3(p.box.w / 2)}" ry="${f3(p.box.h / 2)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash)}/>`;
+      el = `<ellipse cx="${f3(p.box.x + p.box.w / 2)}" cy="${f3(p.box.y + p.box.h / 2)}" rx="${f3(p.box.w / 2)}" ry="${f3(p.box.h / 2)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash)}/>`;
     } else if (p.prst === 'rect' || p.prst === 'roundRect') {
       const r = p.adj ? (p.adj / 100000) * Math.min(p.box.w, p.box.h) : 0;
-      body += `<rect x="${f3(p.box.x)}" y="${f3(p.box.y)}" width="${f3(p.box.w)}" height="${f3(p.box.h)}"${r ? ` rx="${f3(r)}"` : ''}${paintAttrs(p.fill, p.stroke, p.sw, p.dash)}/>`;
+      el = `<rect x="${f3(p.box.x)}" y="${f3(p.box.y)}" width="${f3(p.box.w)}" height="${f3(p.box.h)}"${r ? ` rx="${f3(r)}"` : ''}${paintAttrs(p.fill, p.stroke, p.sw, p.dash)}/>`;
     } else if (p.curve) {
-      body += `<path d="${curvePath(p.curve)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash, true)}/>`;
+      el = `<path d="${curvePath(p.curve)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash, true)}/>`;
     } else if (p.pts) {
-      body += `<path d="${ptsPath(p.pts, p.close)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash, !p.close)}/>`;
+      el = `<path d="${ptsPath(p.pts, p.close)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash, !p.close)}/>`;
     }
+    if (el && p.clip) {
+      const id = clipIds.get(`${p.clip.x},${p.clip.y},${p.clip.w},${p.clip.h}`)!;
+      el = `<g clip-path="url(#${id})">${el}</g>`;
+    }
+    body += el;
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${f3(area.x)} ${f3(area.y)} ${f3(area.w)} ${f3(area.h)}" width="${f3(area.w)}" height="${f3(area.h)}">${body}</svg>`;
 }

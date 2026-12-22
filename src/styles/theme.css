@@ -139,7 +139,7 @@
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 4px 8px oklch(10% 0.01 240 / 0.28), 0 18px 44px -8px oklch(10% 0.01 240 / 0.48);
   --ink-dark: oklch(92% 0.006 240);
   --ink-gray: oklch(71% 0.01 240);
-  --ink-white: oklch(24% 0.01 240);
+  --ink-white: oklch(100% 0 0);
   --frame-stroke: oklch(88% 0.012 240 / 0.13);
 }
 

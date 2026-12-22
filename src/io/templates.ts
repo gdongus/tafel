@@ -1,5 +1,6 @@
 import type { App } from '../app';
 import { NOTE_GAP, NOTE_SIZE } from '../commands';
+import { intersects, objBounds, union } from '../model/geom';
 import type { Frame, NewObj, NoteColor } from '../model/types';
 
 export interface Template {
@@ -101,7 +102,7 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
-/** Fügt eine Vorlage in der Bildschirmmitte ein und verbindet Ablauf-Schritte. */
+/** Fügt eine Vorlage mittig ein – oder rechts neben den Inhalt, wenn die Mitte belegt ist. */
 export function insertTemplate(app: App, t: Template): string[] {
   const c = app.viewCenter();
   const objs = t.build(0, 0);
@@ -110,7 +111,14 @@ export function insertTemplate(app: App, t: Template): string[] {
     x0 = Math.min(x0, o.x); y0 = Math.min(y0, o.y);
     x1 = Math.max(x1, o.x + o.w); y1 = Math.max(y1, o.y + o.h);
   }
-  const dx = c.x - (x0 + x1) / 2, dy = c.y - (y0 + y1) / 2;
+  let dx = c.x - (x0 + x1) / 2, dy = c.y - (y0 + y1) / 2;
+  const all = app.board.all();
+  const target = { x: x0 + dx - 40, y: y0 + dy - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 };
+  if (all.some(o => intersects(objBounds(o, id => app.board.get(id)), target))) {
+    const box = union(all.map(o => objBounds(o, id => app.board.get(id))))!;
+    dx = box.x + box.w + 80 - x0;
+    dy = box.y - y0;
+  }
   const ids: string[] = [];
   app.board.action(() => {
     app.board.transact(() => {

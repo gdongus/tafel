@@ -249,8 +249,11 @@ export class ContextBar {
     if (!allLocked && objs.length > 1) {
       if (out.length) sep();
       out.push(this.alignButton(objs.length));
-      const grouped = objs.some(o => o.group);
-      out.push(this.button(grouped ? 'ungroup' : 'group', grouped ? 'Gruppierung aufheben' : 'Gruppieren', () => this.ctx.run(grouped ? 'arrange.ungroup' : 'arrange.group'), { kbd: grouped ? 'Shift+Mod+G' : 'Mod+G' }));
+      const unlockedObjs = objs.filter(o => !o.locked);
+      const grouped = unlockedObjs.some(o => o.group);
+      if (grouped || unlockedObjs.length >= 2) {
+        out.push(this.button(grouped ? 'ungroup' : 'group', grouped ? 'Gruppierung aufheben' : 'Gruppieren', () => this.ctx.run(grouped ? 'arrange.ungroup' : 'arrange.group'), { kbd: grouped ? 'Shift+Mod+G' : 'Mod+G' }));
+      }
     }
     const actions = html('<div class="actions"></div>');
     if (out.length) sep();

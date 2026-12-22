@@ -42,11 +42,17 @@ export function openCommentPopover(ctx: Ctx, id: string): void {
     }
     entries.scrollTop = entries.scrollHeight;
     el.querySelector('[data-resolve]')!.setAttribute('aria-pressed', String(c.resolved));
+    // Gesperrt (z. B. von jemand anderem): nichts mehr senden, erledigen oder löschen.
+    const locked = !!c.locked;
+    (ta as HTMLTextAreaElement).disabled = locked;
+    el.querySelector<HTMLButtonElement>('.compose button')!.disabled = locked;
+    el.querySelector<HTMLButtonElement>('[data-resolve]')!.disabled = locked;
+    el.querySelector<HTMLButtonElement>('[data-del]')!.disabled = locked;
   };
   const send = () => {
     const text = ta.value.trim();
     const c = app.board.get(id) as CommentObj | undefined;
-    if (!text || !c) return;
+    if (!text || !c || c.locked) return;
     app.board.action(() => app.board.addEntry(id, { author: ctx.user.name, color: ctx.user.color, text, time: Date.now() }));
     ta.value = '';
     ta.style.height = '';
@@ -67,10 +73,11 @@ export function openCommentPopover(ctx: Ctx, id: string): void {
   el.querySelector<HTMLButtonElement>('[data-resolve]')!.onclick = () => {
     app.board.action(() => {
       const c = app.board.get(id) as CommentObj | undefined;
-      if (c) app.board.update(id, { resolved: !c.resolved } as Partial<CommentObj>);
+      if (c && !c.locked) app.board.update(id, { resolved: !c.resolved } as Partial<CommentObj>);
     });
   };
   el.querySelector<HTMLButtonElement>('[data-del]')!.onclick = () => {
+    if ((app.board.get(id) as CommentObj | undefined)?.locked) return;
     app.board.action(() => {
       closePopover();
       app.board.remove([id]);
@@ -88,8 +95,8 @@ export function openCommentPopover(ctx: Ctx, id: string): void {
     onClose: () => {
       off();
       const c = app.board.get(id) as CommentObj | undefined;
-      // Leere Kommentare nicht stehen lassen.
-      if (c && !c.entries.length) app.board.remove([id]);
+      // Leere Kommentare nicht stehen lassen; gesperrte bleiben unangetastet.
+      if (c && !c.locked && !c.entries.length) app.board.remove([id]);
     },
   });
   ta.focus();
