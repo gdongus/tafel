@@ -153,15 +153,18 @@ export function registerActions(ctx: Ctx): void {
   add({ id: 'tool.rect', label: 'Rechteck', group: 'Werkzeuge', kbd: 'R', icon: 'rect', run: shapeTool('rect') });
   add({ id: 'tool.ellipse', label: 'Ellipse', group: 'Werkzeuge', kbd: 'O', icon: 'ellipse', run: shapeTool('ellipse') });
   // Kein eigenes Kürzel: N bleibt das Werkzeug (tool.note) und wird nicht verändert.
-  add({
-    id: 'insert.note', label: 'Notiz einfügen', group: 'Einfügen', icon: 'note',
-    run: () => {
-      const c = app.viewCenter();
-      const id = app.board.create(cmd.defaults(app, 'note', c.x - cmd.NOTE_SIZE / 2, c.y - cmd.NOTE_SIZE / 2, app.me.name));
-      app.state.select([id]);
-      app.startEdit(id, true);
-    },
-  });
+  const insertCenter = (type: cmd.CreateType) => () => {
+    const id = cmd.createAt(app, type, app.viewCenter(), true);
+    app.state.select([id]);
+    if (type === 'note' || type === 'text' || type === 'shape') app.startEdit(id, true);
+    else if (type === 'comment') app.openComment(id);
+  };
+  add({ id: 'insert.note', label: 'Notiz einfügen', group: 'Einfügen', icon: 'note', run: insertCenter('note') });
+  add({ id: 'insert.shape', label: 'Form einfügen', group: 'Einfügen', icon: 'shape', run: insertCenter('shape') });
+  add({ id: 'insert.text', label: 'Text einfügen', group: 'Einfügen', icon: 'text', run: insertCenter('text') });
+  add({ id: 'insert.frame', label: 'Frame einfügen', group: 'Einfügen', icon: 'frame', run: insertCenter('frame') });
+  add({ id: 'insert.stamp', label: 'Sticker einfügen', group: 'Einfügen', icon: 'stamp', run: insertCenter('stamp') });
+  add({ id: 'insert.comment', label: 'Kommentar einfügen', group: 'Einfügen', icon: 'comment', run: insertCenter('comment') });
   add({
     id: 'insert.image', label: 'Bild einfügen …', group: 'Einfügen', kbd: 'Shift+Mod+U', icon: 'image',
     run: async () => {
@@ -213,6 +216,28 @@ export function registerActions(ctx: Ctx): void {
     id: 'line.resetRoute', label: 'Linienführung automatisch', group: 'Bearbeiten', icon: 'straight',
     run: () => cmd.resetRouting(app),
     enabled: () => app.selected().some(o => o.type === 'line' && !o.locked && hasManualRouting(o)),
+  });
+  add({
+    id: 'line.connect', label: 'Verbinden mit …', group: 'Bearbeiten', icon: 'line',
+    run: () => {
+      const [o] = app.selected();
+      if (o) openPalette(ctx, 'connect', o.id);
+    },
+    enabled: () => {
+      const s = app.selected();
+      return s.length === 1 && cmd.isConnectable(s[0]) && !s[0].locked;
+    },
+  });
+  add({
+    id: 'line.connectSelection', label: 'Auswahl verbinden', group: 'Bearbeiten', icon: 'arrowBoth',
+    run: () => {
+      const [a, b] = app.selected();
+      if (a && b) cmd.connectObjects(app, a.id, b.id);
+    },
+    enabled: () => {
+      const s = app.selected();
+      return s.length === 2 && s.every(o => cmd.isConnectable(o) && !o.locked);
+    },
   });
 
   // ---------- Anordnen ----------

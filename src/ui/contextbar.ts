@@ -111,7 +111,7 @@ export class ContextBar {
     const right = app.viewW - 8, bottom = app.viewH - 8;
     const sel = app.selected();
     const plus = sel.length === 1 && (sel[0].type === 'note' || sel[0].type === 'shape') && !sel[0].locked;
-    const gap = plus ? 54 : 12;
+    const gap = plus ? (matchMedia('(pointer: coarse)').matches ? 62 : 54) : 12;
     let top = tl.y;
     for (const o of sel) if (o.type === 'frame') top = Math.min(top, (o.y - frameTitleHeight(o, app.cam.z)) * app.cam.z + app.cam.y);
     // Die Blase sitzt mit fester Größe über ihrem Punkt; die Leiste darf sie nicht verdecken.

@@ -1,6 +1,6 @@
 import { formatHash, recentBoards } from '../collab/session';
-import { defaults, NOTE_SIZE } from '../commands';
-import { hasManualRouting, objBounds } from '../model/geom';
+import { connectObjects, defaults, isConnectable, NOTE_SIZE } from '../commands';
+import { fitRect, hasManualRouting, objBounds } from '../model/geom';
 import type { Frame, Line, NewObj, Obj } from '../model/types';
 import { anchorOf, closePopover, esc, html, isMac, keys, openDialog, openPopover, toast } from './dom';
 import type { ActionId, Ctx } from './ctx';
@@ -169,11 +169,11 @@ function objText(o: Obj): string {
 
 const norm = (s: string) => s.toLocaleLowerCase('de-DE').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
+export function openPalette(ctx: Ctx, mode: '' | 'find' | 'connect' = '', connectFrom?: string): void {
   const { app } = ctx;
   const el = html(`<div class="palette" role="dialog" aria-label="Befehle und Suche">
     <div class="search">${icon('search')}<input type="text" spellcheck="false" autocomplete="off" aria-label="Suchen" aria-controls="palette-results"
-      placeholder="${mode === 'find' ? 'Text auf dem Board suchen …' : 'Befehl oder Text suchen …'}"><kbd>esc</kbd></div>
+      placeholder="${mode === 'find' ? 'Text auf dem Board suchen …' : mode === 'connect' ? 'Zielobjekt suchen …' : 'Befehl oder Text suchen …'}"><kbd>esc</kbd></div>
     <div class="results menu" role="listbox" id="palette-results"></div></div>`);
   const input = el.querySelector('input')!;
   const list = el.querySelector<HTMLElement>('.results')!;
@@ -189,7 +189,7 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
     const nq = norm(q.trim());
     const tokens = nq.split(/\s+/).filter(Boolean);
     const out: Array<Result & { score: number }> = [];
-    if (mode !== 'find') {
+    if (mode === '') {
       for (const a of ctx.actions.values()) {
         if (a.hidden || (a.enabled && !a.enabled())) continue;
         const hay = norm(`${a.label} ${a.group}`);
@@ -198,7 +198,20 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
         out.push({ label: a.label, sub: a.group, icon: a.icon ?? 'chevRight', kbd: a.kbd, score, run: () => ctx.run(a.id) });
       }
     }
-    if (tokens.length || mode === 'find') {
+    if (mode === 'connect') {
+      const from = connectFrom ? app.board.get(connectFrom) : undefined;
+      if (from) {
+        const kindOf: Record<string, string> = { note: 'Notiz', text: 'Text', shape: 'Form', frame: 'Frame', comment: 'Kommentar', line: 'Linie', pen: 'Stift', image: 'Bild', stamp: 'Sticker' };
+        const targets = app.board.all().filter(o => o.id !== from.id && isConnectable(o)).sort((a, b) => a.y - b.y || a.x - b.x || a.z - b.z);
+        for (const o of targets) {
+          const t = objText(o).trim();
+          const kind = kindOf[o.type] ?? '';
+          const label = t ? t.replace(/\s+/g, ' ').slice(0, 80) : kind;
+          if (tokens.length && !tokens.every(x => norm(`${label} ${kind} ${t}`).includes(x))) continue;
+          out.push({ label, sub: kind, sr: t ? `${kind}: ${label}` : kind, icon: o.type === 'shape' ? 'shape' : o.type, score: 2, run: () => connectObjects(app, from.id, o.id) });
+        }
+      }
+    } else if (tokens.length || mode === 'find') {
       for (const o of app.board.all()) {
         const t = objText(o);
         if (!t) continue;
@@ -225,7 +238,7 @@ export function openPalette(ctx: Ctx, mode: '' | 'find'): void {
   const render = () => {
     list.innerHTML = '';
     if (!results.length) {
-      list.append(html(`<div class="empty">${input.value ? 'Nichts gefunden' : 'Noch kein Text auf dem Board'}</div>`));
+      list.append(html(`<div class="empty">${input.value ? 'Nichts gefunden' : mode === 'connect' ? 'Kein anderes Objekt' : 'Noch kein Text auf dem Board'}</div>`));
       syncDesc();
       return;
     }
@@ -375,6 +388,14 @@ export function openFramesPanel(ctx: Ctx, anchor?: HTMLElement): void {
         closePopover();
         startPresentation(ctx, i);
       };
+      b.onkeydown = e => {
+        if (e.key === 'Enter' && e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          closePopover();
+          startPresentation(ctx, i);
+        }
+      };
       el.append(b);
     });
   }
@@ -405,8 +426,10 @@ export function startPresentation(ctx: Ctx, start: number): void {
     i = Math.max(0, Math.min(frames.length - 1, n));
     const f = app.board.get(frames[i].id) as Frame | undefined ?? frames[i];
     title.textContent = `${i + 1} / ${frames.length} · ${f.title || 'Frame'}`;
+    app.presentFitZ = fitRect({ x: f.x, y: f.y, w: f.w, h: f.h }, app.viewW - Math.max(0, app.railInset - 60), app.viewH, 60, 8).z;
     app.zoomToRect({ x: f.x, y: f.y, w: f.w, h: f.h }, true, 8);
   };
+  app.presentSwipe = dir => go(i + dir);
   const onKey = (e: KeyboardEvent) => {
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) go(i + 1);
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) go(i - 1);
@@ -423,6 +446,8 @@ export function startPresentation(ctx: Ctx, start: number): void {
   };
   const stop = () => {
     presenting = null;
+    app.presentSwipe = null;
+    app.presentFitZ = 0;
     removeEventListener('keydown', onKey, true);
     removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFs);

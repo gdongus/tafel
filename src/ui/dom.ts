@@ -92,7 +92,7 @@ export function initTooltips(root: HTMLElement): void {
 // ---------- Popover ----------
 
 addEventListener('resize', () => current?.position());
-let current: { position(): void; el: HTMLElement; anchor?: HTMLElement; onClose?: () => void } | null = null;
+let current: { position(): void; el: HTMLElement; anchor?: HTMLElement; onClose?: () => void; prev?: HTMLElement | null; root?: HTMLElement } | null = null;
 
 export function closePopover(): void {
   if (!current) return;
@@ -103,6 +103,10 @@ export function closePopover(): void {
   c.el.remove();
   // Fokus zurück zum Auslöser, wenn er im Popover lag (Dialoge merken ihn sich dann als Rückgabeziel).
   if (c.anchor?.isConnected && (inside || document.activeElement === document.body)) c.anchor.focus();
+  else if (!c.anchor && (inside || document.activeElement === document.body)) {
+    if (c.prev && c.prev.isConnected && c.prev !== document.body) c.prev.focus();
+    else c.root?.querySelector<HTMLElement>('.board')?.focus();
+  }
   c.onClose?.();
 }
 
@@ -147,10 +151,17 @@ export function openPopover(
     el.style.maxHeight = `${innerHeight - y - 8}px`;
   };
   position();
-  current = { position, el, anchor: isEl ? anchor : undefined, onClose: opts.onClose };
+  current = { position, el, anchor: isEl ? anchor : undefined, onClose: opts.onClose, prev: document.activeElement instanceof HTMLElement ? document.activeElement : null, root };
   if (isEl) anchor.setAttribute('aria-expanded', 'true');
-  const first = el.querySelector<HTMLElement>('input:not(.board-name), textarea, [autofocus]');
-  first?.focus();
+  const firstInput = el.querySelector<HTMLElement>('input:not(.board-name), textarea, [autofocus]');
+  if (el.getAttribute('role') === 'menu' && inputModality === 'keyboard') {
+    const stops = menuStops(el);
+    (stops.find(s => !s.classList.contains('board-name')) ?? stops[0])?.focus();
+  } else if (inputModality === 'keyboard' && el.getAttribute('role') !== 'menu') {
+    if (firstInput) firstInput.focus();
+    else focusables(el)[0]?.focus();
+  }
+  else firstInput?.focus();
   return el;
 }
 
@@ -160,17 +171,123 @@ document.addEventListener('pointerdown', e => {
   if (current.el.contains(t) || current.anchor?.contains(t)) return;
   closePopover();
 }, true);
+const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
+
+function focusables(el: HTMLElement): HTMLElement[] {
+  return [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(x => x.tabIndex >= 0 && x.getClientRects().length > 0);
+}
+
+/** Tastaturstationen eines Menüs in Lesereihenfolge (Namensfeld und Gruppenknöpfe eingeschlossen). */
+function menuStops(el: HTMLElement): HTMLElement[] {
+  const all = [...el.querySelectorAll<HTMLElement>('button,input,select,textarea,a[href],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]')]
+    .filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length > 0 && (x.tagName === 'SELECT' || !x.closest('select')));
+  const item = (x: HTMLElement) => x.matches('[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]');
+  if (!all.some(item)) return all;
+  return all.filter(x => item(x) || x.matches('input,select,textarea') || x.closest('[role="group"]') || x.closest('.menu-item'));
+}
+
+const labelOf = (x: HTMLElement) =>
+  (x.getAttribute('aria-label') || x.textContent || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+function trapTab(el: HTMLElement, e: KeyboardEvent): void {
+  e.preventDefault();
+  e.stopPropagation();
+  const list = focusables(el);
+  if (!list.length) return;
+  const i = list.indexOf(document.activeElement as HTMLElement);
+  const n = i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length;
+  list[n].focus();
+}
+
+function moveFocusFrom(anchor: HTMLElement | undefined, dir: number): void {
+  const all = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(x => x.tabIndex >= 0 && x.getClientRects().length > 0);
+  if (!anchor) return;
+  const next = all[all.indexOf(anchor) + dir];
+  if (next) next.focus();
+  else anchor.blur();
+}
+
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && current) {
+  if (!current) return;
+  const el = current.el;
+  if (e.key === 'Escape') {
     e.stopPropagation();
-    current.el.dispatchEvent(new Event('cancel'));
+    el.dispatchEvent(new Event('cancel'));
     closePopover();
+    return;
+  }
+  const target = e.target as HTMLElement | null;
+  const inside = !!target && el.contains(target);
+  const typing = !!target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+  if (el.getAttribute('role') === 'menu') {
+    const stops = menuStops(el);
+    const hasItems = stops.some(x => x.matches('[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]'));
+    if (e.key === 'Tab') {
+      if (hasItems) {
+        e.preventDefault();
+        e.stopPropagation();
+        const anchor = current.anchor;
+        closePopover();
+        moveFocusFrom(anchor, e.shiftKey ? -1 : 1);
+      } else trapTab(el, e);
+      return;
+    }
+    const idx = stops.indexOf(document.activeElement as HTMLElement);
+    const goTo = (n: number) => stops[(n % stops.length + stops.length) % stops.length]?.focus();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (stops.length) goTo(idx < 0 ? (e.key === 'ArrowDown' ? 0 : stops.length - 1) : idx + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (!typing) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    } else if (e.key === 'Home' || e.key === 'End') {
+      if (!typing) {
+        e.preventDefault();
+        e.stopPropagation();
+        goTo(e.key === 'Home' ? 0 : stops.length - 1);
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (!inside) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    } else if (hasItems && inside && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !typing) {
+      const ch = e.key.toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (/^[a-z0-9]$/.test(ch)) {
+        e.preventDefault();
+        e.stopPropagation();
+        for (let k = 1; k <= stops.length; k++) {
+          const s = stops[(idx + k) % stops.length];
+          if (s && labelOf(s).startsWith(ch)) {
+            s.focus();
+            break;
+          }
+        }
+      }
+    }
+    return;
+  }
+  if (e.key === 'Tab') trapTab(el, e);
+  else if (e.key.startsWith('Arrow') && !typing && target?.tagName !== 'SELECT' && !target?.classList.contains('sv')) {
+    e.preventDefault();
+    e.stopPropagation();
   }
 }, true);
 
 // ---------- Tastaturfokus an Bedienelementen ----------
 
 const ACTIONABLE = 'button,a[href],[role=button],[role=menuitem],summary,input[type=checkbox],input[type=radio]';
+/** Wie die Oberfläche zuletzt bedient wurde – entscheidet, ob ein Popover per Tastatur geöffnet wurde. */
+let inputModality: string | null = null;
+document.addEventListener('pointerdown', e => {
+  inputModality = e.pointerType === 'touch' ? 'touch' : 'mouse';
+}, true);
+document.addEventListener('keydown', () => {
+  inputModality = 'keyboard';
+}, true);
 let pointerFocus: HTMLElement | null = null;
 let downEl: HTMLElement | null = null;
 document.addEventListener(

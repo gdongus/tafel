@@ -28,6 +28,12 @@ export class App {
   openComment: (id: string) => void = () => {};
   /** Kontextmenü an einer Bildschirmposition (Fenster-Koordinaten); `w` = Weltpunkt. */
   openContextMenu: (at: { x: number; y: number }, w: { x: number; y: number }) => void = () => {};
+  /** Erzeugt mit aktivem Werkzeug in der Bildschirmmitte wie ein Antippen dort; false ohne Werkzeug. */
+  placeAtCenter: () => boolean = () => false;
+  /** Gefitteter Zoom der aktuellen Präsentationsfolie (0 außerhalb der Präsentation). */
+  presentFitZ = 0;
+  /** Folienwechsel nach einem Wisch: 1 weiter, -1 zurück, 0 an Ort und Stelle zurückkehren. */
+  presentSwipe: ((dir: number) => void) | null = null;
   /** Name und Farbe der lokalen Person (von der Zusammenarbeit gesetzt). */
   me = { id: 'local', name: 'Ich', color: '#3b82f6' };
   /** Weltposition des Zeigers (für Einfügen an der Mausposition). */

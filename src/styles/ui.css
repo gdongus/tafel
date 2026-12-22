@@ -552,5 +552,24 @@ button.scheme-picker::after { content: '▾'; }
   .empty-hint .templates { grid-template-columns: repeat(4, 1fr); }
 }
 
+/* Touch: Ziele mindestens 32 px; die Desktop-Ansicht bleibt unverändert. */
+@media (pointer: coarse) {
+  .plus-handle { width: 32px; height: 32px; margin: -16px 0 0 -16px; }
+  .plus-handle svg { width: 16px; height: 16px; }
+  .swatch { width: 32px; height: 32px; }
+  .btn-primary.sm { height: 32px; }
+  .seg button { height: 32px; }
+  .status { height: 32px; min-width: 32px; }
+  button.avatar { width: 32px; height: 32px; }
+  .more-colors button:not(.rainbow) { width: 32px; height: 32px; }
+  .toast button { height: 32px; }
+  .ctx .btn-icon.sm { width: 36px; height: 36px; }
+  .scheme-picker { min-height: 32px; }
+  .rail { --size: clamp(32px, calc((100dvh - 100px) / 14), 40px); }
+}
+@media (pointer: coarse) and (max-height: 559px) {
+  .rail { --size: 32px; }
+}
+
 /* Kontrastmodus des Systems: Schatten entfallen, der Fokusring wird zur Umrandung. */
 @media (forced-colors: active) { :focus-visible { outline: 2px solid !important; } }

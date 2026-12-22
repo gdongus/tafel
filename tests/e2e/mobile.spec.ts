@@ -462,3 +462,233 @@ test.describe('Mobile_When_a_gesture_changes_its_meaning', () => {
     }).toBe(true);
   });
 });
+
+async function presentFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const t = (window as unknown as { tafel: any }).tafel;
+    ['Eins', 'Zwei', 'Drei'].forEach((title, i) =>
+      t.board.create({ type: 'frame', x: i * 500, y: 0, w: 400, h: 300, title, fill: 'white' }));
+    t.ctx.run('view.present');
+  });
+  await expect(page.locator('.present-bar .title')).toContainText('1 / 3 · Eins');
+  await page.waitForTimeout(600);
+}
+
+const slideTitle = (page: Page) => page.evaluate(() => document.querySelector('.present-bar .title')?.textContent ?? '');
+
+test.describe('Mobile_When_presenting', () => {
+  test('then_swipes_change_slides_and_short_or_edge_swipes_return_to_the_slide', async ({ page }) => {
+    await open(page);
+    await presentFrames(page);
+    const t = await touchApi(page);
+    const fitted1 = await cam(page);
+    // Wisch nach links mitgeführt, dann nächste Folie.
+    const before = await cam(page);
+    await t.down([300, 300]);
+    await t.moveTo([260, 300]);
+    await page.waitForTimeout(60);
+    expect((await cam(page)).x).toBeLessThan(before.x - 20);
+    await t.moveTo([150, 300]);
+    await page.waitForTimeout(60);
+    await t.up();
+    await expect.poll(() => slideTitle(page)).toContain('2 / 3 · Zwei');
+    await page.waitForTimeout(600);
+    const fitted2 = await cam(page);
+    // Kurzer Wisch: Folie bleibt und kehrt an ihren Platz zurück.
+    await t.swipe([300, 300], [270, 300]);
+    await expect.poll(async () => Math.abs((await cam(page)).x - fitted2.x)).toBeLessThan(3);
+    expect(await slideTitle(page)).toContain('2 / 3');
+    // Auf der letzten Folie führt ein weiterer Wisch nirgendwohin.
+    await t.swipe([300, 300], [150, 300]);
+    await expect.poll(() => slideTitle(page)).toContain('3 / 3 · Drei');
+    await page.waitForTimeout(600);
+    const fitted3 = await cam(page);
+    await t.swipe([300, 300], [150, 300]);
+    await page.waitForTimeout(300);
+    expect(await slideTitle(page)).toContain('3 / 3');
+    await expect.poll(async () => Math.abs((await cam(page)).x - fitted3.x)).toBeLessThan(3);
+    // Wisch nach rechts geht zurück; senkrecht wechselt nicht.
+    await t.swipe([150, 300], [300, 300]);
+    await expect.poll(() => slideTitle(page)).toContain('2 / 3');
+    await page.waitForTimeout(600);
+    await t.swipe([200, 300], [200, 140]);
+    await page.waitForTimeout(300);
+    expect(await slideTitle(page)).toContain('2 / 3');
+    expect(fitted1.z).toBeGreaterThan(0);
+  });
+
+  test('then_a_zoomed_in_viewer_pans_instead_and_swipes_still_work_after_rotating', async ({ page }) => {
+    await open(page);
+    // Ohne Vollbild lässt sich die Fenstergröße zum Drehen ändern (auf dem Gerät bleibt sie aktiv).
+    await page.evaluate(() => {
+      document.documentElement.requestFullscreen = () => Promise.reject(new Error('test'));
+    });
+    await presentFrames(page);
+    const t = await touchApi(page);
+    const fitted = await cam(page);
+    await t.twoFinger([[150, 300], [250, 340]], [[80, 260], [320, 380]]);
+    expect((await cam(page)).z).toBeGreaterThan(fitted.z * 1.3);
+    await t.swipe([300, 300], [150, 300]);
+    expect(await slideTitle(page)).toContain('1 / 3');
+    expect((await cam(page)).x).toBeLessThan(fitted.x - 60);
+    await page.waitForTimeout(1200); // Schwung der Pan-Geste auslaufen lassen.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.height, height: size.width });
+    await page.waitForTimeout(700);
+    const rotated = await page.evaluate(() => {
+      const a = (window as unknown as { tafel: any }).tafel.app;
+      return { z: a.cam.z, fit: a.presentFitZ, vw: a.viewW, vh: a.viewH, presenting: a.root.classList.contains('presenting') };
+    });
+    expect(rotated.vw).toBe(size.height);
+    expect(rotated.presenting).toBe(true);
+    expect(rotated.z).toBeLessThanOrEqual(rotated.fit * 1.005);
+    await t.swipe([400, 200], [240, 200]);
+    await expect.poll(() => slideTitle(page)).toContain('2 / 3');
+  });
+});
+
+async function expectNoSmallButtons(page: Page, scope: string): Promise<void> {
+  const small = await page.evaluate(sel => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll(sel)) {
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0 || getComputedStyle(el).display === 'none') continue;
+      if (el.closest('select') && el.tagName !== 'SELECT') continue;
+      if (b.width < 31.5 || b.height < 31.5)
+        out.push(`${(el as HTMLElement).className} "${el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 24)}" ${Math.round(b.width)}x${Math.round(b.height)}`);
+    }
+    return out;
+  }, scope);
+  expect(small, scope).toEqual([]);
+}
+
+test.describe('Mobile_When_using_touch_targets', () => {
+  for (const vp of [
+    { width: 320, height: 568 },
+    { width: 390, height: 664 },
+    { width: 568, height: 320 },
+    { width: 768, height: 1024 },
+  ]) {
+    test(`then_every_visible_button_is_at_least_32px_at_${vp.width}x${vp.height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(vp);
+      await open(page);
+      const noteId = await page.evaluate(() => {
+        const t = (window as unknown as { tafel: any }).tafel;
+        const id = t.board.create({ type: 'note', x: 0, y: 0, w: 120, h: 120, color: 'yellow', text: 'Ziel', fontSize: 0, align: 'left' });
+        t.app.setCam({ x: t.app.viewW / 2 - 60, y: t.app.viewH / 2 - 60, z: 1 });
+        t.board.undo.clear();
+        return id;
+      });
+      const [n] = await byType(page, 'note');
+      const nc = await center(page, n);
+      await page.touchscreen.tap(nc.x, nc.y);
+      const ctx = page.locator('.ctx');
+      await expect(ctx).toBeVisible();
+      const inView = await page.evaluate(([w, h]) => {
+        const rect = (sel: string) => document.querySelector(sel)?.getBoundingClientRect();
+        const ok = (r?: DOMRect) => !!r && r.left >= -0.5 && r.top >= -0.5 && r.right <= w + 0.5 && r.bottom <= h + 0.5;
+        return { ctx: ok(rect('.ctx')), rail: ok(rect('.rail')) };
+      }, [vp.width, vp.height] as [number, number]);
+      expect(inView).toEqual({ ctx: true, rail: true });
+      await expectNoSmallButtons(page, '.rail button, .ctx button');
+      // Plus-Griffe: mindestens 32 px, überdecken einander und die Kontextleiste nicht.
+      const plus = await page.evaluate(() => {
+        const rects = [...document.querySelectorAll<HTMLElement>('.plus-handle:not([hidden])')].map(el => el.getBoundingClientRect());
+        const ctx = document.querySelector('.ctx')?.getBoundingClientRect();
+        const overlaps = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        let bad = 0;
+        for (let i = 0; i < rects.length; i++)
+          for (let j = i + 1; j < rects.length; j++) if (overlaps(rects[i], rects[j])) bad++;
+        if (ctx) for (const r of rects) if (overlaps(r, ctx)) bad++;
+        return { count: rects.length, bad, small: rects.filter(r => r.width < 31.5 || r.height < 31.5).length };
+      });
+      expect(plus.count).toBe(4);
+      expect(plus.bad).toBe(0);
+      expect(plus.small).toBe(0);
+      await page.evaluate(id => (window as unknown as { tafel: any }).tafel.board.update(id, { w: 44, h: 44 }), noteId);
+      await expect.poll(() =>
+        page.evaluate(() => document.querySelectorAll('.plus-handle:not([hidden])').length)).toBe(4);
+      const plusSmallRects = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.plus-handle:not([hidden])')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height };
+        }));
+      for (let i = 0; i < plusSmallRects.length; i++)
+        for (let j = i + 1; j < plusSmallRects.length; j++) {
+          const a = plusSmallRects[i], b = plusSmallRects[j];
+          const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+          expect(overlap).toBe(false);
+        }
+      // Kontextleisten-Popover: Farbe, Schriftgröße und „Mehr“.
+      await page.locator('.ctx .swatch').first().tap();
+      await expect(page.locator('.ctx-pop')).toBeVisible();
+      await expectNoSmallButtons(page, '.ctx-pop button');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Schriftgröße' }).tap();
+      await expect(page.locator('.popover.menu')).toBeVisible();
+      await expectNoSmallButtons(page, '.popover.menu button');
+      await page.keyboard.press('Escape');
+      await ctx.getByRole('button', { name: 'Mehr' }).tap();
+      await expect(page.locator('.popover.menu')).toBeVisible();
+      await expectNoSmallButtons(page, '.popover.menu button');
+      await page.keyboard.press('Escape');
+      // Stift- und Farb-flyout.
+      await page.locator('.toolbar [data-tool="pen"]').tap();
+      await expect(page.locator('.pen-fly')).toBeVisible();
+      await expectNoSmallButtons(page, '.pen-fly button');
+      await page.locator('.pen-fly .rainbow').tap();
+      await expect(page.locator('.color-picker')).toBeVisible();
+      await expectNoSmallButtons(page, '.color-picker button');
+      await page.keyboard.press('Escape');
+      // Notizfarben-Flyout.
+      await page.locator('.toolbar [data-tool="note"]').tap();
+      await expect(page.locator('.flyout[aria-label="Notizfarbe"]')).toBeVisible();
+      await expectNoSmallButtons(page, '.flyout[aria-label="Notizfarbe"] button');
+      await page.locator('.flyout[aria-label="Notizfarbe"] .swatch').first().tap();
+      // Sticker-Dialog.
+      await page.evaluate(() => document.querySelector<HTMLElement>('.toolbar [data-tool="stamp"]')?.click());
+      await expect(page.locator('.dialog.stickers')).toBeVisible();
+      await expectNoSmallButtons(page, '.dialog.stickers button');
+      await page.keyboard.press('Escape');
+      // Timer-Popover.
+      await page.locator('[data-timer]').tap();
+      await expect(page.locator('.timer-panel')).toBeVisible();
+      await expectNoSmallButtons(page, '.timer-panel button');
+      await page.keyboard.press('Escape');
+      // Hauptmenü und Export-Segmente nur an der ersten Größe (CSS gilt überall).
+      if (vp.width === 320) {
+        await page.locator('[data-menu]').tap();
+        await expect(page.locator('.popover.menu[aria-label="Menü"]')).toBeVisible();
+        await expectNoSmallButtons(page, '.popover.menu button');
+        await page.locator('.popover.menu .menu-item', { hasText: 'Exportieren' }).tap();
+        await expect(page.locator('.dialog.export')).toBeVisible();
+        await expectNoSmallButtons(page, '.dialog.export button');
+        await page.locator('.dialog.export [data-cancel]').tap();
+        await expect(page.locator('.dialog.export')).toBeHidden();
+      }
+    });
+  }
+});
+
+test('Presentation_When_swiping_again_during_the_slide_change_then_the_next_slide_follows', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    document.documentElement.requestFullscreen = () => Promise.reject(new Error('test'));
+    const t = (window as unknown as { tafel: any }).tafel;
+    for (const [i, s] of [100, 1600, 1600].entries()) t.board.create({ type: 'frame', x: i * 2000, y: 0, w: s, h: s, title: `F${i + 1}`, fill: 'white' });
+    // Langsame Folienwechsel, damit der zweite Wisch sicher in die Bewegung fällt.
+    const animate = t.app.animateCam.bind(t.app);
+    t.app.animateCam = (c: object) => animate(c, 4000);
+  });
+  await page.keyboard.press('Shift+F');
+  await page.keyboard.press('Shift+Enter');
+  const title = page.locator('.present-bar .title');
+  await expect(title).toContainText('1 / 3');
+  await page.waitForTimeout(4200);
+  const t = await touchApi(page);
+  await t.swipe([300, 300], [120, 300]);
+  await expect(title).toContainText('2 / 3');
+  await t.swipe([300, 300], [120, 300]);
+  await expect(title).toContainText('3 / 3');
+});

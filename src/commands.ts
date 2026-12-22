@@ -1,7 +1,7 @@
 import type { App } from './app';
 import { newId } from './model/board';
-import { objBounds, resolveEnds, union } from './model/geom';
-import type { Line, NewObj, Note, Obj, Pen, Rect } from './model/types';
+import { contains, objBounds, resolveEnds, union } from './model/geom';
+import type { Endpoint, Line, NewObj, Note, Obj, Pen, Rect } from './model/types';
 
 export const NOTE_SIZE = 128;
 export const NOTE_GAP = 32;
@@ -30,6 +30,46 @@ export function defaults(app: App, type: Obj['type'], x: number, y: number, auth
     default:
       throw new Error(`Keine Standardwerte für ${type}`);
   }
+}
+
+export type CreateType = 'note' | 'text' | 'shape' | 'frame' | 'stamp' | 'comment';
+
+/** Legt ein Objekt wie ein Antippen bei `w` an; mit `shift` weicht ein besetzter Platz um 24 aus. */
+export function createAt(app: App, type: CreateType, w: { x: number; y: number }, shift = false): string {
+  let o = defaults(app, type, w.x, w.y, app.me.name) as NewObj & Rect;
+  if (type === 'note') o = { ...o, x: w.x - NOTE_SIZE / 2, y: w.y - NOTE_SIZE / 2 };
+  else if (type === 'stamp') o = { ...o, x: w.x - 32, y: w.y - 32 };
+  else if (type === 'text') o = { ...o, y: w.y - 15 };
+  else if (type === 'shape' || type === 'frame') o = { ...o, x: w.x - o.w / 2, y: w.y - o.h / 2 };
+  while (shift && app.board.all().some(x => x.x === o.x && x.y === o.y)) o = { ...o, x: o.x + 24, y: o.y + 24 };
+  return app.board.action(() => {
+    const id = app.board.create(o);
+    if (type === 'frame') {
+      const frames = app.board.all().filter(f => f.type === 'frame' && f.id !== id);
+      const i = frames.findLastIndex(f => contains(f, o));
+      const below = frames[i]?.z, above = frames[i + 1]?.z ?? below + 1;
+      app.board.update(id, { z: i < 0 ? app.board.minZ() - 1 : (below + above) / 2 });
+    }
+    return id;
+  });
+}
+
+/** An diese Typen kann eine Linie andocken (wie beim Ziehen mit der Verbindungslinie). */
+export function isConnectable(o: Obj): boolean {
+  return o.type !== 'line' && o.type !== 'pen' && o.type !== 'comment' && o.type !== 'frame';
+}
+
+/** Verbindet zwei Objekte mit der aktuellen Linienart und Mittenankern; die Linie ist danach gewählt. */
+export function connectObjects(app: App, fromId: string, toId: string): string {
+  const a = app.board.get(fromId), b = app.board.get(toId);
+  if (!a || !b || a.id === b.id) return '';
+  const end = (o: Obj): Endpoint => ({ id: o.id, x: o.x + o.w / 2, y: o.y + o.h / 2, ax: 0.5, ay: 0.5 });
+  const id = app.board.action(() => app.board.create({
+    type: 'line', x: 0, y: 0, w: 0, h: 0, from: end(a), to: end(b),
+    style: app.state.lineStyle, startCap: 'none', endCap: 'arrow', color: 'dark', width: 2,
+  }));
+  app.state.select([id]);
+  return id;
 }
 
 export function deleteSelection(app: App): void {

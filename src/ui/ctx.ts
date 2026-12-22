@@ -12,7 +12,8 @@ export type ActionId =
   | `align.${AlignKind}`
   | `view.theme.${ThemeMode}`
   | 'tool.rect' | 'tool.ellipse'
-  | 'insert.note' | 'insert.image'
+  | 'insert.note' | 'insert.image' | 'insert.shape' | 'insert.text' | 'insert.frame' | 'insert.stamp' | 'insert.comment'
+  | 'line.connect' | 'line.connectSelection'
   | 'edit.undo' | 'edit.redo' | 'edit.copy' | 'edit.cut' | 'edit.paste'
   | 'edit.duplicate' | 'edit.delete' | 'edit.selectAll' | 'edit.text'
   | 'format.bold'

@@ -3,7 +3,7 @@ import { drawCap } from './renderer';
 import { gaps, Guides } from './guides';
 import type { Graphics } from 'pixi.js';
 import type { App } from '../app';
-import { cloneObjects, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
+import { cloneObjects, createAt, defaults, mapLinePoints, NOTE_SIZE } from '../commands';
 import { contains, edgeAnchor, offsetAnchor, type Anchor, anchorFor, clamp, curveMidpoint, dockedEnds, flattenCurve, labelPosOf, routedPoints, MAX_ZOOM, MIN_ZOOM, normRect, objBounds, polyOf, screenToWorld, segmentAt, simplify, smooth, snapRect, union, viewRect, worldToScreen, type Cam } from '../model/geom';
 import type { Endpoint, Line, NewObj, Obj, Pen, Rect, TextObj } from '../model/types';
 import { focusAction } from '../ui/dom';
@@ -20,7 +20,7 @@ import { hitObj, hitRect, hitTest, insideLabel, setHitSlop } from './hit';
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
 type Drag =
-  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }>; emptyTouch?: boolean; menu?: boolean }
+  | { kind: 'pan'; sx: number; sy: number; cam: Cam; samples: Array<{ t: number; x: number; y: number }>; emptyTouch?: boolean; menu?: boolean; present?: boolean }
   | { kind: 'move'; start: { x: number; y: number }; orig: Map<string, Obj>; moved: boolean; others: Rect[]; box: Rect }
   | { kind: 'marquee'; start: { x: number; y: number }; cur: { x: number; y: number }; additive: boolean; base: Set<string> }
   | { kind: 'resize'; handle: Handle; box: Rect; orig: Map<string, Obj>; keepAspect: boolean }
@@ -141,6 +141,7 @@ export class Interaction {
       app.renderer.requestRender();
       this.updatePlusNear(this.lastPointer);
     });
+    app.placeAtCenter = () => this.placeAtCenter();
     this.updateCursor();
   }
 
@@ -231,7 +232,9 @@ export class Interaction {
     this.selBefore = new Set(app.state.selection);
 
     if (app.root.classList.contains('presenting') || this.space || e.button === 1 || e.button === 2) {
-      this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }], menu: e.button === 2 };
+      // Präsentation: Ein-Finger-Wisch wechselt die Folie, außer die Ansicht ist weiter hineingezoomt.
+      const swipe = e.pointerType === 'touch' && app.root.classList.contains('presenting') && app.presentFitZ > 0 && (app.goal ?? app.cam).z <= app.presentFitZ * 1.005;
+      this.drag = { kind: 'pan', sx: s.x, sy: s.y, cam: { ...app.cam }, samples: [{ t: performance.now(), x: s.x, y: s.y }], menu: e.button === 2, ...(swipe ? { present: true } : {}) };
       this.updateCursor();
       return;
     }
@@ -656,7 +659,10 @@ export class Interaction {
     try {
     switch (d.kind) {
       case 'pan':
-        if (d.menu && !this.panMoved(d)) this.openMenuAt(this.local(e), w);
+        if (d.present) {
+          const p = this.local(e), dx = p.x - d.sx, dy = p.y - d.sy;
+          app.presentSwipe?.(e.type !== 'pointercancel' && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : 0);
+        } else if (d.menu && !this.panMoved(d)) this.openMenuAt(this.local(e), w);
         else if (d.emptyTouch && !this.panMoved(d)) this.tapEmpty(w);
         else this.startMomentum(d.samples);
         break;
@@ -791,14 +797,27 @@ export class Interaction {
     if (edit) app.startEdit(id, true);
   }
 
-  private placeAt(tool: 'note' | 'text' | 'stamp' | 'comment', w: { x: number; y: number }): void {
+  /** Erzeugt in der Bildschirmmitte wie ein Antippen dort (Tastatur); besetzte Plätze weichen aus. */
+  placeAtCenter(): boolean {
+    const app = this.app;
+    const tool = app.state.tool;
+    if (!['note', 'text', 'stamp', 'comment', 'shape', 'frame'].includes(tool)) return false;
+    const c = app.viewCenter();
+    if (tool === 'shape' || tool === 'frame') {
+      this.beginDragAction();
+      try {
+        this.finishCreate({ kind: 'create', start: c, cur: c }, true);
+      } finally {
+        this.endDragAction();
+      }
+    } else this.placeAt(tool as 'note' | 'text' | 'stamp' | 'comment', c, true);
+    return true;
+  }
+
+  private placeAt(tool: 'note' | 'text' | 'stamp' | 'comment', w: { x: number; y: number }, shift = false): void {
     const app = this.app;
     app.interacting = false;
-    let o = defaults(app, tool, w.x, w.y, app.me.name);
-    if (tool === 'note') o = { ...o, x: w.x - NOTE_SIZE / 2, y: w.y - NOTE_SIZE / 2 };
-    if (tool === 'stamp') o = { ...o, x: w.x - 32, y: w.y - 32 };
-    if (tool === 'text') o = { ...o, y: w.y - 15 };
-    const id = app.board.action(() => app.board.create(o));
+    const id = createAt(app, tool, w, shift);
     if (tool === 'comment') {
       app.state.select([id]);
       if (!app.state.sticky) app.state.setTool('select');
@@ -808,12 +827,16 @@ export class Interaction {
     this.afterCreate(id, tool === 'note' || tool === 'text');
   }
 
-  private finishCreate(d: Extract<Drag, { kind: 'create' }>): void {
+  private finishCreate(d: Extract<Drag, { kind: 'create' }>, shift = false): void {
     const app = this.app;
     const tool = app.state.tool as 'shape' | 'frame';
-    const base = defaults(app, tool, 0, 0) as NewObj & Rect;
     const r = normRect(d.start.x, d.start.y, d.cur.x, d.cur.y);
     const dragged = r.w * this.z > 8 && r.h * this.z > 8;
+    if (!dragged && shift) {
+      this.afterCreate(createAt(app, tool, d.start, true), tool === 'shape' && !app.state.sticky);
+      return;
+    }
+    const base = defaults(app, tool, 0, 0) as NewObj & Rect;
     const o = dragged ? { ...base, ...r } : { ...base, x: d.start.x - base.w / 2, y: d.start.y - base.h / 2 };
     const id = app.board.create(o as NewObj);
     if (tool === 'frame') {

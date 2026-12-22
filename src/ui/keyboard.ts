@@ -66,6 +66,13 @@ export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {
     if (e.defaultPrevented || isTyping(e.target) || e.isComposing) return;
     if ((e.key === ' ' || e.key === 'Enter') && focusAction(e)) return;
     if (document.querySelector('.dialog-backdrop')) return;
+    // Auf einem Menüeintrag gehören Tasten dem Menü, nicht der Fläche.
+    if (e.target instanceof Element && e.target.closest('[role^="menuitem"]')) return;
+    // Werkzeug aktiv und Fokus auf der Fläche: Enter legt in der Mitte an wie ein Antippen dort.
+    if (e.key === 'Enter' && !e.shiftKey && !popoverOpen() && (e.target === boardEl || document.activeElement === boardEl || document.activeElement === document.body) && app.placeAtCenter()) {
+      e.preventDefault();
+      return;
+    }
     const list = combos(e);
 
     if (e.key === 'Escape') {
