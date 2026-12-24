@@ -38,7 +38,7 @@ export type Prim = (
   | { k: 'conn'; a: { x: number; y: number }; b: { x: number; y: number }; stroke: Col; sw: number; dash?: boolean; head?: Cap; tail?: Cap; only?: 'svg' | 'pptx' }
   | { k: 'text'; box: Rect; lines: string[]; size: number; lh: number; align: TextAlign; color: Col; bold: boolean; font: 'note' | 'ui' | 'display'; spacing?: number; only?: 'svg' | 'pptx' }
   | { k: 'img'; box: Rect; src: string; only?: 'svg' | 'pptx' }
-) & { group?: Rect; card?: Rect; clip?: Rect };
+) & { group?: Rect; card?: Rect; clip?: Rect[] };
 
 type PathPrim = Extract<Prim, { k: 'path' }>;
 
@@ -300,7 +300,7 @@ export function collectPrims(
   get: (id: string) => Obj | undefined,
   theme: PptxTheme,
   text: PptxText = realText,
-  clips?: Map<string, Rect> | null,
+  clips?: Map<string, Rect[]> | null,
 ): Prim[] {
   // Dock text-bound ends at the same visible rect the board uses (adapted copies included).
   for (const o of objs) {
@@ -536,15 +536,16 @@ export function primsToSvg(prims: Prim[], area: Rect, bg: Col): string {
     return s;
   };
   const clipIds = new Map<string, string>();
-  const clipRects: Rect[] = [];
+  const clipRects: Rect[][] = [];
+  const clipKey = (rs: Rect[]) => rs.map(r => `${r.x},${r.y},${r.w},${r.h}`).join(';');
   for (const p of prims) {
     if (!p.clip) continue;
-    const key = `${p.clip.x},${p.clip.y},${p.clip.w},${p.clip.h}`;
+    const key = clipKey(p.clip);
     if (!clipIds.has(key)) { clipIds.set(key, `cp${clipRects.length}`); clipRects.push(p.clip); }
   }
   let body = `<rect x="${f3(area.x)}" y="${f3(area.y)}" width="${f3(area.w)}" height="${f3(area.h)}" fill="${hex6(bg.c)}"${bg.a < 1 ? ` fill-opacity="${f3(bg.a)}"` : ''}/>`;
   if (clipRects.length) {
-    body += `<defs>${clipRects.map((r, i) => `<clipPath id="cp${i}"><rect x="${f3(r.x)}" y="${f3(r.y)}" width="${f3(r.w)}" height="${f3(r.h)}"/></clipPath>`).join('')}</defs>`;
+    body += `<defs>${clipRects.map((rs, i) => `<clipPath id="cp${i}">${rs.map(r => `<rect x="${f3(r.x)}" y="${f3(r.y)}" width="${f3(r.w)}" height="${f3(r.h)}"/>`).join('')}</clipPath>`).join('')}</defs>`;
   }
   for (const p of prims) {
     if (p.only === 'pptx') continue;
@@ -569,7 +570,7 @@ export function primsToSvg(prims: Prim[], area: Rect, bg: Col): string {
       el = `<path d="${ptsPath(p.pts, p.close)}"${paintAttrs(p.fill, p.stroke, p.sw, p.dash, !p.close)}/>`;
     }
     if (el && p.clip) {
-      const id = clipIds.get(`${p.clip.x},${p.clip.y},${p.clip.w},${p.clip.h}`)!;
+      const id = clipIds.get(clipKey(p.clip))!;
       el = `<g clip-path="url(#${id})">${el}</g>`;
     }
     body += el;

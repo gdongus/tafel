@@ -53,7 +53,7 @@ function polyPath(pts: number[], close: boolean, ox = 0, oy = 0): string {
 
 const widest = (lines: string[], measure: Measure, size: number) => lines.reduce((m, l) => Math.max(m, measure(l, size)), 0);
 
-export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPen, clips?: Map<string, Rect> | null): void {
+export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPen, clips?: Map<string, Rect[]> | null): void {
   const { board, theme } = app;
   const get = (id: string) => board.get(id);
   const inkRgba = (c: InkColor) => theme.rgba('--ink-' + c);
@@ -309,7 +309,7 @@ export function paint(app: App, area: Rect, only: Set<string> | null, pen: PdfPe
     if (!intersects(bounds, area)) continue;
     pen.raw('q');
     const clip = clips?.get(o.id);
-    if (clip) pen.raw(`${f(clip.x)} ${f(clip.y)} ${f(clip.w)} ${f(clip.h)} re W n`);
+    if (clip) pen.raw(clip.map(r => `${f(r.x)} ${f(r.y)} ${f(r.w)} ${f(r.h)} re`).join(' ') + ' W n');
     switch (o.type) {
       case 'note': drawNote(o); break;
       case 'text': drawText(o); break;

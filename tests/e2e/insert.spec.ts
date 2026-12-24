@@ -319,6 +319,26 @@ test.describe('Export_When_a_selected_frame_has_overhanging_notes', () => {
     for (const rgb of outside) expect(isPink(rgb), `außen=${JSON.stringify(outside)}`).toBe(false);
   });
 
+  for (const otherX of [200, 80]) test(`then_selected_frames_clip_to_their_union_at_${otherX}`, async ({ page }) => {
+    await open(page);
+    await page.evaluate(x => {
+      const { board, app } = window.tafel;
+      const a = board.create({ type: 'frame', x: 0, y: 0, w: 100, h: 100, title: 'A', fill: 'white' });
+      const b = board.create({ type: 'frame', x, y: 0, w: 100, h: 100, title: 'B', fill: 'white' });
+      board.create({ type: 'note', x: x === 200 ? 70 : 40, y: 20, w: x === 200 ? 160 : 100, h: 60, color: 'pink', text: '', fontSize: 12, align: 'center' });
+      app.state.select([a, b]);
+    }, otherX);
+    const png = readFileSync((await (await exportAs(page, 'PNG', 'Auswahl')).path())!);
+    const at = (x: number): [number, number] => [(x + 32) / (otherX + 100 + 64), 0.5];
+    const rgb = await samplePng(page, png, otherX === 200 ? [at(80), at(150), at(220)] : [at(60), at(90), at(120)]);
+    expect(rgb.map(isPink)).toEqual(otherX === 200 ? [true, false, true] : [true, true, true]);
+    const pdf = readFileSync((await (await exportAs(page, 'PDF', 'Auswahl')).path())!).toString('latin1');
+    expect(pdf).toContain(`0 0 100 100 re ${otherX} 0 100 100 re W n`);
+    const vec = unzip(readFileSync((await (await exportAs(page, 'PPTX', 'Auswahl', 'Vektorgrafik')).path())!));
+    const svg = vec.get('ppt/media/slide1.svg')!.toString('utf8');
+    expect(svg).toMatch(new RegExp(`<clipPath[^>]*><rect x="0" y="0" width="100" height="100"/><rect x="${otherX}" y="0" width="100" height="100"/></clipPath>`));
+  });
+
   test('then_an_explicitly_selected_overhanging_note_is_not_clipped', async ({ page }) => {
     await open(page);
     await frameWithOverhang(page, true);

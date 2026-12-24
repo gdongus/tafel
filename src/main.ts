@@ -118,6 +118,13 @@ async function main(): Promise<void> {
   registerActions(ctx);
   initTooltips(root);
   initToasts(root);
+  const rtcWarnings = new Map<string, number>();
+  addEventListener('tafel-rtc-warning', e => {
+    const message = (e as CustomEvent<string>).detail;
+    if (Date.now() - (rtcWarnings.get(message) ?? -Infinity) < 30_000) return;
+    rtcWarnings.set(message, Date.now());
+    toast(message, undefined, 9000);
+  });
   buildChrome(ctx);
   new ContextBar(ctx);
   initOverlays(ctx);

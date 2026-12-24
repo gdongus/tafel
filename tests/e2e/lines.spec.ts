@@ -227,10 +227,16 @@ test.describe('Lines_When_docking_on_short_text', () => {
     await open(page);
     const { text, line } = await setupText(page, 'left');
     const before = (await lineEnds(page, line)).a.x;
+    const drawnX = () => page.evaluate(id => {
+      const renderer = window.tafel.renderer as unknown as { nodes: Map<string, { c: { children: Array<{ getLocalBounds(): { x: number } }> } }> };
+      return renderer.nodes.get(id)!.c.children[0].getLocalBounds().x;
+    }, line);
+    const initialDrawn = await drawnX();
     await page.evaluate(id => window.tafel.app.startEdit(id), text);
     await page.keyboard.type(' und etwas mehr Text');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await lineEnds(page, line)).a.x).toBeGreaterThan(before + 60);
+    await expect.poll(drawnX).toBeGreaterThan(initialDrawn + 60);
     await page.evaluate(id => window.tafel.board.update(id, { fontSize: 40 }), text);
     await expect.poll(async () => (await lineEnds(page, line)).a.x).toBeGreaterThan(before + 150);
     const [o] = (await byType(page, 'text')) as AnyObj[];

@@ -166,7 +166,7 @@ const MAX_PX = 4096;
 export interface SelectionExport {
   ids: Set<string>;
   /** Nur über den Frame hinausragende, erst durch den Frame hinzugekommene Objekte: an dieser Fläche beschneiden. */
-  clips: Map<string, Rect>;
+  clips: Map<string, Rect[]>;
 }
 
 /**
@@ -178,7 +178,7 @@ export interface SelectionExport {
  */
 export function selectionExport(app: App): SelectionExport {
   const ids = new Set<string>();
-  const clips = new Map<string, Rect>();
+  const clips = new Map<string, Rect[]>();
   const sel = app.selected();
   const explicit = new Set<string>();
   for (const o of sel) { ids.add(o.id); explicit.add(o.id); }
@@ -189,13 +189,14 @@ export function selectionExport(app: App): SelectionExport {
     const hits = frames.filter(f => intersects(b, f));
     if (!hits.length) continue;
     ids.add(o.id);
-    if (!hits.some(f => contains(f, b))) clips.set(o.id, union(hits)!);
+    if (!hits.some(f => contains(f, b))) clips.set(o.id, hits.map(({ x, y, w, h }) => ({ x, y, w, h })));
   }
   for (const o of app.board.all()) {
     if (o.type !== 'line' || ids.has(o.id) || !o.from.id || !o.to.id || !ids.has(o.from.id) || !ids.has(o.to.id)) continue;
     ids.add(o.id);
-    const endClips = [clips.get(o.from.id), clips.get(o.to.id)].filter(Boolean) as Rect[];
-    if (endClips.length && !explicit.has(o.id)) clips.set(o.id, union(endClips)!);
+    if ((clips.has(o.from.id) || clips.has(o.to.id)) && !explicit.has(o.id)) {
+      clips.set(o.id, frames.map(({ x, y, w, h }) => ({ x, y, w, h })));
+    }
   }
   return { ids, clips };
 }
@@ -214,13 +215,12 @@ export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
   const only = sel ? sel.ids : selectionFor(app, scope);
   const objs = only ? app.board.all().filter(o => only.has(o.id)) : app.board.all();
   // Beschnittene Objekte zählen nur mit ihrem Stück innerhalb des Frames.
-  const bounds = objs.map(o => {
+  const bounds = objs.flatMap(o => {
     const b = objBounds(o, id => app.board.get(id));
     const clip = sel?.clips.get(o.id);
-    if (!clip) return b;
-    const part = intersectRect(b, clip);
-    return part.w > 0 && part.h > 0 ? part : null;
-  }).filter(b => b !== null);
+    if (!clip) return [b];
+    return clip.map(r => intersectRect(b, r)).filter(r => r.w > 0 && r.h > 0);
+  });
   const b = union(bounds);
   if (!b) return null;
   const pad = 32;
@@ -233,7 +233,7 @@ export function exportArea(app: App, scope: 'all' | 'selection'): Rect | null {
   return { x: b.x - pad, y: b.y - pad - top, w: b.w + pad * 2, h: b.h + pad * 2 + top };
 }
 
-function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null, cropToArea = false, clips?: Map<string, Rect> | null): HTMLCanvasElement {
+function renderArea(app: App, area: Rect, scale: number, background: boolean, onlyIds?: Set<string> | null, cropToArea = false, clips?: Map<string, Rect[]> | null): HTMLCanvasElement {
   const s = Math.min(scale, MAX_PX / area.w, MAX_PX / area.h);
   return app.renderer.exportCanvas(area, s, background ? '--canvas' : null, onlyIds, cropToArea, clips);
 }
@@ -242,7 +242,7 @@ function selectionFor(app: App, scope: 'all' | 'selection'): Set<string> | null 
   return scope === 'selection' && app.state.selection.size ? exportSelectionIds(app) : null;
 }
 
-function selectionClips(app: App, scope: 'all' | 'selection'): Map<string, Rect> | null {
+function selectionClips(app: App, scope: 'all' | 'selection'): Map<string, Rect[]> | null {
   return scope === 'selection' && app.state.selection.size ? selectionExport(app).clips : null;
 }
 
@@ -270,7 +270,7 @@ export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames')
   const frames = app.board.all().filter((o): o is Frame => o.type === 'frame');
   const areas: Rect[] = [];
   const onlyList: Array<Set<string> | null> = [];
-  const clipsList: Array<Map<string, Rect> | null> = [];
+  const clipsList: Array<Map<string, Rect[]> | null> = [];
   if (scope === 'frames' && frames.length) {
     frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => {
       // Titel über dem Frame: Seite um Titelhöhe plus kleinen Abstand nach oben erweitern.
@@ -278,14 +278,14 @@ export async function exportPdf(app: App, scope: 'all' | 'selection' | 'frames')
       areas.push({ x: f.x, y: f.y - head, w: f.w, h: f.h + head });
       // Nur den Frame und was ihn berührt; Nachbarn im Titelstreifen kommen nicht mit.
       const only = new Set<string>([f.id]);
-      const clips = new Map<string, Rect>();
+      const clips = new Map<string, Rect[]>();
       const rect: Rect = { x: f.x, y: f.y, w: f.w, h: f.h };
       for (const o of app.board.all()) {
         if (o.id === f.id) continue;
         const b = o.type === 'comment' ? { x: o.x, y: o.y - 32, w: 32, h: 32 } : objBounds(o, id => app.board.get(id));
         if (!intersects(b, rect)) continue;
         only.add(o.id);
-        if (!contains(rect, b)) clips.set(o.id, rect);
+        if (!contains(rect, b)) clips.set(o.id, [rect]);
       }
       onlyList.push(only);
       clipsList.push(clips.size ? clips : null);
@@ -319,7 +319,7 @@ function blobToDataUrl(b: Blob): Promise<string> {
 export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, vector = false, adapt = false): Promise<number> {
   const objects = app.board.all();
   const frames = objects.filter((o): o is Frame => o.type === 'frame');
-  const specs: Array<{ area: Rect; only: Set<string> | null; frame?: Frame; clips?: Map<string, Rect> | null }> = [];
+  const specs: Array<{ area: Rect; only: Set<string> | null; frame?: Frame; clips?: Map<string, Rect[]> | null }> = [];
   if (scope === 'frames') {
     if (!frames.length) return 0;
     frames.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x)).forEach(f => {
@@ -327,7 +327,7 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
       const head = title ? title.height * Math.min(1, title.limit) : 36;
       // PowerPoint retains objects outside the slide. Filter before embedding any media or text.
       const only = new Set([f.id]);
-      const clips = new Map<string, Rect>();
+      const clips = new Map<string, Rect[]>();
       const rect: Rect = { x: f.x, y: f.y, w: f.w, h: f.h };
       for (const o of objects) {
         if (o.type === 'frame') continue;
@@ -337,7 +337,7 @@ export async function exportPptx(app: App, scope: PptxScope, ratio: PptxRatio, v
           // The picture clips at the frame edge like the PDF. Editable shapes cannot be clipped, so
           // they come along whole, but only on the slide that holds their centre.
           only.add(o.id);
-          clips.set(o.id, rect);
+          clips.set(o.id, [rect]);
         }
       }
       // An editable connector between two objects of this slide belongs to it, even if it bulges out.

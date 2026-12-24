@@ -51,7 +51,7 @@ async function raster(src: string, aspect: number, color: number, bold?: boolean
   return ctx.getImageData(0, 0, c.width, c.height);
 }
 
-export async function buildPdf(app: App, areas: Rect[], only: Set<string> | Array<Set<string> | null> | null, title: string, clipsList?: Array<Map<string, Rect> | null>): Promise<Blob> {
+export async function buildPdf(app: App, areas: Rect[], only: Set<string> | Array<Set<string> | null> | null, title: string, clipsList?: Array<Map<string, Rect[]> | null>): Promise<Blob> {
   const objects: BlobPart[] = [];
   const add = (data: BlobPart) => objects.push(data);
   // Image IDs are reserved while painting. Their binary data is filled in after decoding.

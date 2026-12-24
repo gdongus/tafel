@@ -49,7 +49,7 @@ export function combos(e: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'alt
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
-  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el instanceof Element && el.closest('select') !== null));
 }
 
 export function initKeyboard(ctx: Ctx, boardEl: HTMLElement): void {

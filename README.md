@@ -72,7 +72,7 @@ To customize the appearance, edit the colors, fonts and spacing in `src/styles/t
 
 ## Privacy
 
-Boards live in browser storage and files you export. Tabs in the same browser synchronize without a server. Live collaboration starts only when you enable it for a board or accept the invitation when opening a shared link.
+Boards live in browser storage and files you export. Tabs in the same browser synchronize without a server. Live collaboration starts only when you enable it for a board or accept the invitation when opening a shared link. Large live updates are split into ordered messages when both participants use a version supporting this format. Older files can still exchange small updates, but may be unable to transfer large boards; tafel warns when an older peer connects or a transfer fails.
 
 When live collaboration starts, the browser contacts the signaling and STUN servers. Board content is end-to-end encrypted between browsers. The link fragment containing the access key never goes to a server. The signaling server sees your IP address and a room identifier derived from the board ID. STUN servers and peers also see your IP address. GitHub Pages logs your IP address when you load the hosted page.
 

@@ -147,7 +147,7 @@ export class Interaction {
 
   private isTyping(e: Event): boolean {
     const t = e.target as HTMLElement | null;
-    return !!t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    return !!t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || (t instanceof Element && t.closest('select') !== null));
   }
 
   private local(e: { clientX: number; clientY: number }) {

@@ -210,16 +210,20 @@ function moveFocusFrom(anchor: HTMLElement | undefined, dir: number): void {
 document.addEventListener('keydown', e => {
   if (!current) return;
   const el = current.el;
+  const target = e.target as HTMLElement | null;
+  const inside = !!target && el.contains(target);
+  const select = inside ? target.closest('select') : null;
+  if (e.key === 'Escape' && select && CSS.supports('selector(:open)') && select.matches(':open')) return;
   if (e.key === 'Escape') {
     e.stopPropagation();
     el.dispatchEvent(new Event('cancel'));
     closePopover();
     return;
   }
-  const target = e.target as HTMLElement | null;
-  const inside = !!target && el.contains(target);
   const typing = !!target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
   if (el.getAttribute('role') === 'menu') {
+    // Native selects own their arrow keys and typeahead; Tab still follows menu navigation.
+    if (select && e.key !== 'Tab') return;
     const stops = menuStops(el);
     const hasItems = stops.some(x => x.matches('[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]'));
     if (e.key === 'Tab') {

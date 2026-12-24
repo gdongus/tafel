@@ -251,6 +251,23 @@ test.describe('Touch_When_navigating_menus_by_keyboard', () => {
     await expect(page.locator('[data-menu]')).toBeFocused();
   });
 
+  test('then_scheme_picker_keeps_native_arrow_keys', async ({ page }) => {
+    await open(page);
+    await tabTo(page, '[data-menu]');
+    await page.keyboard.press('Enter');
+    const select = page.locator('select.scheme-picker');
+    test.skip(!await select.count(), 'Native customizable select unavailable');
+    await select.focus();
+    const before = await select.inputValue();
+    await page.keyboard.press('ArrowDown');
+    await expect(select).toHaveJSProperty('value', before);
+    await expect(select.locator('option:focus')).toHaveCount(1);
+    await page.keyboard.press('ArrowDown');
+    await expect(select.locator('option:focus')).not.toHaveText(before);
+    await page.keyboard.press('Enter');
+    await expect(select).not.toHaveValue(before);
+  });
+
   test('then_tab_closes_the_main_menu_and_moves_focus_on', async ({ page }) => {
     await open(page);
     await tabTo(page, '[data-menu]');

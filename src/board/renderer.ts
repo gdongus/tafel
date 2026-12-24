@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, GraphicsContext, NineSliceSprite, Rectangle, Sprite, Text, TextStyle, Texture, TilingSprite } from 'pixi.js';
 import type { Board } from '../model/board';
-import { clamp, contains, flattenCurve, routedPoints, intersects, roundRadius, labelPosOn, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
+import { clamp, contains, dockRect, flattenCurve, routedPoints, intersects, roundRadius, labelPosOn, objBounds, polyBounds, shapePolygon, shapeTextBox, viewRect, type Cam } from '../model/geom';
 import type { Cap, CommentObj, Fill, Frame, ImageObj, InkColor, Line, Note, Obj, Pen, Rect, Shape, Stamp, TextObj } from '../model/types';
 import { labelLayout, layoutText, NOTE_PAD, noteSpacing, NOTE_WEIGHT } from './text';
 import { frameTitles } from './hit';
@@ -494,7 +494,9 @@ export class Renderer {
     if (o.type === 'line') {
       const get = (id?: string) => {
         const t = id ? this.board.get(id) : undefined;
-        return t ? `${t.x},${t.y},${t.w},${t.h}` : '';
+        if (!t) return '';
+        const r = dockRect(t);
+        return `${t.x},${t.y},${t.w},${t.h};${r.x},${r.y},${r.w},${r.h}`;
       };
       return JSON.stringify(o) + get(o.from.id) + get(o.to.id);
     }
@@ -1093,7 +1095,7 @@ export class Renderer {
   }
 
   /** Rendert einen Weltausschnitt in ein Canvas (für PNG-Export). `onlyIds` begrenzt auf diese Objekte (Auswahl-Export); `cropToArea` erzwingt die Bereichsgrenzen. */
-  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null, cropToArea = false, clips?: Map<string, Rect> | null): HTMLCanvasElement {
+  exportCanvas(area: Rect, scale: number, background: string | null, onlyIds?: Set<string> | null, cropToArea = false, clips?: Map<string, Rect[]> | null): HTMLCanvasElement {
     const prev = { ...this.cam };
     const prevGrid = this.grid.visible;
     this.grid.visible = false;
@@ -1117,7 +1119,8 @@ export class Renderer {
     if (clips) for (const [id, clip] of clips) {
       const n = this.nodes.get(id);
       if (!n) continue;
-      const mask = new Graphics().rect(clip.x - n.c.x, clip.y - n.c.y, clip.w, clip.h).fill(0xffffff);
+      const mask = new Graphics();
+      for (const r of clip) mask.rect(r.x - n.c.x, r.y - n.c.y, r.w, r.h).fill(0xffffff);
       n.c.addChild(mask);
       masks.push({ n, mask, prev: n.c.mask });
       n.c.mask = mask;

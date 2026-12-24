@@ -6,6 +6,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import type { Rect } from '../model/types';
 import type { Session, User } from './session';
+import { DataPipe, LEGACY_WARNING, rtcWarning } from './rtc-peer';
 
 export interface Peer {
   clientId: number;
@@ -304,7 +305,8 @@ function waitIce(pc: RTCPeerConnection): Promise<void> {
 /** Direkte WebRTC-Verbindung, deren Aufbau zwei Codes per Copy-Paste austauscht. */
 export class ManualPeer {
   readonly pc: RTCPeerConnection;
-  private ch: RTCDataChannel | null = null;
+  private pipe: DataPipe | null = null;
+  private chunked = false;
   onOpen: () => void = () => {};
   open = false;
   private readonly onDocUpdate: (u: Uint8Array, origin: unknown) => void;
@@ -338,31 +340,37 @@ export class ManualPeer {
     this.attach(this.pc.createDataChannel('tafel', { ordered: true }));
     await this.pc.setLocalDescription(await this.pc.createOffer());
     await waitIce(this.pc);
-    return pack({ t: 'o', sdp: this.pc.localDescription!.sdp });
+    return pack({ t: 'o', sdp: this.pc.localDescription!.sdp, tafelChunks: 1 });
   }
 
   /** Schritt 2 (wer beitritt): Einladung annehmen, Antwortcode erzeugen. */
   async acceptOffer(code: string): Promise<string> {
-    const { t, sdp } = await unpack<{ t: string; sdp: string }>(code);
+    const { t, sdp, tafelChunks } = await unpack<{ t: string; sdp: string; tafelChunks?: number }>(code);
     if (t !== 'o') throw new Error('Das ist kein Einladungscode');
+    this.chunked = tafelChunks === 1;
     await this.pc.setRemoteDescription({ type: 'offer', sdp });
     await this.pc.setLocalDescription(await this.pc.createAnswer());
     await waitIce(this.pc);
-    return pack({ t: 'a', sdp: this.pc.localDescription!.sdp });
+    return pack({ t: 'a', sdp: this.pc.localDescription!.sdp, tafelChunks: 1 });
   }
 
   /** Schritt 3 (wer eingeladen hat): Antwort übernehmen. */
   async acceptAnswer(code: string): Promise<void> {
-    const { t, sdp } = await unpack<{ t: string; sdp: string }>(code);
+    const { t, sdp, tafelChunks } = await unpack<{ t: string; sdp: string; tafelChunks?: number }>(code);
     if (t !== 'a') throw new Error('Das ist kein Antwortcode');
+    this.chunked = tafelChunks === 1;
     await this.pc.setRemoteDescription({ type: 'answer', sdp });
   }
 
   private attach(ch: RTCDataChannel): void {
-    this.ch = ch;
+    const pipe = new DataPipe(ch, () => this.pc.sctp?.maxMessageSize, () => this.chunked,
+      d => this.receive(d), e => { rtcWarning(e.message); this.close(); });
+    this.pipe = pipe;
     ch.binaryType = 'arraybuffer';
     ch.onopen = () => {
       this.open = true;
+      if (!this.chunked) rtcWarning(LEGACY_WARNING);
+      pipe.pump();
       this.doc.on('update', this.onDocUpdate);
       this.awareness.on('update', this.onAwareness);
       const enc = encoding.createEncoder();
@@ -375,8 +383,9 @@ export class ManualPeer {
       this.send(encoding.toUint8Array(aw));
       this.onOpen();
     };
-    ch.onmessage = e => this.receive(new Uint8Array(e.data as ArrayBuffer));
+    ch.onmessage = e => pipe.receive(new Uint8Array(e.data as ArrayBuffer));
     ch.onclose = () => this.close();
+    ch.onerror = () => { rtcWarning('Direkte Live-Übertragung fehlgeschlagen. Stand bleibt lokal erhalten.'); this.close(); };
   }
 
   private receive(data: Uint8Array): void {
@@ -393,7 +402,7 @@ export class ManualPeer {
   }
 
   private send(data: Uint8Array): void {
-    if (this.ch?.readyState === 'open') this.ch.send(data as Uint8Array<ArrayBuffer>);
+    this.pipe?.send(data);
   }
 
   close(): void {
@@ -402,6 +411,8 @@ export class ManualPeer {
     this.awareness.off('update', this.onAwareness);
     const wasOpen = this.open;
     this.open = false;
+    this.pipe?.stop();
+    this.pipe = null;
     try {
       this.pc.close();
     } catch {
